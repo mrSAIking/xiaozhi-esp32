@@ -1,7 +1,6 @@
 #include "appearance.h"
 #include "aura_music.h"
 #include "application.h"
-#include "wireless.h"
 #include "assets/lang_config.h"
 #include "aura_service.h"
 #include "avatar_display.h"
@@ -331,8 +330,6 @@ private:
         auto& wifi = WifiManager::GetInstance();
         auto instructions = std::string("Hotspot active") + "\n\n" + wifi.GetApSsid() +
                             "\n\nOpen in your browser\n" + wifi.GetApWebUrl();
-        wireless::SettingsMode(true);
-        instructions += "\nDevice code: " + wireless::LocalInstructions();
         if (reconnect_failed_.exchange(false))
             instructions += "\n\nConnection failed. Check the saved network.";
         DisplayLockGuard guard(&display_);

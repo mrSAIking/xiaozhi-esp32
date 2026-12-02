@@ -5,7 +5,6 @@
 #include "aura_search.h"
 #include "aura_music.h"
 #include "aura_voice.h"
-#include "wireless.h"
 #include "application.h"
 #include "aura_service.h"
 #include "esp_http_server.h"
@@ -68,11 +67,6 @@ esp_err_t Api(httpd_req_t* r) {
     if ((host.empty() || (host != Address(false) && host != Address(true) && host != "project-aura.local")))
         return Deny(r, "403 Forbidden", "Open the device IP or project-aura.local");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
-    if (!home) {
-        auto auth = Header(r, "Authorization");
-        if (!auth.starts_with("Bearer ") || !wireless::RecoveryAuth(auth.substr(7)))
-            return Deny(r, "401 Unauthorized", "Enter the temporary code shown on Aura");
-    }
     cJSON* page=nullptr;
     if (r->method == HTTP_POST) {
         if (Header(r, "X-Aura-Request") != "1" || Header(r, "Content-Type") != "application/json")
@@ -216,14 +210,13 @@ void Manage(void*) {
     }
 }
 }  // namespace
-extern "C" bool aura_portal_authenticated(httpd_req_t* r) {
-    auto host=Header(r,"Host"), auth=Header(r,"Authorization");
-    if(host.ends_with(":80"))host.resize(host.size()-3);
-    return !host.empty() && (host==Address(false)||host==Address(true)||host=="project-aura.local") &&
-        auth.starts_with("Bearer ") && wireless::RecoveryAuth(auth.substr(7));
+extern "C" bool aura_setup_host(httpd_req_t* r) {
+    auto host = Header(r, "Host");
+    if (host.ends_with(":80")) host.resize(host.size() - 3);
+    return !host.empty() && host == Address(false);
 }
 extern "C" bool aura_allow_portal_write(httpd_req_t* r) {
-    return aura_portal_authenticated(r) && Header(r,"X-Aura-Request")=="1";
+    return aura_setup_host(r) && Header(r,"X-Aura-Request")=="1";
 }
 extern "C" void aura_register_ap(httpd_handle_t s) { ESP_ERROR_CHECK(Routes(s, false)); }
 extern "C" esp_err_t aura_ap_socket(httpd_handle_t, int fd) {
@@ -250,7 +243,6 @@ extern "C" esp_err_t aura_ap_socket(httpd_handle_t, int fd) {
 namespace aura {
 void StartControl() { xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, nullptr); }
 void Network(bool connected) {
-    if (connected) wireless::SettingsMode(false);
     desired = connected;
     Online(connected);
     music::Network(connected);

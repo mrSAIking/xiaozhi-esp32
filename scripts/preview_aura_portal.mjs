@@ -34,9 +34,7 @@ const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
   if (route === "/api/aura") {
     if(disconnected){res.writeHead(503);res.end("Connection unavailable");return;}
-    if (!home && req.headers.authorization !== "Bearer fixture-device-code") {
-      res.writeHead(401); res.end("Enter the displayed device code"); return;
-    }
+    assert.equal(req.headers.authorization, undefined);
     if (req.method === "POST") {
       assert.equal(req.headers["x-aura-request"], "1");
       let raw = "";
@@ -103,6 +101,7 @@ const child = spawn(
   process.env.BROWSER || "chromium",
   [
     "--headless",
+    "--proxy-server=http://127.0.0.1:" + server.address().port,
     "--disable-gpu",
     "--disable-background-networking",
     "--no-first-run",
@@ -163,7 +162,12 @@ try {
     flatten: true,
   }));
   await call("Page.enable");
-  const url = "http://127.0.0.1:" + server.address().port;
+  async function openDashboard(host) {
+    await call("Page.navigate", {url:"http://" + host + "/"});
+    await until("state && section === 'overview' && !$('overview').hidden");
+    assert.equal(await evaluate("location.hostname"), host);
+    assert.equal(await evaluate("document.querySelector('#setupCode,#login,#unlock,#access')"), null);
+  }
   for (const [name, width, height] of [
     ["desktop", 1360, 960],
     ["mobile", 412, 915],
@@ -174,9 +178,7 @@ try {
       deviceScaleFactor: 1,
       mobile: name === "mobile",
     });
-    await call("Page.navigate", { url });
-    await until("document.getElementById('setupCode')?.hidden===false");
-    await evaluate("$('access').value='fixture-device-code';$('unlock').click()");
+    await openDashboard("192.168.4.1");
     await until("document.getElementById('ip')?.textContent==='192.168.4.1'");
     await until("Array.from(document.images).every(i=>i.complete)");
     assert.ok(
@@ -230,13 +232,13 @@ try {
   await until("$('connection').textContent==='Disconnected'");
   disconnected=false;
   await evaluate("refresh()");
-  await until("$('connection').textContent==='Setup hotspot' && $('feedback').textContent===''");
+  await until("$('connection').textContent==='Aura hotspot' && $('feedback').textContent===''");
   // Discard unsaved RAM edits and recreate the simulated device from its saved record.
   await evaluate("page('animation');$('hand_pct').value=17;$('hand_pct').oninput()");
   await until("state.animation.hand_pct===17 && !state.animation_saved");
   snapshot.animation={...persisted}; snapshot.animation_saved=true;
   home = true; snapshot.station_connected=true;
-  await call("Page.navigate", { url });
+  await openDashboard("project-aura.local");
   await until("state?.home===true");
   await evaluate("page('music')");
   await until("$('songList').querySelector('button') && !$('songList').querySelector('button').disabled");
@@ -251,7 +253,7 @@ try {
   }
   await evaluate("$('musicStop').click()");
   await until("!state.music.active");
-  assert.equal(await evaluate("['key','searchKey'].every(k=>$(k).type==='text'&&$(k).autocomplete==='off'&&!$(k).spellcheck)&&$('access').type==='password'"),true);
+  assert.equal(await evaluate("['key','searchKey'].every(k=>$(k).type==='text'&&$(k).autocomplete==='off'&&!$(k).spellcheck)"),true);
   await evaluate("page('webSearch');$('searchKey').value='fixture-only';$('saveSearch').click()");
   await until("state.tavily.key_saved && $('searchKey').value===''");
   assert.equal(await evaluate("JSON.stringify(state).includes('fixture-only')"),false);

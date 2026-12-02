@@ -41,7 +41,7 @@ For a provisioning audio comparison, boot into the setup AP with BOOT released a
 
 ## Local control
 
-During provisioning, open http://192.168.4.1 on the temporary setup hotspot and enter the code shown on Aura. On the home LAN, open http://project-aura.local or the device’s station IP directly. Devices on that subnet can operate the controls. Saved credentials and API keys are masked.
+During provisioning, open http://192.168.4.1 on the temporary setup hotspot. On the home LAN, open http://project-aura.local or the device’s station IP directly. Devices on that subnet can operate the controls. Saved credentials and API keys are masked.
 
 Enter an OpenWeather key, city and optional two-letter country. Save offline if necessary. On a connected device, Find cities returns matching localities and their coordinates. Select a result to resolve ambiguous names. A successful test requires an HTTPS current-weather response. Home observations refresh after about 12 minutes. Current minimum and maximum temperatures refer to the observation. No daily forecast is requested.
 

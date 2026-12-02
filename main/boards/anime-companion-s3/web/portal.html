@@ -42,15 +42,6 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         </div>
         <h1 id="heading">Overview</h1>
         <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
-        <section id="setupCode" hidden class="box">
-          <h2>Unlock temporary Wi-Fi setup</h2>
-          <label for="access">Temporary setup code</label
-          ><input id="access" type="password" autocomplete="current-password" />
-          <p class="sub">
-            Enter the temporary code shown on Aura’s display.
-          </p>
-          <button class="btn primary actions" id="unlock">Unlock</button>
-        </section>
         <section id="done" hidden class="box">
           <h2>Wi-Fi credentials saved</h2>
           <p>
@@ -211,12 +202,10 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           "animation",
           "audio", "voice",
           "advanced",
-          "setupCode",
           "done",
         ];
       let writes=0, writing=0, reconnecting=false;
       let state = null,
-        token = "",
         clearKey = false,
         selection = null,
         lastCities = "",
@@ -230,7 +219,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         const url=new URL(path,location.href);
         if(url.origin!==location.origin || !/^\/(?:advanced\/(?:config|submit)|saved\/(?:list|delete|set_default)|scan|submit|exit)$/.test(url.pathname))
           throw Error("Invalid network request");
-        return fetch(url,{...opts,redirect:"error",headers:{...opts.headers,Authorization:"Bearer "+token,"X-Aura-Request":"1"}});
+        return fetch(url,{...opts,redirect:"error",headers:{...opts.headers,"X-Aura-Request":"1"}});
       };
       function page(id) {
         section = id;
@@ -279,7 +268,6 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
       async function api(payload) {
         if (payload) {++writes; ++writing;}
         const h = { "X-Aura-Request": "1" };
-        if (token) h.Authorization = "Bearer " + token;
         if (payload) h["Content-Type"] = "application/json";
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),8000);
@@ -291,11 +279,6 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           cache: "no-store",
           body: payload ? JSON.stringify(payload) : undefined,
         });
-        if (r.status === 401) {
-          state = null;
-          page("setupCode");
-          throw Error("Enter the temporary setup code shown on Aura.");
-        }
         if (!r.ok)
           throw Error((await r.text()).slice(0, 160) || "Request failed");
         return await r.json();
@@ -632,7 +615,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         } catch (e) {
           reconnecting=true;
           clockAnchor=null;
-          $("connection").textContent=section==="setupCode"?"Locked":"Disconnected";
+          $("connection").textContent="Disconnected";
           $("connection").classList.remove("online");
           message(e.message, true);
         } finally {
@@ -678,11 +661,6 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
             page(b.dataset.page || b.dataset.go);
           }),
       );
-      $("unlock").onclick = () => {
-        token = $("access").value.trim();
-        $("access").value = "";
-        refresh(true);
-      };
       for(const [btn,input] of [["reveal","key"],["showSearchKey","searchKey"]]){
         $(btn).onclick=()=>{$(btn).textContent=$(input).classList.toggle("visible")?"Hide":"Show";};
       }
@@ -747,7 +725,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         message("Reading device settings…");
         refresh(true);
         setInterval(() => {
-          if (section !== "setupCode" && !document.hidden) refresh();
+          if (!document.hidden) refresh();
         }, 3000);
       }
     </script>

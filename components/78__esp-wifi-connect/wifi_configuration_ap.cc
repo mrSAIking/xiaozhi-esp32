@@ -193,7 +193,7 @@ void WifiConfigurationAp::StartAccessPoint()
 }
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-extern "C" bool aura_portal_authenticated(httpd_req_t*);
+extern "C" bool aura_setup_host(httpd_req_t*);
 extern "C" bool aura_allow_portal_write(httpd_req_t*);
 extern "C" esp_err_t aura_ap_socket(httpd_handle_t,int);
 extern "C" void aura_register_ap(httpd_handle_t);
@@ -239,7 +239,7 @@ void WifiConfigurationAp::StartWebServer()
         .method = HTTP_GET,
         .handler = [](httpd_req_t *req) -> esp_err_t {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            if (!aura_portal_authenticated(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED,"Unlock Aura first");
+            if (!aura_setup_host(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN,"Invalid setup host");
 #endif
             auto ssid_list = SsidManager::GetInstance().GetSsidList();
             auto* list = cJSON_CreateArray();
@@ -325,7 +325,7 @@ void WifiConfigurationAp::StartWebServer()
         .method = HTTP_GET,
         .handler = [](httpd_req_t *req) -> esp_err_t {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            if (!aura_portal_authenticated(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED,"Unlock Aura first");
+            if (!aura_setup_host(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN,"Invalid setup host");
 #endif
             auto *this_ = static_cast<WifiConfigurationAp *>(req->user_ctx);
             std::lock_guard<std::mutex> lock(this_->mutex_);
@@ -554,7 +554,7 @@ void WifiConfigurationAp::StartWebServer()
         .uri = "/advanced/config", .method = HTTP_GET,
         .handler = [](httpd_req_t* req) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            if (!aura_portal_authenticated(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED,"Unlock Aura first");
+            if (!aura_setup_host(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN,"Invalid setup host");
 #endif
             return static_cast<WifiConfigurationAp*>(req->user_ctx)->GetAdvancedConfig(req);
         },
