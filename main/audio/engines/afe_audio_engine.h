@@ -35,7 +35,7 @@ public:
     bool HasWakeWord() const override;
     bool IsWakeWordDetectionEnabled() const override;
     bool IsVoiceProcessingEnabled() const override;
-    bool IsAfeWakeWord() const override { return HasWakeWord(); }
+    bool IsAfeWakeWord() const override { return wake_detector_ != WakeDetector::kMicroWake && HasWakeWord(); }
     std::vector<std::string> GetWakeWords() const override;
     size_t GetFeedSize() const override;
 
@@ -89,7 +89,9 @@ private:
     std::atomic<uint32_t> control_generation_{0};
     WakeDetector wake_detector_ = WakeDetector::kNone;
 
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     std::unique_ptr<CustomWakeWord> custom_wake_word_;
+#endif
     std::vector<std::string> wake_words_;
     std::string last_detected_wake_word_;
     std::vector<int16_t> input_buffer_;

@@ -3,8 +3,17 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
+#include <freertos/idf_additions.h>
+#include <cstring>
 #include <frontend.h>
 #include <frontend_util.h>
+// Match the TFLM component ABI for TfLiteTensor and MicroInterpreter.
+#ifndef TF_LITE_STATIC_MEMORY
+#define TF_LITE_STATIC_MEMORY
+#endif
 #include <tensorflow/lite/micro/micro_interpreter.h>
 #include <tensorflow/lite/micro/micro_mutable_op_resolver.h>
 #include <tensorflow/lite/micro/micro_resource_variable.h>
@@ -23,7 +32,12 @@ Resolver resolver;
 std::unique_ptr<tflite::MicroInterpreter> interpreter;
 uint8_t* arena = nullptr;
 FrontendState frontend{};
-std::atomic<bool> restart{true};
+bool restart = true;  // Owned by the inference task.
+std::atomic<bool> initializing{false};
+struct Block { uint32_t generation; uint16_t count; int16_t pcm[512]; };
+QueueHandle_t blocks = nullptr;
+std::atomic<uint32_t> generation{1}, detected_generation{0}, dropped{0};
+std::atomic<unsigned> detected_percent{0};
 std::atomic<unsigned> frames{}, inferences{}, probability{}, recent{}, latency{}, used{}, allocated{};
 size_t frame = 0, cursor = 0, filled = 0;
 std::array<unsigned, 12> history{};
@@ -45,7 +59,7 @@ bool Open(size_t bytes) {
     if (!arena) return false;
     auto* allocator = tflite::MicroAllocator::Create(arena, bytes);
     if (!allocator) return false;
-    auto* variables = tflite::MicroResourceVariables::Create(allocator, 20);
+    auto* variables = tflite::MicroResourceVariables::Create(allocator, 6);
     if (!variables) return false;
     interpreter.reset(new(std::nothrow) tflite::MicroInterpreter(
         tflite::GetModel(model_start), resolver, allocator, variables));
@@ -116,13 +130,18 @@ void Failed() {
 }
 }
 
-void Restart() { restart = true; }
-
-bool Feed(const int16_t* pcm, size_t samples) {
+namespace {
+bool Infer(const int16_t* pcm, size_t samples) {
     if (esp_timer_get_time() < retry_at) return false;
-    if (restart.exchange(false)) {
-        if (!Initialize()) { Failed(); return false; }
-        voice::Ready(true);
+    if (restart) {
+        initializing = true;
+        restart = false;
+        if (!Initialize()) Failed();
+        else voice::Ready(true);
+        // Start at a fresh audio boundary after measuring/allocating the model.
+        xQueueReset(blocks);
+        initializing = false;
+        return false;
     }
     while (samples) {
         size_t consumed = 0;
@@ -160,13 +179,73 @@ bool Feed(const int16_t* pcm, size_t samples) {
         }
         if (start < inhibit_until) continue;
         inhibit_until = start + 1500000;
-        voice::Detected(1, float(sum) / (256 * window));
+        detected_percent = (sum * 100 + 128 * window) / (256 * window);
         return true;
     }
     return false;
 }
 
+void Run(void*) {
+    Block block{};
+    uint32_t current = 0;
+    for (;;) {
+        if (xQueueReceive(blocks, &block, portMAX_DELAY) != pdTRUE) continue;
+        if (block.generation != generation.load()) continue;
+        if (current != block.generation) {
+            current = block.generation;
+            restart = true;
+        }
+        if (Infer(block.pcm, block.count) && generation.load() == current)
+            detected_generation = current;
+    }
+}
+bool StartWorker() {
+    // Only the AFE fetch task submits blocks or starts the worker.
+    static int64_t next_attempt = 0;
+    if (blocks) return true;
+    if (esp_timer_get_time() < next_attempt) return false;
+    next_attempt = esp_timer_get_time() + 5000000;
+    blocks = xQueueCreateWithCaps(4, sizeof(Block), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!blocks) return false;
+    TaskHandle_t task = nullptr;
+    if (xTaskCreateWithCaps(Run, "aura-wake", 8192, nullptr, 2, &task,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        vQueueDeleteWithCaps(blocks);
+        blocks = nullptr;
+        return false;
+    }
+    return true;
+}
+}
+void Restart() {
+    ++generation;
+}
+
+bool Feed(const int16_t* pcm, size_t samples) {
+    if (!StartWorker() || initializing.load()) return false;
+    Block block{};
+    block.generation = generation.load();
+    if (detected_generation.exchange(0) == block.generation) {
+        voice::Detected(1, detected_percent.load() / 100.0f);
+        Restart();
+        return true;
+    }
+    while (samples) {
+        block.count = std::min(samples, std::size(block.pcm));
+        memcpy(block.pcm, pcm, block.count * sizeof(int16_t));
+        if (xQueueSend(blocks, &block, 0) != pdPASS) {
+            ++dropped;
+            Restart(); // Never splice disjoint audio into one feature stream.
+            return false;
+        }
+        pcm += block.count;
+        samples -= block.count;
+    }
+    return false;
+}
+
 void Snapshot(cJSON* v) {
+    cJSON_AddNumberToObject(v, "dropped_blocks", dropped.load());
     cJSON_AddNumberToObject(v, "feature_frames", frames.load());
     cJSON_AddNumberToObject(v, "inferences", inferences.load());
     cJSON_AddNumberToObject(v, "probability", probability.load() / 256.0);

@@ -2,12 +2,6 @@
 #include "audio_service.h"
 #include "system_info.h"
 #include "assets.h"
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-#include "application.h"
-#include "aura_music.h"
-#include "aura_voice.h"
-#include "voice_policy.h"
-#endif
 
 #include <esp_log.h>
 #include <esp_mn_iface.h>
@@ -22,9 +16,6 @@ CustomWakeWord::CustomWakeWord()
 }
 
 CustomWakeWord::~CustomWakeWord() {
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    voice::Ready(false);
-#endif
     if (multinet_model_data_ != nullptr && multinet_ != nullptr) {
         multinet_->destroy(multinet_model_data_);
         multinet_model_data_ = nullptr;
@@ -113,22 +104,8 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
         return false;
     }
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    language_ = "en";
-    commands_ = {{"HEY AURA", "Hey Aura", "wake"}, {"STOP THE SONG", "Stop the song", "stop"},
-                 {"STOP MUSIC", "Stop music", "stop"}, {"STOP PLAYING", "Stop playing", "stop"}};
-    threshold_ = voice::Confidence() / 100.0f;
-#endif
     // 初始化 multinet (命令词识别)
     mn_name_ = esp_srmodel_filter(models_, ESP_MN_PREFIX, language_.c_str());
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (!mn_name_ || strcmp(mn_name_, "mn6_en") != 0 ||
-        !esp_srmodel_filter(models_, "fst", nullptr)) {
-        ESP_LOGE(TAG, "Required mn6_en/fst model pair missing, English candidate=%s",
-                 mn_name_ ? mn_name_ : "(none)");
-        return false;
-    }
-#endif
     if (mn_name_ == nullptr) {
         ESP_LOGW(TAG, "Language '%s' multinet not found, falling back to any multinet model", language_.c_str());
         mn_name_ = esp_srmodel_filter(models_, ESP_MN_PREFIX, NULL);
@@ -171,9 +148,6 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
         return false;
     }
     ESP_LOGI(TAG, "%s ready: %d samples/frame, threshold %.2f", mn_name_, chunk, threshold_);
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    voice::Ready(true);
-#endif
     
     multinet_->print_active_speech_commands(multinet_model_data_);
 #if CONFIG_SEND_WAKE_WORD_DATA
@@ -245,56 +219,23 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
         input_buffer_.insert(input_buffer_.end(), data, data + samples);
     }
     
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    const float requested = voice::Confidence() / 100.0f;
-    if (threshold_ != requested) {
-        threshold_ = requested;
-        multinet_->set_det_threshold(multinet_model_data_, threshold_);
-    }
-#endif
     int chunksize = multinet_->get_samp_chunksize(multinet_model_data_);
     while (input_buffer_.size() >= chunksize) {
 #if CONFIG_SEND_WAKE_WORD_DATA
         wake_word_audio_cache_.Store(input_buffer_.data(), chunksize);
 #endif
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-        voice::Measure(input_buffer_.data(), chunksize, true);
-#endif
         esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
         
         if (mn_state == ESP_MN_STATE_DETECTED) {
             esp_mn_results_t *mn_result = multinet_->get_results(multinet_model_data_);
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            // Do not promote an alternative hypothesis when the best phrase is disabled.
-            const int candidates = mn_result && mn_result->num > 0 ? 1 : 0;
-#else
             const int candidates = mn_result ? mn_result->num : 0;
-#endif
             for (int i = 0; i < candidates && running_; i++) {
                 ESP_LOGI(TAG, "Custom wake word detected: command_id=%d, string=%s, prob=%f", 
                         mn_result->command_id[i], mn_result->string, mn_result->prob[i]);
                 const int id = mn_result->command_id[i];
                 if (id < 1 || static_cast<size_t>(id) > commands_.size()) continue;
                 auto& command = commands_[id - 1];
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                if (!voice::Accept(id, voice::Wake(), voice::MusicCommands(), music::active)) {
-                    voice::Rejected();
-                    ESP_LOGI(TAG, "Policy rejected %s, music=%d", command.text.c_str(), int(music::active.load()));
-                    continue;
-                }
-                if (command.action == "stop") {
-                    const auto playback = music::PlaybackId();
-                    Application::GetInstance().Schedule([playback, id, confidence=mn_result->prob[i]] {
-                        if (voice::MusicCommands() && music::StopPlayback(playback)) {
-                            voice::Detected(id,confidence);
-                            Application::GetInstance().PrepareMusic(true);
-                        }
-                    });
-                    break;
-                }
-                voice::Detected(id,mn_result->prob[i]);
-#endif
                 if (command.action == "wake") {
                     last_detected_wake_word_ = command.text;
                     running_ = false;
@@ -307,9 +248,6 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
             }
             multinet_->clean(multinet_model_data_);
         } else if (mn_state == ESP_MN_STATE_TIMEOUT) {
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            voice::Timeout();
-#endif
             ESP_LOGD(TAG, "Command word detection timeout, cleaning state");
             multinet_->clean(multinet_model_data_);
         }

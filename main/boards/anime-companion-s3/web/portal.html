@@ -808,7 +808,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           $("logStatus").textContent="Connected · "+d.total+" events · "+d.dropped+" dropped · "+d.overwritten+" overwritten · uptime "+d.uptime+" s";
           const v=d.voice;$("rawMeter").value=v.mic_peak;$("mnMeter").value=v.probability;
           metrics("voiceDiag",{"Engine":v.model+" · "+v.status,"Active phrase":v.phrase,"Recent peak":v.recent_max,
-            "Microphone RMS / peak":v.mic_rms+" / "+v.mic_peak,"Input blocks":v.blocks,"Feature frames":v.feature_frames,
+            "Microphone RMS / peak":v.mic_rms+" / "+v.mic_peak,"Input blocks":v.blocks,"Feature frames":v.feature_frames,"Dropped input blocks":v.dropped_blocks,
             "Inferences":v.inferences,"Inference (µs)":v.latency_us,"Arena used / allocated (B)":v.arena_used+" / "+v.arena_allocated,"Accepted / rejected":v.detections+" / "+v.rejected,
             "Last accepted":v.last+" · "+v.last_confidence+"% · "+v.last_seconds+"s","Confidence threshold":v.confidence+"%"});
           metrics("healthDiag",{"Firmware":d.version+" · "+d.commit,"CPU":d.cpu_mhz+" MHz","Internal free / minimum / largest (B)":[d.heap,d.minimum,d.largest].join(" / "),

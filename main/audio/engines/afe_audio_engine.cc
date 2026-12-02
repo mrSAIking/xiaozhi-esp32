@@ -28,7 +28,9 @@ static constexpr bool kUseAfeForVoiceProcessing = false;
 AfeAudioEngine::AfeAudioEngine() { event_group_ = xEventGroupCreate(); }
 
 AfeAudioEngine::~AfeAudioEngine() {
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     custom_wake_word_.reset();
+#endif
     if (afe_data_ != nullptr) {
         afe_iface_->destroy(afe_data_);
     }
@@ -68,7 +70,9 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     output_buffer_.reserve(frame_samples_);
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    models_ = nullptr; // The board uses WebRTC VAD and an embedded TFLite model.
+    models_ = nullptr; // WebRTC VAD and the TFLite detector use no ESP-SR model bank.
+    wake_detector_ = WakeDetector::kMicroWake;
+    wake_words_ = {"Hey Aura"};
 #else
     if (models_list == nullptr) {
         models_ = esp_srmodel_init("model");
@@ -76,8 +80,6 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     } else {
         models_ = models_list;
     }
-
-#endif
     char* wakenet_model_name = nullptr;
     char* multinet_model_name = nullptr;
     if (models_ != nullptr && models_->num > 0) {
@@ -88,10 +90,6 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         }
     }
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    wake_detector_ = WakeDetector::kMicroWake;
-    wake_words_ = {"Hey Aura"};
-#else
     if (multinet_model_name != nullptr) {
         wake_detector_ = WakeDetector::kMultiNet;
         custom_wake_word_ = std::make_unique<CustomWakeWord>();
@@ -313,15 +311,19 @@ void AfeAudioEngine::EnableWakeWordDetection(bool enable) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         if (!IsWakeWordDetectionEnabled()) micro_wake::Restart();
 #endif
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         if (wake_detector_ == WakeDetector::kMultiNet) {
             custom_wake_word_->Start();
         }
+#endif
         xEventGroupSetBits(event_group_, kWakeWordEnabled);
     } else {
         xEventGroupClearBits(event_group_, kWakeWordEnabled);
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         if (wake_detector_ == WakeDetector::kMultiNet) {
             custom_wake_word_->Stop();
         }
+#endif
     }
     UpdateActiveState();
 }
@@ -347,7 +349,10 @@ void AfeAudioEngine::EnableDeviceAec(bool enable) {
 bool AfeAudioEngine::HasWakeWord() const { return wake_detector_ != WakeDetector::kNone; }
 
 std::vector<std::string> AfeAudioEngine::GetWakeWords() const {
-    return custom_wake_word_ ? custom_wake_word_->GetWakeWords() : wake_words_;
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (custom_wake_word_) return custom_wake_word_->GetWakeWords();
+#endif
+    return wake_words_;
 }
 
 bool AfeAudioEngine::IsWakeWordDetectionEnabled() const {
@@ -494,10 +499,12 @@ void AfeAudioEngine::HandleWakeWordResult(const afe_fetch_result_t* result) {
         return;
     }
 #endif
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     if (wake_detector_ == WakeDetector::kMultiNet) {
         custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));
         return;
     }
+#endif
 
 #if CONFIG_SEND_WAKE_WORD_DATA
     wake_word_audio_cache_.Store(result->data, result->data_size / sizeof(int16_t));
@@ -577,10 +584,12 @@ void AfeAudioEngine::OutputRawAudio(const std::vector<int16_t>& data) {
 }
 
 void AfeAudioEngine::EncodeWakeWordData() {
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     if (wake_detector_ == WakeDetector::kMultiNet) {
         custom_wake_word_->EncodeWakeWordData();
         return;
     }
+#endif
     if (wake_detector_ != WakeDetector::kWakeNet) {
         return;
     }
@@ -668,9 +677,11 @@ void AfeAudioEngine::EncodeWakeWordData() {
 }
 
 bool AfeAudioEngine::GetWakeWordOpus(std::vector<uint8_t>& opus) {
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     if (wake_detector_ == WakeDetector::kMultiNet) {
         return custom_wake_word_->GetWakeWordOpus(opus);
     }
+#endif
     if (wake_detector_ != WakeDetector::kWakeNet) {
         return false;
     }

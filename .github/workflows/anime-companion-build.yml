@@ -100,6 +100,8 @@ jobs:
           name: anime-companion-s3-${{ matrix.spi_mhz }}MHz-${{ github.sha }}
           path: |
             build/merged-binary.bin
+            build/xiaozhi.bin
+            build/generated_assets.bin
             build/xiaozhi.elf
             build/xiaozhi.map
             build/13631e6-backtrace.txt

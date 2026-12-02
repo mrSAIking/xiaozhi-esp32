@@ -695,7 +695,8 @@ void Application::InitializeProtocol() {
             if (strcmp(state->valuestring, "start") == 0) {
                 Schedule([this]() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                    if(music::speaker_claimed || local_ack_ || GetDeviceState() == kDeviceStateIdle)return;
+                    if (music::speaker_claimed || local_ack_ ||
+                        (GetDeviceState() != kDeviceStateListening && GetDeviceState() != kDeviceStateSpeaking)) return;
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
                     finish_voice_turn_ = false;
@@ -708,16 +709,14 @@ void Application::InitializeProtocol() {
                     display->FinishConversationText();
                     if (GetDeviceState() == kDeviceStateSpeaking) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                        {
-                            finish_voice_turn_ = true;
-                            return;
-                        }
-#endif
+                        finish_voice_turn_ = true;
+#else
                         if (listening_mode_ == kListeningModeManualStop) {
                             SetDeviceState(kDeviceStateIdle);
                         } else {
                             SetDeviceState(kDeviceStateListening);
                         }
+#endif
                     }
                 });
             } else if (strcmp(state->valuestring, "sentence_start") == 0) {
@@ -1125,6 +1124,10 @@ void Application::HandleStateChangedEvent() {
     switch (new_state) {
         case kDeviceStateUnknown:
         case kDeviceStateIdle:
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            local_ack_ = false;
+            finish_voice_turn_ = false;
+#endif
             // Keep a just-raised network error visible. SetDeviceState(idle)
             // queues STATE_CHANGED after Alert(), and the idle handler would
             // otherwise wipe the status, emotion, and chat message.

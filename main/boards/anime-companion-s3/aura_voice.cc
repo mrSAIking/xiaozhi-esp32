@@ -45,9 +45,9 @@ struct Meter {
         }
     }
 };
-Meter microphone, inference;
-std::atomic<unsigned> timeouts{0}, rejected{0}, detections{0};
-constexpr const char* phrases[] = {"None", "Hey Aura", "Stop the song", "Stop music", "Stop playing"};
+Meter microphone;
+std::atomic<unsigned> rejected{0}, detections{0};
+constexpr const char* phrases[] = {"None", "Hey Aura"};
 }
 bool Wake() { return controls().load() & 1; }
 bool SingleTurn() { return controls().load() & 2; }
@@ -57,12 +57,11 @@ bool Acknowledge() { return controls().load() & 8; }
 unsigned Window() { return std::clamp(controls().load() >> 16, 1, 12); }
 void Ready(bool value) { ready = value; }
 void Detected(int id, float confidence) {
-    if (id >= 1 && id <= 4) { last = id; score=int(confidence*100); last_time=esp_timer_get_time()/1000000; ++detections; wireless::VoiceLog(phrases[id]); }
+    if (id == 1) { last = id; score=int(confidence*100); last_time=esp_timer_get_time()/1000000; ++detections; wireless::VoiceLog(phrases[id]); }
 }
-void Measure(const int16_t* data, size_t count, bool detector) {
-    (detector ? inference : microphone).add(data, count);
+void Measure(const int16_t* data, size_t count) {
+    microphone.add(data, count);
 }
-void Timeout() { ++timeouts; }
 void Rejected() { ++rejected; }
 void Report(bool monitoring) {
     char line[144];
@@ -82,13 +81,11 @@ void Snapshot(cJSON* state) {
     cJSON_AddBoolToObject(v,"ack", Acknowledge());
     cJSON_AddNumberToObject(v,"window", Window());
     cJSON_AddNumberToObject(v,"blocks",microphone.frames.load());
-    cJSON_AddNumberToObject(v,"timeouts",timeouts.load());
     cJSON_AddNumberToObject(v,"rejected",rejected.load());
     cJSON_AddNumberToObject(v,"last_confidence",score.load());
     cJSON_AddNumberToObject(v,"last_seconds",last_time.load());
     cJSON_AddNumberToObject(v, "mic_rms", input ? microphone.rms.load() : 0);
     cJSON_AddNumberToObject(v, "mic_peak", input ? microphone.peak.load() : 0);
-    cJSON_AddNumberToObject(v, "frames", inference.frames.load());
     cJSON_AddNumberToObject(v, "detections", detections.load());
     cJSON_AddBoolToObject(v, "wake", Wake());
     cJSON_AddBoolToObject(v, "single", SingleTurn());

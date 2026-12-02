@@ -10,7 +10,7 @@ const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
 const snapshot = {
   voice:{status:"Monitoring",model:"hey_aura.tflite · 0455a8fc",phrase:"Hey Aura",probability:0.04,
-    recent_max:0.25,inferences:913,feature_frames:2739,arena_used:0,arena_allocated:0,latency_us:0,
+    dropped_blocks:0,recent_max:0.25,inferences:913,feature_frames:2739,arena_used:0,arena_allocated:0,latency_us:0,
     blocks:860,mic_rms:703,mic_peak:6441,confidence:85,wake:true,single:false,ack:true,interrupt:true,
     window:3,last:"None",detections:0,rejected:0,last_confidence:0,last_seconds:0},
   music:{enabled:true,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},

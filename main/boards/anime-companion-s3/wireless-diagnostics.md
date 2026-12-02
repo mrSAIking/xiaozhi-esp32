@@ -7,7 +7,7 @@ Diagnostics exports sanitized events and numeric audio levels. The model is hey_
 ## Physical acceptance
 
 1. Check station-only startup, AP absence after connection and authentication on both interfaces. Enter and exit setup with Settings, then exercise recovery with the home router disconnected.
-2. In standby, record heap, largest internal block, free PSRAM, arena used and allocated, and latency. Check that inference advances at about 33/s and that the green conversation indicator stays off. A persistent latency above 30 ms warrants investigation.
+2. In standby, record heap, largest internal block, free PSRAM, arena used and allocated, and latency. Check that dropped input blocks stay at zero and inference advances at about 33/s and that the green conversation indicator stays off. A persistent latency above 30 ms warrants investigation.
 3. Say Hey Aura ten times from different distances. Check one acknowledgement per wake, visible lip-sync, then capture. Ask two related questions and verify each reply drains before capture resumes. Try a full farewell and a question containing the same word. Exercise BOOT during both capture and playback.
 4. Stream music and alternate silent observation and deliberate wakes at 25%, 50% and 75% speaker volume. Record misses, unsolicited wakes, audio gaps and latency. Check both voice interruption and physical stop. Only Hey Aura is trained.
 5. Soak with unrelated conversation and background media. Download the diagnostic TXT and record the observed false activations per hour. The training run disabled long dinner-party evaluation.
