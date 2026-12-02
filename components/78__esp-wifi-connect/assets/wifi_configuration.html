@@ -1983,6 +1983,10 @@ html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;-
                     throw responseError(data.error, 'connection_failed');
                 }
 
+                if(location.pathname==="/network" && window.parent!==window){
+                    window.parent.postMessage({auraJoining:true},location.origin);
+                    return;
+                }
                 // Connection successful, redirect to done page with localized copy.
                 button.disabled = false;
                 const lang = document.getElementById('language').value;

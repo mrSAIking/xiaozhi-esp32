@@ -1,4 +1,5 @@
 #include "wifi_configuration_ap.h"
+#include "wifi_station.h"
 #include <cstdio>
 #include <memory>
 #include <freertos/FreeRTOS.h>
@@ -198,7 +199,20 @@ extern "C" bool aura_allow_portal_write(httpd_req_t*);
 extern "C" esp_err_t aura_ap_socket(httpd_handle_t,int);
 extern "C" void aura_register_ap(httpd_handle_t);
 #endif
-void WifiConfigurationAp::StartWebServer()
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+esp_err_t WifiConfigurationAp::RegisterShared(httpd_handle_t server) {
+    server_=server;
+    esp_wifi_get_max_tx_power(&max_tx_power_);
+    nvs_handle_t h;
+    if(nvs_open("wifi",NVS_READONLY,&h)==ESP_OK){
+        uint8_t remember=0;nvs_get_u8(h,"remember_bssid",&remember);remember_bssid_=remember;
+        nvs_close(h);
+    }
+    BuildAdvancedGroups();
+    return StartWebServer();
+}
+#endif
+esp_err_t WifiConfigurationAp::StartWebServer()
 {
     // Start the web server
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -231,7 +245,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = NULL
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &index_html));
+    if (auto err=httpd_register_uri_handler(server_, &index_html); err!=ESP_OK) return err;
 
     // Register the /saved/list URI
     httpd_uri_t saved_list = {
@@ -255,7 +269,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = NULL
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &saved_list));
+    if (auto err=httpd_register_uri_handler(server_, &saved_list); err!=ESP_OK) return err;
 
     // Register the /saved/set_default URI
     httpd_uri_t saved_set_default = {
@@ -286,7 +300,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = NULL
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &saved_set_default));
+    if (auto err=httpd_register_uri_handler(server_, &saved_set_default); err!=ESP_OK) return err;
 
     // Register the /saved/delete URI
     httpd_uri_t saved_delete = {
@@ -317,7 +331,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = NULL
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &saved_delete));
+    if (auto err=httpd_register_uri_handler(server_, &saved_delete); err!=ESP_OK) return err;
 
     // Register the /scan URI
     httpd_uri_t scan = {
@@ -364,7 +378,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = this
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &scan));
+    if (auto err=httpd_register_uri_handler(server_, &scan); err!=ESP_OK) return err;
 
     // Register the form submission
     httpd_uri_t form_submit = {
@@ -429,13 +443,9 @@ void WifiConfigurationAp::StartWebServer()
             if (ssid_str.empty() || (cJSON_IsString(password_item) && strlen(password_item->valuestring)>63)) {
                 cJSON_Delete(json); return httpd_resp_send_err(req,HTTPD_400_BAD_REQUEST,"Invalid credentials");
             }
-            SsidManager::GetInstance().AddSsid(ssid_str,password_str);
-            wifi_config_t sta{};
-            memcpy(sta.sta.ssid,ssid_str.data(),ssid_str.size());
-            memcpy(sta.sta.password,password_str.data(),password_str.size());
-            esp_wifi_disconnect();
-            esp_wifi_set_config(WIFI_IF_STA,&sta);
-            esp_wifi_connect();
+            if(WifiStation::RequestJoin(ssid_str,password_str)!=ESP_OK){
+                cJSON_Delete(json);return httpd_resp_send_err(req,HTTPD_500_INTERNAL_SERVER_ERROR,"Station busy; retry");
+            }
 #else
             if (!this_->ConnectToWifi(ssid_str, password_str)) {
                 cJSON_Delete(json);
@@ -454,7 +464,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = this
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &form_submit));
+    if (auto err=httpd_register_uri_handler(server_, &form_submit); err!=ESP_OK) return err;
 
     // Register the done.html page
     httpd_uri_t done_html = {
@@ -471,7 +481,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = NULL
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &done_html));
+    if (auto err=httpd_register_uri_handler(server_, &done_html); err!=ESP_OK) return err;
 
     // Register the exit endpoint - exits config mode without rebooting
     httpd_uri_t exit_config = {
@@ -516,7 +526,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = this
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &exit_config));
+    if (auto err=httpd_register_uri_handler(server_, &exit_config); err!=ESP_OK) return err;
 
     auto captive_portal_handler = [](httpd_req_t *req) -> esp_err_t {
         auto *this_ = static_cast<WifiConfigurationAp *>(req->user_ctx);
@@ -551,7 +561,7 @@ void WifiConfigurationAp::StartWebServer()
             .handler = captive_portal_handler,
             .user_ctx = this
         };
-        ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &redirect_uri));
+        if (auto err=httpd_register_uri_handler(server_, &redirect_uri); err!=ESP_OK) return err;
     }
 
     const httpd_uri_t advanced_script = {
@@ -562,7 +572,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = nullptr,
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &advanced_script));
+    if (auto err=httpd_register_uri_handler(server_, &advanced_script); err!=ESP_OK) return err;
     const httpd_uri_t advanced_config = {
         .uri = "/advanced/config", .method = HTTP_GET,
         .handler = [](httpd_req_t* req) {
@@ -573,7 +583,7 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = this,
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &advanced_config));
+    if (auto err=httpd_register_uri_handler(server_, &advanced_config); err!=ESP_OK) return err;
     const httpd_uri_t advanced_submit = {
         .uri = "/advanced/submit", .method = HTTP_POST,
         .handler = [](httpd_req_t* req) {
@@ -585,9 +595,10 @@ void WifiConfigurationAp::StartWebServer()
         },
         .user_ctx = this,
     };
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server_, &advanced_submit));
+    if (auto err=httpd_register_uri_handler(server_, &advanced_submit); err!=ESP_OK) return err;
 
     ESP_LOGI(TAG, "Web server started");
+    return ESP_OK;
 }
 
 bool WifiConfigurationAp::ConnectToWifi(const std::string &ssid, const std::string &password)
@@ -827,7 +838,7 @@ void WifiConfigurationAp::SmartConfigEventHandler(void *arg, esp_event_base_t ev
             char password[65] = {0};
             memcpy(ssid, evt->ssid, sizeof(evt->ssid));
             memcpy(password, evt->password, sizeof(evt->password));
-            ESP_LOGI(TAG, "SmartConfig SSID: %s, Password: %s", ssid, password);
+            ESP_LOGI(TAG, "SmartConfig credentials received");
             // 尝试连接WiFi会失败，故不连接
             self->Save(ssid, password);
             // 延迟退出配网模式

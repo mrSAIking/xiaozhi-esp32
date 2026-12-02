@@ -190,7 +190,17 @@ try {
     );
     for(const id of (process.env.AURA_DIAG_PREVIEW?["diagnostics","hotspot"]:["overview","animation","appearance","audio","wifi","music","weather","webSearch","services","time","advanced"])){
       await evaluate("page("+JSON.stringify(id)+")");
-      if(id==="diagnostics")await evaluate("diagnostics()");
+      if(id==="diagnostics"){
+        await evaluate("diagnostics()");
+        assert.equal(await evaluate("$('rawMeter').value"),6441);
+        await evaluate("$('logSeverity').value='E';paintLogs()");
+        assert.equal(await evaluate("$('logView').textContent"),"");
+        await evaluate("$('logSeverity').value='';$('logTag').value='AuraVoice';paintLogs()");
+        assert.equal(await evaluate("$('logView').children.length"),1);
+        await evaluate("$('logTag').value='';$('logPause').click()");
+        assert.equal(await evaluate("paused"),true);
+        await evaluate("$('logPause').click();paintLogs()");
+      }
       if(id==="hotspot")await evaluate("$('apName').value='Project-Aura';$('apOn').checked=true;$('apClients').value=2;$('apStatus').textContent='Active · 192.168.4.1 · 1 connected'");
       if(id==="wifi" || id==="advanced") await until("$('legacy').contentDocument?.getElementById('ssid')!=null");
       await pause(160);

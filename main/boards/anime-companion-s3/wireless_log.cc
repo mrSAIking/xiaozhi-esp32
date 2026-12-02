@@ -1,4 +1,5 @@
 #include "wireless.h"
+#include "wireless_events.h"
 #include <esp_log.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -27,20 +28,9 @@ void append(char level,const char* tag,const char* message){
 }
 // Export only audited firmware templates. Substitution arguments may contain
 // credentials, transcripts, network names or URLs and never enter the ring.
-struct Event {const char* literal;const char* tag;char severity;};
-constexpr Event events[]={
- {"Audio codec started","AudioCodec",'I'},{"Successfully load srmodels","MODEL_LOADER",'I'},
- {"Network connected","Application",'I'},{"WiFi disconnected","WifiBoard",'W'},
- {"Activation done","Application",'I'},{"Failed to initialize audio engine","AudioService",'E'},
- {"AFE fetch failed:","AfeAudioEngine",'W'},{"Could not create %s","CustomWakeWord",'E'},
- {"Grammar rejected %s","CustomWakeWord",'E'},{"Grammar update failed","CustomWakeWord",'E'},
- {"Command word detection timeout","CustomWakeWord",'D'},{"Policy rejected %s","CustomWakeWord",'W'},
- {"Initialized FD AFE","AfeAudioEngine",'I'},{"Starting WiFi connection attempt","WifiBoard",'I'},
- {"First I2S write returned","AudioService",'I'},{"WiFi scanning","WifiBoard",'I'},
- {"ESP heap and LVGL allocator integrity checks passed","AnimeBoard",'I'}};
 int capture(const char* fmt,va_list args){
     if(!xPortInIsrContext() && fmt){
-        for(auto& e:events) if(*e.tag && strstr(fmt,e.literal)){append(e.severity,e.tag,e.literal);break;}
+        if(auto event=AllowedEvent(fmt)) append(event->severity,event->tag,event->literal);
     }
     return uart(fmt,args);
 }

@@ -1,0 +1,20 @@
+# Wireless diagnostics
+
+Power Aura from its normal power bank. The default access point is **Project-Aura**, WPA2-PSK **12345678**, with at most two clients. Open **http://192.168.4.1**. On the home LAN use **http://project-aura.local** or the station IP. The website requires its own access code on both interfaces. Settings on the device displays a temporary code. While in Settings, Advanced can pair a permanent code. Save that code before leaving. A five-second Settings hold enables the temporary displayed code as the hotspot password for this Settings session if the saved Wi-Fi key has been lost. Returning restores the saved configuration.
+
+The hotspot and station share one radio. When the station changes channels its clients may need to rejoin. Joining the hotspot does not provide internet to that client. Phones may switch to mobile data or abandon a network without internet. The home subnet should differ from 192.168.4.0/24. Access is restricted to local IPv4 subnets. Use a trusted LAN: HTTP bearer authentication does not encrypt local traffic. The WPA2 secret is in the device NVS partition. At-rest encryption depends on the device's flash security provisioning; installing this image does not provision encryption keys. Replace the factory hotspot password in Hotspot.
+
+## Console and memory
+
+The console polls every 1.5 seconds when visible, fetching up to eight events after its cursor. UART retains the original output. Wireless history uses 128 fixed 256-byte PSRAM slots; the writer drops on contention. The console exports selected known ESP-IDF templates without their arguments, plus numeric AuraVoice summaries and accepted command names. Unknown formats, arbitrary strings, headers, URLs, credentials and transcripts are excluded. It does not capture arbitrary printf output, ROM startup or panic output. History is lost at reset. Pause suspends browser polling; the ring continues and can overwrite older events. Clear affects only this browser. Copy and download operate on the retained browser history (512 events).
+
+The existing HTTP task uses a 7168-byte stack and serves both interfaces. The ring adds 32768 bytes in PSRAM. There are bounded scan and log batches, up to three HTTP sockets, transient JSON allocations and radio/LwIP allocations per connected client. Use Diagnostics to measure actual free internal memory, largest block and minimum heap during TLS and speech workloads. If clients cause instability, disable Always on and enter Settings physically when diagnostics are needed. ROM and early driver failures may still require serial.
+
+## Physical acceptance
+
+1. Boot with saved Wi-Fi; check the character screen, activation, home IP and hotspot. Try a wrong WPA2 key, then the correct one. Verify both website addresses require a code. Verify unauthorized requests to saved networks, advanced settings and diagnostics are rejected.
+2. After 10 seconds of silence, say Hey Aura three times, five seconds apart. Download the console TXT. Compare microphone blocks/RMS/peak with MultiNet frames/RMS/peak, threshold, timeouts, accepted and rejected counts. Repeat at speaker volumes 25%, 50% and 75%. Export contains numeric levels, not PCM.
+3. Join a second client, change the hotspot name and password, and reconnect. Reboot and check persistence. Disconnect the home router, read diagnostics through the hotspot, restore the router and watch recovery. Test new home credentials and an invalid password. Test Settings, Save & Return and five-second physical recovery.
+4. Play music and have a conversation while two clients watch diagnostics. Record heap and largest block before activation, after model initialization, during HTTPS setup and after repeated play/stop cycles. Check for brownouts, audio gaps, stutter and watchdog resets during a long soak.
+
+Physical wake reliability remains under investigation. Spoken acknowledgement, continuous multi-turn sessions, farewell and BOOT conversation ending, Aura stop and automatic listening after music interruption remain pending.

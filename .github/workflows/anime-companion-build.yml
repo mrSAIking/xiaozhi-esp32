@@ -39,6 +39,8 @@ jobs:
           /tmp/test-controls
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_reference_test.cc -o /tmp/test-reference
           /tmp/test-reference
+          g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_wireless_test.cc -o /tmp/test-wireless
+          /tmp/test-wireless
       - name: Render and verify desktop previews
         if: matrix.spi_mhz == 10
         run: |

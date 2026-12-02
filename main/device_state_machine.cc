@@ -50,6 +50,9 @@ bool DeviceStateMachine::IsValidTransition(DeviceState from, DeviceState to) con
                    to == kDeviceStateActivating;
 
         case kDeviceStateWifiConfiguring:
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (to == kDeviceStateIdle) return true;
+#endif
             // Can go to activating (after wifi connected) or audio testing
             return to == kDeviceStateActivating ||
                    to == kDeviceStateAudioTesting;

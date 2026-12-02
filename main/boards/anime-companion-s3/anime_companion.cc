@@ -282,6 +282,7 @@ public:
         display_.SystemMessage("Connecting to Wi-Fi", "Rejoining your saved network...");
         wireless::SettingsMode(false);
         if (WifiManager::GetInstance().IsConnected()) OnNetworkEvent(NetworkEvent::Connected);
+        else Application::GetInstance().SetDeviceState(kDeviceStateIdle);
     }
 
 private:
@@ -307,10 +308,23 @@ private:
         aura::ControlButton keys[3];
         const gpio_num_t pins_used[] = {pins::volume_up, pins::volume_down, pins::settings};
         bool dirty = false;
+        uint32_t pressed_at=0;
         for (;;) {
             auto ms = esp_timer_get_time() / 1000;
             for (int i = 0; i < 3; ++i) {
-                auto edge = keys[i].Sample(!gpio_get_level(pins_used[i]), ms, i < 2);
+                const bool pressed=!gpio_get_level(pins_used[i]);
+                if(i==2){
+                    if(!pressed)pressed_at=0;
+                    else if(!pressed_at)pressed_at=ms;
+                    else if(pressed_at!=UINT32_MAX && ms-pressed_at>=5000){
+                        pressed_at=UINT32_MAX;
+                        Application::GetInstance().Schedule([this]{
+                            if(!wireless::InSettings())EnterWifiConfigMode();
+                            if(wireless::InSettings()){wireless::TemporaryPassword();OpenSettings();}
+                        });
+                    }
+                }
+                auto edge = keys[i].Sample(pressed, ms, i < 2);
                 if (edge == aura::Edge::None)
                     continue;
                 if (i == 2) {

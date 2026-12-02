@@ -10,6 +10,7 @@
 #include <esp_heap_caps.h>
 #include <esp_app_desc.h>
 #include <esp_flash.h>
+#include <esp_private/esp_clk.h>
 #include "application.h"
 #include "aura_service.h"
 #include "esp_http_server.h"
@@ -106,7 +107,7 @@ esp_err_t Api(httpd_req_t* r) {
             cJSON_AddNumberToObject(page,"largest",heap_caps_get_largest_free_block(caps));
             cJSON_AddNumberToObject(page,"psram_free",heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
             cJSON_AddNumberToObject(page,"psram_total",heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
-            cJSON_AddNumberToObject(page,"cpu_mhz",CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ);
+            cJSON_AddNumberToObject(page,"cpu_mhz",esp_clk_cpu_freq()/1000000);
             uint32_t flash=0;esp_flash_get_size(nullptr,&flash);cJSON_AddNumberToObject(page,"flash",flash);
             wifi_ap_record_t ap{};bool online=esp_wifi_sta_get_ap_info(&ap)==ESP_OK;
             if(online)cJSON_AddNumberToObject(page,"rssi",ap.rssi);
@@ -222,11 +223,9 @@ void Manage(void*) {
                 c.recv_wait_timeout = 4;
                 c.send_wait_timeout = 4;
                 if (httpd_start(&lan, &c) == ESP_OK) {
-                    if (Routes(lan, true) != ESP_OK) {
+                    if (Routes(lan, true) != ESP_OK || WifiManager::GetInstance().RegisterShared(lan)!=ESP_OK) {
                         httpd_stop(lan);
                         lan = nullptr;
-                    } else {
-                        WifiManager::GetInstance().RegisterShared(lan);
                     }
                     if (lan && mdns_init() == ESP_OK) {
                         advertise = true;

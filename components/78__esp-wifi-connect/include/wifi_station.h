@@ -41,6 +41,9 @@ public:
     WifiStation& operator=(const WifiStation&) = delete;
 
     void AddAuth(const std::string &&ssid, const std::string &&password);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    static esp_err_t RequestJoin(const std::string& ssid, const std::string& password);
+#endif
     void Start();
     void Stop();
     bool IsConnected();
@@ -65,6 +68,10 @@ public:
     void SetFailureRetryCnt(uint8_t cnt) { failure_retry_cnt_ = cnt; }
 
 private:
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    bool testing_credentials_ = false;
+    esp_event_handler_instance_t join_handler_ = nullptr;
+#endif
     EventGroupHandle_t event_group_;
     esp_timer_handle_t timer_handle_ = nullptr;
     esp_event_handler_instance_t instance_any_id_ = nullptr;

@@ -12,7 +12,7 @@ namespace {
 struct Config { char ssid[33]="Project-Aura"; char password[64]="12345678"; uint8_t clients=2,on=1; };
 Config cfg;
 std::mutex mu;
-bool settings=false, started=false;
+bool settings=false, started=false, rescue=false;
 char code[17]{};
 esp_err_t apply(bool initial) {
     wifi_mode_t mode=WIFI_MODE_NULL;
@@ -22,7 +22,8 @@ esp_err_t apply(bool initial) {
     wifi_config_t ap{};
     memcpy(ap.ap.ssid,cfg.ssid,strlen(cfg.ssid));
     ap.ap.ssid_len=strlen(cfg.ssid);
-    memcpy(ap.ap.password,cfg.password,strlen(cfg.password));
+    const char* password=rescue ? code : cfg.password;
+    memcpy(ap.ap.password,password,strlen(password));
     ap.ap.authmode=WIFI_AUTH_WPA2_PSK;
     ap.ap.max_connection=cfg.clients;
     ap.ap.channel=1;
@@ -58,16 +59,19 @@ void StartRadio() {
 void SettingsMode(bool on){
     std::lock_guard lock(mu);
     if(settings==on)return;
-    settings=on;
+    bool restore=rescue;rescue=false;settings=on;
     if(on)snprintf(code,sizeof(code),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
     else memset(code,0,sizeof(code));
-    if(started && !cfg.on) apply(false);
+    if(started && (!cfg.on || restore)) apply(false);
 }
 bool InSettings(){std::lock_guard lock(mu);return settings;}
-std::string RecoveryCode(){std::lock_guard lock(mu);return code;}
+void TemporaryPassword(){
+    std::lock_guard lock(mu);
+    if(settings && !rescue){rescue=true;if(apply(false)!=ESP_OK)rescue=false;}
+}
 std::string LocalInstructions(){
     std::lock_guard lock(mu);
-    return std::string("Wi-Fi: ")+cfg.ssid+"\nWi-Fi key: "+cfg.password+"\n192.168.4.1\nDevice code: "+code;
+    return std::string("Wi-Fi: ")+cfg.ssid+"\n192.168.4.1\nDevice code: "+code+(rescue?"\nTemporary Wi-Fi key: use device code":"\nHold Settings 5s for a temporary Wi-Fi key");
 }
 bool RecoveryAuth(const std::string& s){std::lock_guard lock(mu);return settings && s.size()==16 && s==code;}
 const char* Configure(const cJSON* j){
@@ -83,7 +87,7 @@ const char* Configure(const cJSON* j){
         if(pw){
             if(!cJSON_IsString(pw)||strlen(pw->valuestring)<8||strlen(pw->valuestring)>63)return "Use 8 to 63 password bytes";
             for(const unsigned char* p=(const unsigned char*)pw->valuestring;*p;p++)if(*p<32||*p>126)return "Use printable ASCII for the hotspot password";
-            strcpy(next.password,pw->valuestring);
+            memset(next.password,0,sizeof(next.password));strcpy(next.password,pw->valuestring);
         }
     }
     auto previous=cfg;cfg=next;

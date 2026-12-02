@@ -5,7 +5,7 @@ namespace wireless {
 void StartRadio();
 void SettingsMode(bool enabled);
 bool InSettings();
-std::string RecoveryCode();
+void TemporaryPassword();
 std::string LocalInstructions();
 bool RecoveryAuth(const std::string& value);
 const char* Configure(const cJSON* j);

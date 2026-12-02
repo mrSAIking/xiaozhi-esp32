@@ -560,7 +560,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           }catch{}
         }
         const clock = c.synchronized ? c.time : "Awaiting sync";
-        $("connection").textContent = s.home ? "Home network" : "Setup hotspot";
+        $("connection").textContent = location.hostname==="192.168.4.1" ? "Aura hotspot" : s.home ? "Home network" : "Setup hotspot";
         $("connection").classList.add("online");
         $("deviceMode").textContent = s.home
           ? "Home network control"
@@ -789,6 +789,10 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
       $("apSave").onclick=()=>{const password=$("apPass").value;$("apPass").value="";
         act($("apSave"),{action:"hotspot",ssid:$("apName").value,clients:Number($("apClients").value),on:$("apOn").checked,...(password?{password}:{})},true);};
       $("apRestore").onclick=()=>{ $("apPass").value="";act($("apRestore"),{action:"hotspot",defaults:true},true);};
+      window.addEventListener("message",e=>{
+        if(e.origin===location.origin && e.source===$("legacy").contentWindow && e.data?.auraJoining)
+          message("Joining network. Credentials are saved after Aura receives an IP address.");
+      });
       let buffer=[],cursor=0,paused=false,polling=false,lastUptime=-1;
       const line=r=>r.s+"s "+r.level+" "+r.tag+"  "+r.text;
       function paintLogs(){
@@ -837,7 +841,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         message("Reading device settings…");
         refresh(true);
         setInterval(() => {
-          if (section !== "login" && !document.hidden) refresh();
+          if (section !== "login" && section !== "diagnostics" && !document.hidden) refresh();
         }, 3000);
       }
     </script>
