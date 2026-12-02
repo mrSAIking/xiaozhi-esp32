@@ -9,6 +9,10 @@ import { setTimeout as pause } from "node:timers/promises";
 const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
 const snapshot = {
+  voice:{status:"Monitoring",model:"hey_aura.tflite · 0455a8fc",phrase:"Hey Aura",probability:0.04,
+    recent_max:0.25,inferences:913,feature_frames:2739,arena_used:0,arena_allocated:0,latency_us:0,
+    blocks:860,mic_rms:703,mic_peak:6441,confidence:85,wake:true,single:false,ack:true,interrupt:true,
+    window:3,last:"None",detections:0,rejected:0,last_confidence:0,last_seconds:0},
   music:{enabled:true,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},
   animation:{breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
@@ -51,8 +55,8 @@ const server = createServer(async (req, res) => {
       if(p.action==="diagnostics"){
         const d={uptime:65,total:2,dropped:0,overwritten:0,cursor:2,logs:p.after?[]:[
           {s:1,seq:1,level:"I",tag:"Diagnostics",text:"Wireless log started"},
-          {s:60,seq:2,level:"I",tag:"AuraVoice",text:"model=mn6_en monitoring=1 mic_blocks=6094 mn_frames=1904"}],
-          voice:{status:"Monitoring",model:"mn6_en",phrase:"Hey Aura",grammar:"Hey Aura · Stop the song · Stop music · Stop playing",mic_rms:703,mic_peak:6441,mn_rms:465,mn_peak:4922,blocks:6094,frames:1904,timeouts:18,detections:0,rejected:0,last:"None",last_confidence:0,last_seconds:0,confidence:65},
+          {s:60,seq:2,level:"I",tag:"AuraVoice",text:"microWakeWord ready=1 monitoring=1 mic_blocks=860"}],
+          voice:snapshot.voice,
           hotspot:{active:true,connected:1},cpu_mhz:240,heap:82000,minimum:7920,largest:61440,psram_total:8388608,psram_free:2510000,flash:16777216,station:"192.168.1.52",rssi:-48,ap_ip:"192.168.4.1",audio:"Idle",conversation:"idle",music:"Idle",version:"2.6.0",commit:"Preview"};
         res.end(JSON.stringify(d));return;
       }
@@ -188,7 +192,7 @@ try {
     assert.ok(
       await evaluate("document.documentElement.scrollWidth<=innerWidth"),
     );
-    for(const id of (process.env.AURA_DIAG_PREVIEW?["diagnostics","hotspot"]:["overview","animation","appearance","audio","wifi","music","weather","webSearch","services","time","advanced"])){
+    for(const id of (process.env.AURA_DIAG_PREVIEW?["diagnostics","voice"]:["overview","animation","appearance","audio","wifi","music","weather","webSearch","services","time","advanced"])){
       await evaluate("page("+JSON.stringify(id)+")");
       if(id==="diagnostics"){
         await evaluate("diagnostics()");
@@ -201,7 +205,6 @@ try {
         assert.equal(await evaluate("paused"),true);
         await evaluate("$('logPause').click();paintLogs()");
       }
-      if(id==="hotspot")await evaluate("$('apName').value='Project-Aura';$('apOn').checked=true;$('apClients').value=2;$('apStatus').textContent='Active · 192.168.4.1 · 1 connected'");
       if(id==="wifi" || id==="advanced") await until("$('legacy').contentDocument?.getElementById('ssid')!=null");
       await pause(160);
       assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"),name+" "+id);

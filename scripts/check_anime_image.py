@@ -1,5 +1,6 @@
 """Verify actual flashed binaries against the decoded partition table and merged image."""
 import csv
+import hashlib
 import json
 import sys
 import struct
@@ -47,6 +48,10 @@ def check(build, table):
     if "srmodels" in index or "srmodels.bin" in entries:
         raise ValueError("Unexpected ESP-SR model bank")
     model = Path("main/boards/anime-companion-s3/wake/hey_aura.tflite").read_bytes()
+    digest = hashlib.sha256(model).hexdigest()
+    if digest != "0455a8fc00babe8555a7918b4052278d52fc9e0a87cddca7267f02262ab02b45":
+        raise ValueError("Unexpected Hey Aura model digest")
+    print(f"- Embedded microWakeWord model: {len(model):,} bytes, SHA-256 {digest}")
     if model not in (build / "xiaozhi.bin").read_bytes():
         raise ValueError("Trained Hey Aura model missing from application")
     app = by_offset[slots["ota_0"][0]]

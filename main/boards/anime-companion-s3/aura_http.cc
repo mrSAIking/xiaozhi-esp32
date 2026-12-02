@@ -186,6 +186,26 @@ esp_err_t Routes(httpd_handle_t s, bool home) {
     u.user_ctx = home ? &home_marker : nullptr;
     return httpd_register_uri_handler(s, &u);
 }
+bool ipv4(const sockaddr_storage& s, uint32_t& addr){
+    if(s.ss_family==AF_INET){addr=reinterpret_cast<const sockaddr_in*>(&s)->sin_addr.s_addr;return true;}
+#if CONFIG_LWIP_IPV6
+    if(s.ss_family==AF_INET6){
+        auto& ip=reinterpret_cast<const sockaddr_in6*>(&s)->sin6_addr;
+        if(IN6_IS_ADDR_V4MAPPED(&ip)){memcpy(&addr,&ip.s6_addr[12],4);return true;}
+    }
+#endif
+    return false;
+}
+esp_err_t localSocket(httpd_handle_t,int fd){
+    sockaddr_storage peer{};socklen_t n=sizeof(peer);uint32_t remote;
+    if(getpeername(fd,reinterpret_cast<sockaddr*>(&peer),&n) || !ipv4(peer,remote))return ESP_FAIL;
+    for(auto key:{"WIFI_STA_DEF"}){
+        auto iface=esp_netif_get_handle_from_ifkey(key);esp_netif_ip_info_t ip{};
+        if(iface && esp_netif_get_ip_info(iface,&ip)==ESP_OK && ip.ip.addr && ip.netmask.addr &&
+           ((remote^ip.ip.addr)&ip.netmask.addr)==0)return ESP_OK;
+    }
+    return ESP_FAIL;
+}
 void Manage(void*) {
     for (;;) {
         bool on = desired.load();
@@ -196,6 +216,7 @@ void Manage(void*) {
                 mode == WIFI_MODE_STA) {
                 httpd_config_t c = HTTPD_DEFAULT_CONFIG();
                 c.stack_size = 7168;
+                c.open_fn=localSocket;
                 c.max_open_sockets = 3;
                 c.lru_purge_enable = true;
                 c.recv_wait_timeout = 4;

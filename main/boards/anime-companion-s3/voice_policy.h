@@ -21,7 +21,7 @@ inline bool EndsConversation(std::string_view text) {
     return false;
 }
 constexpr bool Monitor(bool wake, bool interrupt, bool music) {
-    return music ? interrupt : wake;
+    return wake && (!music || interrupt);
 }
 constexpr bool Accept(int id, bool wake, bool interrupt, bool music) {
     if (id == 1) return wake && (!music || interrupt);
