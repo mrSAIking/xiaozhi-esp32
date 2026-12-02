@@ -122,7 +122,12 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     // 初始化 multinet (命令词识别)
     mn_name_ = esp_srmodel_filter(models_, ESP_MN_PREFIX, language_.c_str());
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (!mn_name_ || strcmp(mn_name_, "mn6_en") != 0) return false;
+    if (!mn_name_ || strcmp(mn_name_, "mn6_en") != 0 ||
+        !esp_srmodel_filter(models_, "fst", nullptr)) {
+        ESP_LOGE(TAG, "Required mn6_en/fst model pair missing, English candidate=%s",
+                 mn_name_ ? mn_name_ : "(none)");
+        return false;
+    }
 #endif
     if (mn_name_ == nullptr) {
         ESP_LOGW(TAG, "Language '%s' multinet not found, falling back to any multinet model", language_.c_str());
@@ -135,16 +140,37 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     }
 
     multinet_ = esp_mn_handle_from_name(mn_name_);
-    if (!multinet_) return false;
-    multinet_model_data_ = multinet_->create(mn_name_, duration_);
-    if (!multinet_model_data_) return false;
-    multinet_->set_det_threshold(multinet_model_data_, threshold_);
-    input_buffer_.reserve(multinet_->get_samp_chunksize(multinet_model_data_));
-    if (esp_mn_commands_alloc(multinet_, multinet_model_data_) != ESP_OK) return false;
-    for (int i = 0; i < commands_.size(); i++) {
-        if (esp_mn_commands_add(i + 1, commands_[i].command.c_str()) != ESP_OK) return false;
+    if (!multinet_) {
+        ESP_LOGE(TAG, "No ESP-SR interface for %s", mn_name_);
+        return false;
     }
-    if (esp_mn_commands_update() != nullptr) return false;
+    multinet_model_data_ = multinet_->create(mn_name_, duration_);
+    if (!multinet_model_data_) {
+        ESP_LOGE(TAG, "Could not create %s, duration=%d ms", mn_name_, duration_);
+        return false;
+    }
+    multinet_->set_det_threshold(multinet_model_data_, threshold_);
+    const int chunk = multinet_->get_samp_chunksize(multinet_model_data_);
+    if (chunk <= 0) {
+        ESP_LOGE(TAG, "Invalid inference chunk size %d", chunk);
+        return false;
+    }
+    input_buffer_.reserve(chunk);
+    if (auto err = esp_mn_commands_alloc(multinet_, multinet_model_data_); err != ESP_OK) {
+        ESP_LOGE(TAG, "Grammar allocation failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    for (int i = 0; i < commands_.size(); i++) {
+        if (auto err = esp_mn_commands_add(i + 1, commands_[i].command.c_str()); err != ESP_OK) {
+            ESP_LOGE(TAG, "Grammar rejected %s: %s", commands_[i].command.c_str(), esp_err_to_name(err));
+            return false;
+        }
+    }
+    if (auto errors = esp_mn_commands_update()) {
+        ESP_LOGE(TAG, "Grammar update failed for %d phrases", errors->num);
+        return false;
+    }
+    ESP_LOGI(TAG, "%s ready: %d samples/frame, threshold %.2f", mn_name_, chunk, threshold_);
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     voice::Ready(true);
 #endif
@@ -232,6 +258,9 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
         wake_word_audio_cache_.Store(input_buffer_.data(), chunksize);
 #endif
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        voice::Measure(input_buffer_.data(), chunksize, true);
+#endif
         esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
         
         if (mn_state == ESP_MN_STATE_DETECTED) {
@@ -249,7 +278,11 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
                 if (id < 1 || static_cast<size_t>(id) > commands_.size()) continue;
                 auto& command = commands_[id - 1];
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                if (!voice::Accept(id, voice::Wake(), voice::MusicCommands(), music::active)) continue;
+                if (!voice::Accept(id, voice::Wake(), voice::MusicCommands(), music::active)) {
+                    voice::Rejected();
+                    ESP_LOGI(TAG, "Policy rejected %s, music=%d", command.text.c_str(), int(music::active.load()));
+                    continue;
+                }
                 if (command.action == "stop") {
                     const auto playback = music::PlaybackId();
                     Application::GetInstance().Schedule([playback, id] {
@@ -274,6 +307,9 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
             }
             multinet_->clean(multinet_model_data_);
         } else if (mn_state == ESP_MN_STATE_TIMEOUT) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            voice::Timeout();
+#endif
             ESP_LOGD(TAG, "Command word detection timeout, cleaning state");
             multinet_->clean(multinet_model_data_);
         }

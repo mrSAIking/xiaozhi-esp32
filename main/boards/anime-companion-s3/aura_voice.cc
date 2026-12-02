@@ -2,6 +2,10 @@
 #include "application.h"
 #include "settings.h"
 #include <atomic>
+#include <cmath>
+#include <algorithm>
+#include <esp_log.h>
+#include <esp_heap_caps.h>
 #include <mutex>
 
 namespace voice {
@@ -13,6 +17,32 @@ std::atomic<int>& controls() {
 }
 std::atomic<int> last{0};
 std::atomic<bool> ready{false};
+struct Meter {
+    std::atomic<unsigned> frames{0}, peak{0}, rms{0}, interval_peak{0};
+    // Only the respective producer task writes these accumulators.
+    unsigned window = 0, max_sample = 0;
+    uint64_t energy = 0;
+    void add(const int16_t* pcm, size_t count) {
+        ++frames;
+        for (size_t i = 0; i < count; ++i) {
+            const int s = pcm[i];
+            max_sample = std::max(max_sample, unsigned(std::abs(s)));
+            energy += unsigned(s * s);
+        }
+        window += count;
+        if (window >= 3200) {
+            peak = max_sample;
+            auto previous = interval_peak.load();
+            while (previous < max_sample && !interval_peak.compare_exchange_weak(previous, max_sample)) {}
+
+            rms = unsigned(std::sqrt(double(energy) / window));
+            window = max_sample = 0;
+            energy = 0;
+        }
+    }
+};
+Meter microphone, inference;
+std::atomic<unsigned> timeouts{0}, rejected{0}, detections{0};
 constexpr const char* phrases[] = {"None", "Hey Aura", "Stop the song", "Stop music", "Stop playing"};
 }
 bool Wake() { return controls().load() & 1; }
@@ -20,9 +50,30 @@ bool SingleTurn() { return controls().load() & 2; }
 bool MusicCommands() { return controls().load() & 4; }
 int Confidence() { return controls().load() >> 8; }
 void Ready(bool value) { ready = value; }
-void Detected(int id) { if (id >= 1 && id <= 4) last = id; }
+void Detected(int id) {
+    if (id >= 1 && id <= 4) { last = id; ++detections; }
+}
+void Measure(const int16_t* data, size_t count, bool detector) {
+    (detector ? inference : microphone).add(data, count);
+}
+void Timeout() { ++timeouts; }
+void Rejected() { ++rejected; }
+void Report(bool monitoring) {
+    ESP_LOGI("AuraVoice", "model=%s monitoring=%d mic_blocks=%u rms=%u peak=%u mn_frames=%u rms=%u peak=%u timeouts=%u rejected=%u accepted=%u internal=%u psram=%u",
+             ready ? "mn6_en" : "inactive", monitoring, microphone.frames.load(), microphone.rms.load(),
+             microphone.interval_peak.exchange(0), inference.frames.load(), inference.rms.load(), inference.interval_peak.exchange(0),
+             timeouts.load(), rejected.load(), detections.load(),
+             unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+             unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+}
 void Snapshot(cJSON* state) {
     auto* v = cJSON_AddObjectToObject(state, "voice");
+    const bool input = Application::GetInstance().GetAudioService().IsWakeWordRunning() ||
+                       Application::GetInstance().GetAudioService().IsAudioProcessorRunning();
+    cJSON_AddNumberToObject(v, "mic_rms", input ? microphone.rms.load() : 0);
+    cJSON_AddNumberToObject(v, "mic_peak", input ? microphone.peak.load() : 0);
+    cJSON_AddNumberToObject(v, "frames", inference.frames.load());
+    cJSON_AddNumberToObject(v, "detections", detections.load());
     cJSON_AddBoolToObject(v, "wake", Wake());
     cJSON_AddBoolToObject(v, "single", SingleTurn());
     cJSON_AddBoolToObject(v, "interrupt", MusicCommands());

@@ -307,6 +307,9 @@ void Application::Run() {
             // Print debug info every 10 seconds
             if (clock_ticks_ % 10 == 0) {
                 SystemInfo::PrintHeapStats();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                voice::Report(audio_service_.IsWakeWordRunning());
+#endif
                 // SystemInfo::PrintTaskList();
                 // SystemInfo::PrintTaskCpuUsage(pdMS_TO_TICKS(1000));
             }

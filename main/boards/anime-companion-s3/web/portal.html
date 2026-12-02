@@ -180,6 +180,9 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           <div class="card">
             <p>Active phrase <strong id="voicePhrase"></strong></p>
             <p>Recognition <strong id="voiceStatus"></strong></p>
+            <label for="voiceLevel">Microphone level</label>
+            <meter id="voiceLevel" min="0" max="32768" value="0"></meter>
+            <p id="voiceFrames"></p>
             <p>Last detected command <strong id="voiceLast"></strong></p>
             <p><label><input id="voiceWake" type="checkbox"> Enable wake phrase</label></p>
             <p><label><input id="voiceSingle" type="checkbox"> Require wake phrase for each conversation</label></p>
@@ -493,6 +496,9 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           $("voicePhrase").textContent = s.voice.phrase;
           $("voiceStatus").textContent = s.voice.status;
           $("voiceLast").textContent = s.voice.last;
+          $("voiceLevel").value = s.voice.mic_peak || 0;
+          $("voiceFrames").textContent = (s.voice.frames || 0) + " recognition frames · " +
+            (s.voice.detections || 0) + " accepted detections";
           if (!edited.has("voice")) {
             $("voiceWake").checked = s.voice.wake;
             $("voiceSingle").checked = s.voice.single;

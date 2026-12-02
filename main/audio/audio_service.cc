@@ -305,6 +305,9 @@ void AudioService::AudioInputTask() {
             int samples = 160;  // 10ms
             std::vector<int16_t> data;
             if (ReadAudioData(data, 16000, samples)) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                voice::Measure(data.data(), data.size(), false);
+#endif
                 audio_engine_->Feed(std::move(data));
                 continue;
             }
