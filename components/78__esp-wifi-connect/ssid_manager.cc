@@ -23,6 +23,7 @@ SsidManager::~SsidManager() {
 }
 
 void SsidManager::Clear() {
+    std::lock_guard lock(mutex_);
     ssid_list_.clear();
     SaveToNvs();
 }
@@ -86,6 +87,7 @@ void SsidManager::SaveToNvs() {
 }
 
 void SsidManager::AddSsid(const std::string& ssid, const std::string& password, uint8_t channel) {
+    std::lock_guard lock(mutex_);
     for (auto& item : ssid_list_) {
         ESP_LOGI(TAG, "compare [%s:%d] [%s:%d]", item.ssid.c_str(), item.ssid.size(), ssid.c_str(),
                  ssid.size());
@@ -110,6 +112,7 @@ void SsidManager::AddSsid(const std::string& ssid, const std::string& password, 
 }
 
 void SsidManager::UpdateSsidChannel(const std::string& ssid, uint8_t channel) {
+    std::lock_guard lock(mutex_);
     if (channel == 0) {
         return;
     }
@@ -127,6 +130,7 @@ void SsidManager::UpdateSsidChannel(const std::string& ssid, uint8_t channel) {
 }
 
 void SsidManager::RemoveSsid(int index) {
+    std::lock_guard lock(mutex_);
     if (index < 0 || index >= ssid_list_.size()) {
         ESP_LOGW(TAG, "Invalid index %d", index);
         return;
@@ -136,6 +140,7 @@ void SsidManager::RemoveSsid(int index) {
 }
 
 void SsidManager::SetDefaultSsid(int index) {
+    std::lock_guard lock(mutex_);
     if (index < 0 || index >= ssid_list_.size()) {
         ESP_LOGW(TAG, "Invalid index %d", index);
         return;
@@ -148,6 +153,7 @@ void SsidManager::SetDefaultSsid(int index) {
 }
 
 std::vector<uint8_t> SsidManager::GetSavedChannels() const {
+    std::lock_guard lock(mutex_);
     std::vector<uint8_t> channels;
     for (const auto& item : ssid_list_) {
         if (item.channel == 0) {

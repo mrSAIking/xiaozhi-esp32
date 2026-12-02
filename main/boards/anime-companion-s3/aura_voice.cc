@@ -1,6 +1,8 @@
 #include "aura_voice.h"
 #include "application.h"
 #include "settings.h"
+#include "wireless.h"
+#include <esp_timer.h>
 #include <atomic>
 #include <cmath>
 #include <algorithm>
@@ -15,7 +17,8 @@ std::atomic<int>& controls() {
     static std::atomic<int> value{Settings("aura_voice").GetInt("controls", defaults)};
     return value;
 }
-std::atomic<int> last{0};
+std::atomic<int> last{0}, score{0};
+std::atomic<unsigned> last_time{0};
 std::atomic<bool> ready{false};
 struct Meter {
     std::atomic<unsigned> frames{0}, peak{0}, rms{0}, interval_peak{0};
@@ -50,8 +53,8 @@ bool SingleTurn() { return controls().load() & 2; }
 bool MusicCommands() { return controls().load() & 4; }
 int Confidence() { return controls().load() >> 8; }
 void Ready(bool value) { ready = value; }
-void Detected(int id) {
-    if (id >= 1 && id <= 4) { last = id; ++detections; }
+void Detected(int id, float confidence) {
+    if (id >= 1 && id <= 4) { last = id; score=int(confidence*100); last_time=esp_timer_get_time()/1000000; ++detections; wireless::VoiceLog(phrases[id]); }
 }
 void Measure(const int16_t* data, size_t count, bool detector) {
     (detector ? inference : microphone).add(data, count);
@@ -59,17 +62,28 @@ void Measure(const int16_t* data, size_t count, bool detector) {
 void Timeout() { ++timeouts; }
 void Rejected() { ++rejected; }
 void Report(bool monitoring) {
-    ESP_LOGI("AuraVoice", "model=%s monitoring=%d mic_blocks=%u rms=%u peak=%u mn_frames=%u rms=%u peak=%u timeouts=%u rejected=%u accepted=%u internal=%u psram=%u",
+    char line[224];
+    snprintf(line,sizeof(line), "model=%s monitoring=%d mic_blocks=%u rms=%u peak=%u mn_frames=%u rms=%u peak=%u timeouts=%u rejected=%u accepted=%u internal=%u psram=%u",
              ready ? "mn6_en" : "inactive", monitoring, microphone.frames.load(), microphone.rms.load(),
              microphone.interval_peak.exchange(0), inference.frames.load(), inference.rms.load(), inference.interval_peak.exchange(0),
              timeouts.load(), rejected.load(), detections.load(),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+    ESP_LOGI("AuraVoice","%s",line);wireless::VoiceLog(line);
 }
 void Snapshot(cJSON* state) {
     auto* v = cJSON_AddObjectToObject(state, "voice");
     const bool input = Application::GetInstance().GetAudioService().IsWakeWordRunning() ||
                        Application::GetInstance().GetAudioService().IsAudioProcessorRunning();
+    cJSON_AddStringToObject(v,"model",ready?"mn6_en":"Inactive");
+    cJSON_AddStringToObject(v,"grammar",ready?"Hey Aura · Stop the song · Stop music · Stop playing":"");
+    cJSON_AddNumberToObject(v,"mn_rms",input?inference.rms.load():0);
+    cJSON_AddNumberToObject(v,"mn_peak",input?inference.peak.load():0);
+    cJSON_AddNumberToObject(v,"blocks",microphone.frames.load());
+    cJSON_AddNumberToObject(v,"timeouts",timeouts.load());
+    cJSON_AddNumberToObject(v,"rejected",rejected.load());
+    cJSON_AddNumberToObject(v,"last_confidence",score.load());
+    cJSON_AddNumberToObject(v,"last_seconds",last_time.load());
     cJSON_AddNumberToObject(v, "mic_rms", input ? microphone.rms.load() : 0);
     cJSON_AddNumberToObject(v, "mic_peak", input ? microphone.peak.load() : 0);
     cJSON_AddNumberToObject(v, "frames", inference.frames.load());

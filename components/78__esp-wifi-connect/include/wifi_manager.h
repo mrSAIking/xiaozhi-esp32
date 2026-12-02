@@ -29,6 +29,9 @@
 #include <mutex>
 
 #include "wifi_station.h"
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+#include "wifi_configuration_ap.h"
+#endif
 
 class WifiStation;
 class WifiConfigurationAp;
@@ -76,6 +79,14 @@ public:
 
     // ==================== Station Mode ====================
     
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    void RegisterShared(httpd_handle_t server) {
+        config_ap_->SetAdvancedGroups(config_.advanced_groups);
+        config_ap_->SetLanguage(config_.language);
+        config_ap_->RegisterShared(server);
+    }
+    void CacheScan(const wifi_ap_record_t* rec, unsigned n) { config_ap_->CacheScan(rec,n); }
+#endif
     void StartStation();   // Non-blocking, auto-stops config AP if active
     void StopStation();    // Non-blocking
     

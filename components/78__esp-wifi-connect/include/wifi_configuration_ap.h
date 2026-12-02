@@ -38,6 +38,10 @@ public:
     void SetLanguage(const std::string &language);
     void SetAdvancedGroups(const std::vector<wifi_config::Group>& groups);
     void Start();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    void RegisterShared(httpd_handle_t server) { server_=server; BuildAdvancedGroups(); StartWebServer(); }
+    void CacheScan(const wifi_ap_record_t* rec, unsigned n) { std::lock_guard lock(mutex_); ap_records_.assign(rec, rec+n); }
+#endif
     void Stop();
 #if !CONFIG_IDF_TARGET_ESP32P4
     void StartSmartConfig();

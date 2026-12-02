@@ -3,6 +3,8 @@
 #include "application.h"
 #include "assets/lang_config.h"
 #include "aura_service.h"
+#include "wireless.h"
+#include <ssid_manager.h>
 #include "avatar_display.h"
 #include "button.h"
 #include "control_button.h"
@@ -253,15 +255,33 @@ public:
             SetSpeakerVolume(volume->valueint);
         return nullptr;
     }
+    void TryWifiConnect() override {
+        const bool setup = SsidManager::GetInstance().GetSsidList().empty();
+        if (setup) wireless::SettingsMode(true);
+        WifiManager::GetInstance().StartStation();
+        if (setup) OpenSettings();
+    }
+    void OpenSettings() {
+        wireless::SettingsMode(true);
+        Application::GetInstance().SetDeviceState(kDeviceStateWifiConfiguring);
+        DisplayLockGuard lock(&display_);
+        const auto msg = wireless::LocalInstructions();
+        display_.SystemMessage("Settings Mode", msg.c_str());
+        display_.ShowProvisioning();
+    }
+    void EnterWifiConfigMode() override {
+        if (!wireless::InSettings() && Application::GetInstance().PrepareForWifiSettings()) OpenSettings();
+    }
     void ReturnToStation() {
-        if (!IsInWifiConfigMode())
+        if (!wireless::InSettings())
             return;
         if (Settings("wifi").GetString("ssid").empty()) {
             display_.ShowNotification("Save a Wi-Fi network first", 3500);
             return;
         }
         display_.SystemMessage("Connecting to Wi-Fi", "Rejoining your saved network...");
-        WifiManager::GetInstance().StopConfigAp();
+        wireless::SettingsMode(false);
+        if (WifiManager::GetInstance().IsConnected()) OnNetworkEvent(NetworkEvent::Connected);
     }
 
 private:
@@ -297,7 +317,7 @@ private:
                     if (edge == aura::Edge::Press && !settings_queued_.exchange(true)) {
                         music::Stop();
                         Application::GetInstance().Schedule([this] {
-                            if (IsInWifiConfigMode())
+                            if (wireless::InSettings())
                                 ReturnToStation();
                             else
                                 EnterWifiConfigMode();

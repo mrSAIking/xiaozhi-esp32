@@ -193,6 +193,7 @@ void WifiConfigurationAp::StartAccessPoint()
 }
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+extern "C" bool aura_portal_authenticated(httpd_req_t*);
 extern "C" bool aura_allow_portal_write(httpd_req_t*);
 extern "C" esp_err_t aura_ap_socket(httpd_handle_t,int);
 extern "C" void aura_register_ap(httpd_handle_t);
@@ -210,10 +211,10 @@ void WifiConfigurationAp::StartWebServer()
     // 5G Network takes longer to connect
     config.recv_wait_timeout = 15;
     config.send_wait_timeout = 15;
-    ESP_ERROR_CHECK(httpd_start(&server_, &config));
+    if (!server_) ESP_ERROR_CHECK(httpd_start(&server_, &config));
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    aura_register_ap(server_);
+    // The shared Aura server already registered its application routes.
 #endif
     // Register the index.html file
     httpd_uri_t index_html = {
@@ -237,6 +238,9 @@ void WifiConfigurationAp::StartWebServer()
         .uri = "/saved/list",
         .method = HTTP_GET,
         .handler = [](httpd_req_t *req) -> esp_err_t {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (!aura_portal_authenticated(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED,"Unlock Aura first");
+#endif
             auto ssid_list = SsidManager::GetInstance().GetSsidList();
             auto* list = cJSON_CreateArray();
             for (const auto& item : ssid_list) cJSON_AddItemToArray(list,cJSON_CreateString(item.ssid.c_str()));
@@ -320,6 +324,9 @@ void WifiConfigurationAp::StartWebServer()
         .uri = "/scan",
         .method = HTTP_GET,
         .handler = [](httpd_req_t *req) -> esp_err_t {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (!aura_portal_authenticated(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED,"Unlock Aura first");
+#endif
             auto *this_ = static_cast<WifiConfigurationAp *>(req->user_ctx);
             std::lock_guard<std::mutex> lock(this_->mutex_);
 
@@ -418,6 +425,18 @@ void WifiConfigurationAp::StartWebServer()
 
             // 获取当前对象
             auto *this_ = static_cast<WifiConfigurationAp *>(req->user_ctx);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (ssid_str.empty() || (cJSON_IsString(password_item) && strlen(password_item->valuestring)>63)) {
+                cJSON_Delete(json); return httpd_resp_send_err(req,HTTPD_400_BAD_REQUEST,"Invalid credentials");
+            }
+            SsidManager::GetInstance().AddSsid(ssid_str,password_str);
+            wifi_config_t sta{};
+            memcpy(sta.sta.ssid,ssid_str.data(),ssid_str.size());
+            memcpy(sta.sta.password,password_str.data(),password_str.size());
+            esp_wifi_disconnect();
+            esp_wifi_set_config(WIFI_IF_STA,&sta);
+            esp_wifi_connect();
+#else
             if (!this_->ConnectToWifi(ssid_str, password_str)) {
                 cJSON_Delete(json);
                 httpd_resp_send(req, "{\"success\":false,\"error\":\"Failed to connect to the Access Point\"}", HTTPD_RESP_USE_STRLEN);
@@ -425,6 +444,7 @@ void WifiConfigurationAp::StartWebServer()
             }
 
             this_->Save(ssid_str, password_str);
+#endif
             cJSON_Delete(json);
             // 设置成功响应
             httpd_resp_set_type(req, "application/json");
@@ -546,6 +566,9 @@ void WifiConfigurationAp::StartWebServer()
     const httpd_uri_t advanced_config = {
         .uri = "/advanced/config", .method = HTTP_GET,
         .handler = [](httpd_req_t* req) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (!aura_portal_authenticated(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED,"Unlock Aura first");
+#endif
             return static_cast<WifiConfigurationAp*>(req->user_ctx)->GetAdvancedConfig(req);
         },
         .user_ctx = this,

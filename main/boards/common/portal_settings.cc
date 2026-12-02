@@ -499,6 +499,9 @@ std::vector<wifi_config::Group> MakeXiaozhiPortalSettings() {
          .load = [] {
              Settings settings("wifi", false);
              auto url = settings.GetString("ota_url");
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+             if (url.find_first_of("@?#") != std::string::npos) url.clear();
+#endif
              if (!Ota::IsValidUrl(url)) {
                  url.clear();
              }

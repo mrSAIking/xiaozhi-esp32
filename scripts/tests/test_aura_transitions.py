@@ -126,29 +126,33 @@ const int CONNECT_TIMEOUT_SEC=60;
 void esp_timer_start_once(int,int){}void esp_timer_stop(int){}
 namespace Lang::Strings {const char* CONNECT_TO_HOTSPOT="";const char* ACCESS_VIA_BROWSER="";}
 '''
-        board = "main/boards/common/wifi_board.cc"
+        source = source.replace("void ReturnToStation();", """
+ void ReturnToStation();
+ void OpenSettings(){wireless::SettingsMode(true); Application::GetInstance().state=kDeviceStateWifiConfiguring;}
+ void OnNetworkEvent(NetworkEvent){++restores;} int restores=0;""")
+        source = source.replace("struct WifiBoard {", """
+namespace wireless {bool open=false;bool InSettings(){return open;}void SettingsMode(bool value){open=value;}}
+enum class NetworkEvent {Connected};
+struct WifiBoard {""")
         source += method("main/application.cc", "bool Application::PrepareForWifiSettings()")
-        for name in ("EnterWifiConfigMode", "StartWifiConfigMode", "TryWifiConnect", "OnWifiConnectTimeout"):
-            source += "\n" + method(board, "void WifiBoard::" + name + "(")
-        source += "\n" + method("main/boards/anime-companion-s3/anime_companion.cc",
-                                 "void ReturnToStation() {", "\n    }").replace(
-                                     "void ReturnToStation()", "void WifiBoard::ReturnToStation()")
+        board = "main/boards/anime-companion-s3/anime_companion.cc"
+        for name in ("EnterWifiConfigMode", "ReturnToStation"):
+            sig = "void " + name + "()"
+            impl = method(board, sig, "\n    }")
+            source += "\n" + impl.replace(sig, "void WifiBoard::" + name + "()").replace(" override", "")
         source += r'''
 int main(){
  WifiBoard b; auto& app=Application::GetInstance(); auto& w=WifiManager::GetInstance();
- w.onExit=[&]{b.TryWifiConnect();};
  for(auto initial:{kDeviceStateSpeaking,kDeviceStateListening}){
-   app.state=initial;app.protocol_=std::make_unique<Protocol>();aura::home=true;
+   app.state=initial;app.protocol_=std::make_unique<Protocol>();
    b.EnterWifiConfigMode();b.EnterWifiConfigMode();
-   assert(w.ap && !w.sta && !aura::home && app.state==kDeviceStateWifiConfiguring);
+   assert(wireless::InSettings() && w.connected && w.sta && app.state==kDeviceStateWifiConfiguring);
    assert(!app.protocol_ && !app.audio_service_.mic && app.audio_service_.flushed);
-   SsidManager::GetInstance().networks.clear();b.ReturnToStation();assert(w.ap);
+   SsidManager::GetInstance().networks.clear();b.ReturnToStation();assert(wireless::InSettings());
    SsidManager::GetInstance().networks.push_back(1);
-   b.ReturnToStation();b.ReturnToStation();assert(w.sta && !w.ap);
-   WifiBoard::OnWifiConnectTimeout(&b);assert(w.ap && b.reconnect_failed_);
-   b.ReturnToStation();w.connected=true;WifiBoard::OnWifiConnectTimeout(&b);assert(!w.ap);
+   b.ReturnToStation();b.ReturnToStation();assert(!wireless::InSettings());
  }
- assert(app.aborted && w.starts==4 && w.rejoins==4);
+ assert(app.aborted && b.restores==2 && !w.starts && !w.rejoins);
 }
 '''
         build_and_run(source)

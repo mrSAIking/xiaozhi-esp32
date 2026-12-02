@@ -1260,6 +1260,8 @@ if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
     idf_build_get_property(idf_python PYTHON)
     execute_process(COMMAND "${idf_python}" "${packer}" "${avatar_root}" "${avatar_out}"
         COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${PROJECT_DIR}" OUTPUT_VARIABLE aura_commit OUTPUT_STRIP_TRAILING_WHITESPACE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AURA_COMMIT="${aura_commit}")
     target_include_directories(${COMPONENT_LIB} PRIVATE "${avatar_out}" "boards/${BOARD_DIR}")
     target_add_binary_data(${COMPONENT_LIB} "${avatar_out}/companion_pixels.bin" BINARY)
 endif()

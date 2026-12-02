@@ -28,7 +28,7 @@ protected:
     /**
      * Start WiFi connection attempt
      */
-    void TryWifiConnect();
+    virtual void TryWifiConnect();
 
     /**
      * Enter WiFi configuration mode
@@ -63,7 +63,7 @@ public:
     /**
      * Enter WiFi configuration mode (thread-safe, can be called from any task)
      */
-    void EnterWifiConfigMode();
+    virtual void EnterWifiConfigMode();
     
     /**
      * Check if in WiFi config mode

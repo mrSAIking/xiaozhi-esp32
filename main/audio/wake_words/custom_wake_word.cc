@@ -285,15 +285,15 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
                 }
                 if (command.action == "stop") {
                     const auto playback = music::PlaybackId();
-                    Application::GetInstance().Schedule([playback, id] {
+                    Application::GetInstance().Schedule([playback, id, confidence=mn_result->prob[i]] {
                         if (voice::MusicCommands() && music::StopPlayback(playback)) {
-                            voice::Detected(id);
+                            voice::Detected(id,confidence);
                             Application::GetInstance().PrepareMusic(true);
                         }
                     });
                     break;
                 }
-                voice::Detected(id);
+                voice::Detected(id,mn_result->prob[i]);
 #endif
                 if (command.action == "wake") {
                     last_detected_wake_word_ = command.text;

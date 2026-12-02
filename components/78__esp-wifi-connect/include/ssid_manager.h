@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <string>
+#include <mutex>
 #include <vector>
 
 struct SsidItem {
@@ -25,7 +26,7 @@ public:
     void RemoveSsid(int index);
     void SetDefaultSsid(int index);
     void Clear();
-    const std::vector<SsidItem>& GetSsidList() const { return ssid_list_; }
+    std::vector<SsidItem> GetSsidList() const { std::lock_guard lock(mutex_); return ssid_list_; }
     std::vector<uint8_t> GetSavedChannels() const;
 
 private:
@@ -35,6 +36,7 @@ private:
     void LoadFromNvs();
     void SaveToNvs();
 
+    mutable std::mutex mutex_;
     std::vector<SsidItem> ssid_list_;
 };
 

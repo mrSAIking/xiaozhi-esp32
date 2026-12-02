@@ -8,7 +8,7 @@ bool Wake();
 bool SingleTurn();
 bool MusicCommands();
 int Confidence();
-void Detected(int id);
+void Detected(int id, float confidence);
 void Ready(bool ready);
 void Measure(const int16_t* data, size_t count, bool detector);
 void Timeout();

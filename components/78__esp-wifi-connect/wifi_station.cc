@@ -143,7 +143,12 @@ void WifiStation::Start() {
                                                         &WifiStation::IpEventHandler,
                                                         this,
                                                         &instance_got_ip_));
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    extern void aura_station_radio_start();
+    aura_station_radio_start();
+#else
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+#endif
     ESP_ERROR_CHECK(esp_wifi_start());
 
     if (max_tx_power_ != 0) {
@@ -234,6 +239,10 @@ void WifiStation::HandleScanResult() {
         return a.rssi > b.rssi;
     });
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    extern void aura_cache_scan(const wifi_ap_record_t*, unsigned);
+    aura_cache_scan(ap_records, std::min<unsigned>(ap_num, 16));
+#endif
     auto& ssid_manager = SsidManager::GetInstance();
     auto ssid_list = ssid_manager.GetSsidList();
     for (int i = 0; i < ap_num; i++) {
