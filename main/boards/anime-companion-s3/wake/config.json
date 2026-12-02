@@ -1,0 +1,42 @@
+{
+  "WAKE_WORD_NAME": "hey_aura",
+  "CLIP_DURATION_MS": 1800,
+  "PROBABILITY_CUTOFF": 0.85,
+  "TEST_VARIANTS": [
+    "Hey Aura",
+    "Hey Ora"
+  ],
+  "SAMPLES_PER_COMBO": 250,
+  "LANGUAGE": "en_US",
+  "VOICE_QUALITY": "medium",
+  "NEGATIVE_CLASS_WEIGHT": 20,
+  "TRAINING_STEPS": 10000,
+  "EVAL_STEP_INTERVAL": 2000,
+  "USE_DINNER_PARTY_EVAL": false,
+  "VOICES": {
+    "en_US-amy-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx",
+    "en_US-arctic-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/arctic/medium/en_US-arctic-medium.onnx",
+    "en_US-bryce-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/bryce/medium/en_US-bryce-medium.onnx",
+    "en_US-hfc_female-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx",
+    "en_US-hfc_male-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_male/medium/en_US-hfc_male-medium.onnx",
+    "en_US-hifi_tts_92-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hifi_tts_92/medium/en_US-hifi_tts_92-medium.onnx",
+    "en_US-joe-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/joe/medium/en_US-joe-medium.onnx",
+    "en_US-john-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/john/medium/en_US-john-medium.onnx",
+    "en_US-kathleen-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kathleen/medium/en_US-kathleen-medium.onnx",
+    "en_US-kristin-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kristin/medium/en_US-kristin-medium.onnx",
+    "en_US-kusal-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kusal/medium/en_US-kusal-medium.onnx",
+    "en_US-l2arctic-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/l2arctic/medium/en_US-l2arctic-medium.onnx",
+    "en_US-lessac-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+    "en_US-libritts_r-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts_r/medium/en_US-libritts_r-medium.onnx",
+    "en_US-ljspeech-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx",
+    "en_US-mike-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/mike/medium/en_US-mike-medium.onnx",
+    "en_US-norman-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/en_US-norman-medium.onnx",
+    "en_US-reza_ibrahim-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/reza_ibrahim/medium/en_US-reza_ibrahim-medium.onnx",
+    "en_US-ryan-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx",
+    "en_US-sam-medium": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/sam/medium/en_US-sam-medium.onnx"
+  },
+  "VARIANTS": [
+    "Hey Aura",
+    "Hey Ora"
+  ]
+}

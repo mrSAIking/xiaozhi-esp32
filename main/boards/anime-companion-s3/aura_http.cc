@@ -119,7 +119,7 @@ esp_err_t Api(httpd_req_t* r) {
             cJSON_AddStringToObject(page,"music",music::Player().state.c_str());
             cJSON_AddStringToObject(page,"version",esp_app_get_description()->version);
             cJSON_AddStringToObject(page,"commit",AURA_COMMIT);
-        }else if(cJSON_IsString(action) && !strcmp(action->valuestring,"hotspot")) error=wireless::Configure(j);
+        }
         else if(cJSON_IsString(action) && !strcmp(action->valuestring,"pair") && wireless::InSettings()) error=aura::Command(j,false);
         else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
             auto s=cJSON_GetObjectItem(j,"query"),n=cJSON_GetObjectItem(j,"offset");
@@ -152,7 +152,7 @@ esp_err_t Api(httpd_req_t* r) {
     auto* state = page?page:aura::Snapshot(home);
     if(!page){
     cJSON_AddItemToObject(state,"music",music::Status());
-    wireless::Status(state);
+
     voice::Snapshot(state);
     aura::AddAppearance(state);
     aura::SearchSnapshot(state, home);
@@ -186,48 +186,25 @@ esp_err_t Routes(httpd_handle_t s, bool home) {
     u.user_ctx = home ? &home_marker : nullptr;
     return httpd_register_uri_handler(s, &u);
 }
-bool ipv4(const sockaddr_storage& s, uint32_t& addr){
-    if(s.ss_family==AF_INET){addr=reinterpret_cast<const sockaddr_in*>(&s)->sin_addr.s_addr;return true;}
-#if CONFIG_LWIP_IPV6
-    if(s.ss_family==AF_INET6){
-        auto& ip=reinterpret_cast<const sockaddr_in6*>(&s)->sin6_addr;
-        if(IN6_IS_ADDR_V4MAPPED(&ip)){memcpy(&addr,&ip.s6_addr[12],4);return true;}
-    }
-#endif
-    return false;
-}
-esp_err_t localSocket(httpd_handle_t,int fd){
-    sockaddr_storage peer{};socklen_t n=sizeof(peer);uint32_t remote;
-    if(getpeername(fd,reinterpret_cast<sockaddr*>(&peer),&n) || !ipv4(peer,remote))return ESP_FAIL;
-    for(auto key:{"WIFI_AP_DEF","WIFI_STA_DEF"}){
-        auto iface=esp_netif_get_handle_from_ifkey(key);esp_netif_ip_info_t ip{};
-        if(iface && esp_netif_get_ip_info(iface,&ip)==ESP_OK && ip.ip.addr && ip.netmask.addr &&
-           ((remote^ip.ip.addr)&ip.netmask.addr)==0)return ESP_OK;
-    }
-    return ESP_FAIL;
-}
 void Manage(void*) {
     for (;;) {
-        bool on = WifiManager::GetInstance().IsInitialized();
+        bool on = desired.load();
         {
             std::lock_guard lock(server_mu);
             wifi_mode_t mode = WIFI_MODE_NULL;
-            if (on && !lan && esp_wifi_get_mode(&mode) == ESP_OK &&
-                (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA)) {
+            if (on && desired.load() && !lan && esp_wifi_get_mode(&mode) == ESP_OK &&
+                mode == WIFI_MODE_STA) {
                 httpd_config_t c = HTTPD_DEFAULT_CONFIG();
                 c.stack_size = 7168;
-                c.open_fn=localSocket;
-                c.max_uri_handlers=32; c.uri_match_fn=httpd_uri_match_wildcard;
                 c.max_open_sockets = 3;
                 c.lru_purge_enable = true;
                 c.recv_wait_timeout = 4;
                 c.send_wait_timeout = 4;
                 if (httpd_start(&lan, &c) == ESP_OK) {
-                    if (Routes(lan, true) != ESP_OK || WifiManager::GetInstance().RegisterShared(lan)!=ESP_OK) {
+                    if (Routes(lan, true) != ESP_OK) {
                         httpd_stop(lan);
                         lan = nullptr;
-                    }
-                    if (lan && mdns_init() == ESP_OK) {
+                    } else if (mdns_init() == ESP_OK) {
                         advertise = true;
                         mdns_hostname_set("project-aura");
                         mdns_instance_name_set("Project Aura");
@@ -247,7 +224,6 @@ void Manage(void*) {
     }
 }
 }  // namespace
-void aura_cache_scan(const wifi_ap_record_t* rec, unsigned n) { WifiManager::GetInstance().CacheScan(rec,n); }
 extern "C" bool aura_portal_authenticated(httpd_req_t* r) {
     auto host=Header(r,"Host"), auth=Header(r,"Authorization");
     if(host.ends_with(":80"))host.resize(host.size()-3);
@@ -282,6 +258,7 @@ extern "C" esp_err_t aura_ap_socket(httpd_handle_t, int fd) {
 namespace aura {
 void StartControl() { xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, nullptr); }
 void Network(bool connected) {
+    if (connected) wireless::SettingsMode(false);
     desired = connected;
     Online(connected);
     music::Network(connected);

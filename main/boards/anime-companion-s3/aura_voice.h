@@ -5,6 +5,8 @@
 
 namespace voice {
 bool Wake();
+bool Acknowledge();
+unsigned Window();
 bool SingleTurn();
 bool MusicCommands();
 int Confidence();

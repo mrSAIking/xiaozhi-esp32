@@ -1,10 +1,9 @@
 #include "appearance.h"
 #include "aura_music.h"
 #include "application.h"
+#include "wireless.h"
 #include "assets/lang_config.h"
 #include "aura_service.h"
-#include "wireless.h"
-#include <ssid_manager.h>
 #include "avatar_display.h"
 #include "button.h"
 #include "control_button.h"
@@ -255,34 +254,15 @@ public:
             SetSpeakerVolume(volume->valueint);
         return nullptr;
     }
-    void TryWifiConnect() override {
-        const bool setup = SsidManager::GetInstance().GetSsidList().empty();
-        if (setup) wireless::SettingsMode(true);
-        WifiManager::GetInstance().StartStation();
-        if (setup) OpenSettings();
-    }
-    void OpenSettings() {
-        wireless::SettingsMode(true);
-        Application::GetInstance().SetDeviceState(kDeviceStateWifiConfiguring);
-        DisplayLockGuard lock(&display_);
-        const auto msg = wireless::LocalInstructions();
-        display_.SystemMessage("Settings Mode", msg.c_str());
-        display_.ShowProvisioning();
-    }
-    void EnterWifiConfigMode() override {
-        if (!wireless::InSettings() && Application::GetInstance().PrepareForWifiSettings()) OpenSettings();
-    }
     void ReturnToStation() {
-        if (!wireless::InSettings())
+        if (!IsInWifiConfigMode())
             return;
         if (Settings("wifi").GetString("ssid").empty()) {
             display_.ShowNotification("Save a Wi-Fi network first", 3500);
             return;
         }
         display_.SystemMessage("Connecting to Wi-Fi", "Rejoining your saved network...");
-        wireless::SettingsMode(false);
-        if (WifiManager::GetInstance().IsConnected()) OnNetworkEvent(NetworkEvent::Connected);
-        else Application::GetInstance().SetDeviceState(kDeviceStateIdle);
+        WifiManager::GetInstance().StopConfigAp();
     }
 
 private:
@@ -308,30 +288,17 @@ private:
         aura::ControlButton keys[3];
         const gpio_num_t pins_used[] = {pins::volume_up, pins::volume_down, pins::settings};
         bool dirty = false;
-        uint32_t pressed_at=0;
         for (;;) {
             auto ms = esp_timer_get_time() / 1000;
             for (int i = 0; i < 3; ++i) {
-                const bool pressed=!gpio_get_level(pins_used[i]);
-                if(i==2){
-                    if(!pressed)pressed_at=0;
-                    else if(!pressed_at)pressed_at=ms;
-                    else if(pressed_at!=UINT32_MAX && ms-pressed_at>=5000){
-                        pressed_at=UINT32_MAX;
-                        Application::GetInstance().Schedule([this]{
-                            if(!wireless::InSettings())EnterWifiConfigMode();
-                            if(wireless::InSettings()){wireless::TemporaryPassword();OpenSettings();}
-                        });
-                    }
-                }
-                auto edge = keys[i].Sample(pressed, ms, i < 2);
+                auto edge = keys[i].Sample(!gpio_get_level(pins_used[i]), ms, i < 2);
                 if (edge == aura::Edge::None)
                     continue;
                 if (i == 2) {
                     if (edge == aura::Edge::Press && !settings_queued_.exchange(true)) {
                         music::Stop();
                         Application::GetInstance().Schedule([this] {
-                            if (wireless::InSettings())
+                            if (IsInWifiConfigMode())
                                 ReturnToStation();
                             else
                                 EnterWifiConfigMode();
@@ -364,6 +331,8 @@ private:
         auto& wifi = WifiManager::GetInstance();
         auto instructions = std::string("Hotspot active") + "\n\n" + wifi.GetApSsid() +
                             "\n\nOpen in your browser\n" + wifi.GetApWebUrl();
+        wireless::SettingsMode(true);
+        instructions += "\nDevice code: " + wireless::LocalInstructions();
         if (reconnect_failed_.exchange(false))
             instructions += "\n\nConnection failed. Check the saved network.";
         DisplayLockGuard guard(&display_);

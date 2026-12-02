@@ -1,5 +1,4 @@
 #include "wifi_station.h"
-#include <esp_heap_caps.h>
 #include <cstring>
 #include <algorithm>
 
@@ -19,18 +18,6 @@
 #define WIFI_EVENT_STOPPED BIT1
 #define WIFI_EVENT_SCAN_DONE_BIT BIT2
 #define MAX_RECONNECT_COUNT 5
-
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-ESP_EVENT_DEFINE_BASE(AURA_JOIN_EVENT);
-esp_err_t WifiStation::RequestJoin(const std::string& ssid, const std::string& password){
-    wifi_config_t config{};
-    if(ssid.empty() || ssid.size()>sizeof(config.sta.ssid) || password.size()>63)return ESP_ERR_INVALID_ARG;
-    memcpy(config.sta.ssid,ssid.data(),ssid.size());
-    memcpy(config.sta.password,password.data(),password.size());
-    config.sta.scan_method=WIFI_ALL_CHANNEL_SCAN;
-    return esp_event_post(AURA_JOIN_EVENT,0,&config,sizeof(config),0);
-}
-#endif
 
 WifiStation::WifiStation() {
     // Create the event group
@@ -71,9 +58,6 @@ void WifiStation::AddAuth(const std::string &&ssid, const std::string &&password
 void WifiStation::Stop() {
     ESP_LOGI(TAG, "Stopping WiFi station");
     
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if(join_handler_){esp_event_handler_instance_unregister(AURA_JOIN_EVENT,0,join_handler_);join_handler_=nullptr;}
-#endif
     // Unregister event handlers FIRST to prevent scan done from triggering connect
     if (instance_any_id_ != nullptr) {
         esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, instance_any_id_);
@@ -159,14 +143,7 @@ void WifiStation::Start() {
                                                         &WifiStation::IpEventHandler,
                                                         this,
                                                         &instance_got_ip_));
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    extern void aura_station_radio_start();
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(AURA_JOIN_EVENT,0,&WifiStation::WifiEventHandler,
-                                                       this,&join_handler_));
-    aura_station_radio_start();
-#else
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-#endif
     ESP_ERROR_CHECK(esp_wifi_start());
 
     if (max_tx_power_ != 0) {
@@ -250,27 +227,13 @@ void WifiStation::StartScan() {
 void WifiStation::HandleScanResult() {
     uint16_t ap_num = 0;
     esp_wifi_scan_get_ap_num(&ap_num);
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    // IDF returns records in descending RSSI. Keep scan scratch outside internal SRAM.
-    auto* ap_records=static_cast<wifi_ap_record_t*>(heap_caps_calloc(std::max<unsigned>(ap_num,1),
-                              sizeof(wifi_ap_record_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if(!ap_records){
-        esp_wifi_clear_ap_list();esp_timer_start_once(timer_handle_,scan_current_interval_microseconds_);
-        return;
-    }
-#else
     wifi_ap_record_t *ap_records = (wifi_ap_record_t *)malloc(ap_num * sizeof(wifi_ap_record_t));
-#endif
     esp_wifi_scan_get_ap_records(&ap_num, ap_records);
     // sort by rssi descending
     std::sort(ap_records, ap_records + ap_num, [](const wifi_ap_record_t& a, const wifi_ap_record_t& b) {
         return a.rssi > b.rssi;
     });
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    extern void aura_cache_scan(const wifi_ap_record_t*, unsigned);
-    aura_cache_scan(ap_records, std::min<unsigned>(ap_num, 16));
-#endif
     auto& ssid_manager = SsidManager::GetInstance();
     auto ssid_list = ssid_manager.GetSsidList();
     for (int i = 0; i < ap_num; i++) {
@@ -444,23 +407,6 @@ void WifiStation::UpdateScanInterval() {
 // Static event handler functions
 void WifiStation::WifiEventHandler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
     auto* this_ = static_cast<WifiStation*>(arg);
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if(event_base==AURA_JOIN_EVENT){
-        auto config=static_cast<wifi_config_t*>(event_data);
-        const auto* ssid=reinterpret_cast<const char*>(config->sta.ssid);
-        const auto* pass=reinterpret_cast<const char*>(config->sta.password);
-        this_->ssid_.assign(ssid,strnlen(ssid,sizeof(config->sta.ssid)));
-        this_->password_=pass;
-        this_->testing_credentials_=true;
-        this_->reconnect_count_=0;this_->connect_queue_.clear();
-        esp_timer_stop(this_->timer_handle_);
-        esp_wifi_scan_stop();esp_wifi_disconnect();
-        if(esp_wifi_set_config(WIFI_IF_STA,config)!=ESP_OK || esp_wifi_connect()!=ESP_OK){
-            this_->testing_credentials_=false;this_->StartScan();
-        }
-        return;
-    }
-#endif
     if (event_id == WIFI_EVENT_STA_START) {
         this_->StartScan();
         if (this_->on_scan_begin_) {
@@ -468,9 +414,6 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t event_base, int32
         }
     } else if (event_id == WIFI_EVENT_SCAN_DONE) {
         xEventGroupSetBits(this_->event_group_, WIFI_EVENT_SCAN_DONE_BIT);
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-        if(this_->testing_credentials_){esp_wifi_clear_ap_list();return;}
-#endif
         this_->HandleScanResult();
     } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(this_->event_group_, WIFI_EVENT_CONNECTED);
@@ -491,9 +434,6 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t event_base, int32
             return;
         }
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-        this_->testing_credentials_=false;
-#endif
         if (!this_->connect_queue_.empty()) {
             this_->StartConnect();
             return;
@@ -530,15 +470,6 @@ void WifiStation::IpEventHandler(void* arg, esp_event_base_t event_base, int32_t
         SsidManager::GetInstance().UpdateSsidChannel(this_->ssid_, ap_info.primary);
     }
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if(this_->testing_credentials_ && esp_wifi_sta_get_ap_info(&ap_info)==ESP_OK){
-        const char* ssid=reinterpret_cast<const char*>(ap_info.ssid);
-        if(this_->ssid_==ssid){
-            SsidManager::GetInstance().AddSsid(this_->ssid_,this_->password_,ap_info.primary);
-            this_->testing_credentials_=false;
-        }
-    }
-#endif
     // Reset scan interval to minimum for fast reconnect if disconnected later
     this_->scan_current_interval_microseconds_ = this_->scan_min_interval_microseconds_;
 }

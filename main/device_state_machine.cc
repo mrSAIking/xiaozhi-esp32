@@ -83,7 +83,10 @@ bool DeviceStateMachine::IsValidTransition(DeviceState from, DeviceState to) con
                    to == kDeviceStateWifiConfiguring;
 
         case kDeviceStateConnecting:
-            // Can go to idle (failed) or listening (success)
+            // A local acknowledgement uses the speaking UI before microphone streaming.
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (to == kDeviceStateSpeaking) return true;
+#endif
             return to == kDeviceStateIdle ||
                    to == kDeviceStateListening;
 

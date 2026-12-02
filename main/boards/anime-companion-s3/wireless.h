@@ -2,13 +2,11 @@
 #include <cJSON.h>
 #include <string>
 namespace wireless {
-void StartRadio();
+void RemoveObsoleteSettings();
 void SettingsMode(bool enabled);
 bool InSettings();
-void TemporaryPassword();
 std::string LocalInstructions();
 bool RecoveryAuth(const std::string& value);
-const char* Configure(const cJSON* j);
 void Status(cJSON* j);
 void InitLog();
 void VoiceLog(const char* text);

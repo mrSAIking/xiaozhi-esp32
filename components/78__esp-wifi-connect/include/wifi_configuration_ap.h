@@ -38,10 +38,6 @@ public:
     void SetLanguage(const std::string &language);
     void SetAdvancedGroups(const std::vector<wifi_config::Group>& groups);
     void Start();
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    esp_err_t RegisterShared(httpd_handle_t server);
-    void CacheScan(const wifi_ap_record_t* rec, unsigned n) { std::lock_guard lock(mutex_); ap_records_.assign(rec, rec+n); }
-#endif
     void Stop();
 #if !CONFIG_IDF_TARGET_ESP32P4
     void StartSmartConfig();
@@ -85,7 +81,7 @@ private:
     std::function<void()> on_exit_requested_;
 
     void StartAccessPoint();
-    esp_err_t StartWebServer();
+    void StartWebServer();
 
     // Event handlers
     static void WifiEventHandler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data);

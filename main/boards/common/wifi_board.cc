@@ -2,7 +2,6 @@
 #include "portal_settings.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_service.h"
-#include "wireless.h"
 #endif
 
 #include "display.h"
@@ -131,10 +130,7 @@ void WifiBoard::TryWifiConnect() {
 
 void WifiBoard::OnNetworkEvent(NetworkEvent event, const std::string& data) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (event == NetworkEvent::Connected) {
-        aura::Network(true);
-        if (wireless::InSettings()) return;
-    }
+    if (event == NetworkEvent::Connected) aura::Network(true);
     if (event == NetworkEvent::Disconnected) aura::Network(false);
 #endif
     switch (event) {

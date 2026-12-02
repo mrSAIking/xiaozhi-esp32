@@ -350,12 +350,8 @@ def _wake_word_sdkconfig_options(
     ]
 
     if normalized == "hey_aura" and target == "esp32s3":
-        symbols = ["CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_EN_MULTINET6_QUANT"]
-        options.extend(f"{symbol}=y" for symbol in symbols)
-        options.extend(['CONFIG_CUSTOM_WAKE_WORD="HEY AURA"',
-                        'CONFIG_CUSTOM_WAKE_WORD_DISPLAY="Hey Aura"',
-                        "CONFIG_SEND_WAKE_WORD_DATA=n", "CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=65"])
-        return normalized, options, symbols
+        options.extend(["CONFIG_WAKE_WORD_DISABLED=y", "CONFIG_SEND_WAKE_WORD_DATA=n"])
+        return normalized, options, ["CONFIG_WAKE_WORD_DISABLED"]
 
     if normalized == "disabled":
         options.append("CONFIG_WAKE_WORD_DISABLED=y")

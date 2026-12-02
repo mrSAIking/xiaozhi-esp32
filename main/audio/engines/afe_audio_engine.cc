@@ -1,6 +1,7 @@
 #include "afe_audio_engine.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_reference.h"
+#include "micro_wake.h"
 #endif
 
 #include <cassert>
@@ -66,6 +67,9 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     frame_samples_ = frame_duration_ms * 16000 / 1000;
     output_buffer_.reserve(frame_samples_);
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    models_ = nullptr; // The board uses WebRTC VAD and an embedded TFLite model.
+#else
     if (models_list == nullptr) {
         models_ = esp_srmodel_init("model");
         owns_models_ = models_ != nullptr;
@@ -73,6 +77,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         models_ = models_list;
     }
 
+#endif
     char* wakenet_model_name = nullptr;
     char* multinet_model_name = nullptr;
     if (models_ != nullptr && models_->num > 0) {
@@ -83,11 +88,10 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         }
     }
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 && CONFIG_USE_CUSTOM_WAKE_WORD
-    // An OTA may retain an older WakeNet asset bank. Preserve manual capture.
-    if (!multinet_model_name) ESP_LOGW(TAG, "English MultiNet asset missing; manual activation available");
-    wakenet_model_name = nullptr;
-#endif
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    wake_detector_ = WakeDetector::kMicroWake;
+    wake_words_ = {"Hey Aura"};
+#else
     if (multinet_model_name != nullptr) {
         wake_detector_ = WakeDetector::kMultiNet;
         custom_wake_word_ = std::make_unique<CustomWakeWord>();
@@ -116,6 +120,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
 #endif
     }
 
+#endif
     const bool needs_afe = kUseAfeForVoiceProcessing || wake_detector_ != WakeDetector::kNone;
     if (!needs_afe) {
         ESP_LOGI(TAG, "Initialized as raw engine because AFE features are disabled");
@@ -260,7 +265,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         return false;
     }
 
-    const char* detector = wake_detector_ == WakeDetector::kWakeNet
+    const char* detector = wake_detector_ == WakeDetector::kMicroWake ? "microWakeWord" : wake_detector_ == WakeDetector::kWakeNet
                                ? "WakeNet"
                                : (wake_detector_ == WakeDetector::kMultiNet ? "MultiNet" : "none");
     ESP_LOGI(TAG, "Initialized FD AFE, detector: %s, NS: off, feed: %d, fetch: %d", detector,
@@ -305,6 +310,9 @@ void AfeAudioEngine::EnableWakeWordDetection(bool enable) {
     // WakeNet enable/disable on the AFE instance is applied by ProcessingTask
     // (see ApplyAfeControls), driven by the kWakeWordEnabled bit.
     if (enable) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        if (!IsWakeWordDetectionEnabled()) micro_wake::Restart();
+#endif
         if (wake_detector_ == WakeDetector::kMultiNet) {
             custom_wake_word_->Start();
         }
@@ -473,6 +481,19 @@ void AfeAudioEngine::ProcessingTask() {
 }
 
 void AfeAudioEngine::HandleWakeWordResult(const afe_fetch_result_t* result) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (wake_detector_ == WakeDetector::kMicroWake) {
+        const auto generation = control_generation_.load();
+        if (micro_wake::Feed(result->data, result->data_size / sizeof(int16_t)) &&
+            generation == control_generation_.load() && IsWakeWordDetectionEnabled()) {
+            last_detected_wake_word_ = "Hey Aura";
+            xEventGroupClearBits(event_group_, kWakeWordEnabled);
+            UpdateActiveState();
+            if (wake_word_detected_callback_) wake_word_detected_callback_(last_detected_wake_word_);
+        }
+        return;
+    }
+#endif
     if (wake_detector_ == WakeDetector::kMultiNet) {
         custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));
         return;

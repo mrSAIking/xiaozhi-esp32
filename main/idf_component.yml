@@ -1,5 +1,17 @@
 ## IDF Component Manager Manifest File
 dependencies:
+  esphome/esp-micro-speech-features:
+    version: "==1.2.3"
+    rules:
+    - if: target in [esp32s3]
+  espressif/esp-nn:
+    version: "==1.5.0"
+    rules:
+    - if: target in [esp32s3]
+  espressif/esp-tflite-micro:
+    version: "==1.4.1"
+    rules:
+    - if: target in [esp32s3]
   espressif/ip101:
     version: ^1.1.0
     rules:

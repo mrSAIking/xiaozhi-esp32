@@ -2,6 +2,7 @@
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_music.h"
 #include "aura_voice.h"
+#include "voice_policy.h"
 #endif
 #include "assets.h"
 #include "assets/lang_config.h"
@@ -322,7 +323,8 @@ void Application::Run() {
             if (GetDeviceState() != kDeviceStateSpeaking) finish_voice_turn_ = false;
             else if (audio_service_.IsPlaybackIdle() && audio_service_.SpeakerDrained()) {
                 finish_voice_turn_ = false;
-                SetDeviceState(kDeviceStateIdle);
+                if (local_ack_.exchange(false) || !voice::SingleTurn()) SetListeningMode(GetDefaultListeningMode());
+                else EndAuraConversation();
             }
         }
 #endif
@@ -612,6 +614,9 @@ void Application::InitializeProtocol() {
     });
 
     protocol_->OnIncomingAudio([this](std::unique_ptr<AudioStreamPacket> packet) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        if (local_ack_) return;
+#endif
         if (GetDeviceState() == kDeviceStateSpeaking) {
             audio_service_.PushPacketToDecodeQueue(std::move(packet));
         }
@@ -690,7 +695,7 @@ void Application::InitializeProtocol() {
             if (strcmp(state->valuestring, "start") == 0) {
                 Schedule([this]() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                    if(music::speaker_claimed)return;
+                    if(music::speaker_claimed || local_ack_ || GetDeviceState() == kDeviceStateIdle)return;
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
                     finish_voice_turn_ = false;
@@ -703,7 +708,7 @@ void Application::InitializeProtocol() {
                     display->FinishConversationText();
                     if (GetDeviceState() == kDeviceStateSpeaking) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                        if (voice::SingleTurn()) {
+                        {
                             finish_voice_turn_ = true;
                             return;
                         }
@@ -740,6 +745,15 @@ void Application::InitializeProtocol() {
                     glyphs.clear();
                 }
                 ESP_LOGI(TAG, ">> %s", text->valuestring);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                if (voice::EndsConversation(text->valuestring)) {
+                    Schedule([this] {
+                        if (GetDeviceState() == kDeviceStateListening || GetDeviceState() == kDeviceStateSpeaking)
+                            EndAuraConversation();
+                    });
+                    return;
+                }
+#endif
                 Schedule([display, message = std::string(text->valuestring),
                           glyphs = std::move(glyphs), bpp]() {
                     display->AddTextGlyphs(glyphs, bpp);
@@ -887,6 +901,12 @@ void Application::HandleToggleChatEvent() {
         return;
     }
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (state == kDeviceStateSpeaking || state == kDeviceStateListening) {
+        EndAuraConversation();
+        return;
+    }
+#endif
     if (state == kDeviceStateIdle) {
         ListeningMode mode = GetDefaultListeningMode();
         if (!protocol_->IsAudioChannelOpened()) {
@@ -1074,10 +1094,19 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
     protocol_->SendWakeWordDetected(wake_word);
     SetListeningMode(GetDefaultListeningMode());
 #else
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (voice::Acknowledge()) {
+        local_ack_ = true;
+        SetDeviceState(kDeviceStateSpeaking);
+    } else {
+        SetListeningMode(GetDefaultListeningMode());
+    }
+#else
     // Set flag to play popup sound after state changes to listening
     // (PlaySound here would be cleared by ResetDecoder in EnableVoiceProcessing)
     play_popup_on_listening_ = true;
     SetListeningMode(GetDefaultListeningMode());
+#endif
 #endif
 }
 
@@ -1141,6 +1170,17 @@ void Application::HandleStateChangedEvent() {
                 audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());
             }
             audio_service_.ResetDecoder();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (local_ack_) {
+                extern const char ack[] asm("_binary_ack_ogg_start");
+                extern const char end[] asm("_binary_ack_ogg_end");
+                audio_service_.EnableWakeWordDetection(false);
+                audio_service_.EnableVoiceProcessing(false);
+                display->SetConversationText("assistant", "Yes, I'm here.");
+                PlaySound(std::string_view(ack, end - ack));
+                finish_voice_turn_ = true;
+            }
+#endif
             break;
         case kDeviceStateNotifying:
             display->SetStatus(Lang::Strings::SPEAKING);
@@ -1345,7 +1385,7 @@ void Application::SetListeningMode(ListeningMode mode) {
 
 ListeningMode Application::GetDefaultListeningMode() const {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (voice::SingleTurn()) return kListeningModeAutoStop;
+    return kListeningModeAutoStop;
 #endif
     return aec_mode_ == kAecOff ? kListeningModeAutoStop : kListeningModeRealtime;
 }
@@ -1521,7 +1561,20 @@ void Application::SetAecMode(AecMode mode) {
 void Application::PlaySound(const std::string_view& sound) { audio_service_.PlaySound(sound); }
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+void Application::EndAuraConversation() {
+    finish_voice_turn_ = false;
+    local_ack_ = false;
+    pending_listening_start_ = false;
+    if (GetDeviceState() == kDeviceStateSpeaking) AbortSpeaking(kAbortReasonNone);
+    if (GetDeviceState() == kDeviceStateListening && protocol_) protocol_->SendStopListening();
+    audio_service_.EnableVoiceProcessing(false);
+    audio_service_.ResetDecoder();
+    if (protocol_ && protocol_->IsAudioChannelOpened()) protocol_->CloseAudioChannel();
+    SetDeviceState(kDeviceStateIdle);
+}
 void Application::PrepareMusic(bool interrupted){
+    local_ack_ = false;
+    finish_voice_turn_ = false;
     if(!interrupted && !music::active)return;
     auto s=GetDeviceState();
     if(s==kDeviceStateSpeaking)AbortSpeaking(kAbortReasonNone);

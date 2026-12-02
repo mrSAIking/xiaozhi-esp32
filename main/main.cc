@@ -28,6 +28,9 @@ extern "C" void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    wireless::RemoveObsoleteSettings();
+#endif
     // Initialize and run the application
     auto& app = Application::GetInstance();
     app.Initialize();
