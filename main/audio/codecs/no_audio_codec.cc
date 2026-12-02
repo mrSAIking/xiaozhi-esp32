@@ -1,4 +1,3 @@
-#include <cmath>
 #include <algorithm>
 #include "no_audio_codec.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
@@ -279,10 +278,13 @@ int NoAudioCodec::Read(int16_t* dest, int samples) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     // INMP441 sends signed 24-bit I2S in the most significant bits of a 32-bit slot.
     // Taking the high half preserves full scale and removes the old 24 dB digital boost.
+    constexpr auto pcm16 = [](int32_t slot) { return static_cast<int16_t>(slot >> 16); };
+    static_assert(pcm16(INT32_MIN) == INT16_MIN && pcm16(INT32_MAX) == INT16_MAX);
+    static_assert(pcm16(0x08000000) == 2048 && pcm16(-0x08000000) == -2048);
     static uint64_t energy = 0;
     static unsigned count = 0, peak = 0;
     for (int i = 0; i < samples; ++i) {
-        int sample = bit32_buffer[i] >> 16;
+        int sample = pcm16(bit32_buffer[i]);
         dest[i] = static_cast<int16_t>(sample);
         energy += static_cast<uint32_t>(sample * sample);
         peak = std::max(peak, static_cast<unsigned>(std::abs(sample)));

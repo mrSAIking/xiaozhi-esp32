@@ -34,6 +34,9 @@ const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
   if (route === "/api/aura") {
     if(disconnected){res.writeHead(503);res.end("Connection unavailable");return;}
+    if (!home && req.headers.authorization !== "Bearer fixture-device-code") {
+      res.writeHead(401); res.end("Enter the displayed device code"); return;
+    }
     if (req.method === "POST") {
       assert.equal(req.headers["x-aura-request"], "1");
       let raw = "";
@@ -172,12 +175,14 @@ try {
       mobile: name === "mobile",
     });
     await call("Page.navigate", { url });
+    await until("document.getElementById('setupCode')?.hidden===false");
+    await evaluate("$('access').value='fixture-device-code';$('unlock').click()");
     await until("document.getElementById('ip')?.textContent==='192.168.4.1'");
     await until("Array.from(document.images).every(i=>i.complete)");
     assert.ok(
       await evaluate("document.documentElement.scrollWidth<=innerWidth"),
     );
-    for(const id of (["overview","animation","appearance","audio","voice","wifi","music","weather","webSearch","services","time","advanced"])){
+    for(const id of ["overview","animation","appearance","audio","voice","wifi","music","weather","webSearch","services","time","advanced"]){
       await evaluate("page("+JSON.stringify(id)+")");
       if(id==="wifi" || id==="advanced") await until("$('legacy').contentDocument?.getElementById('ssid')!=null");
       await pause(160);

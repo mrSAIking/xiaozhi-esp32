@@ -5,6 +5,7 @@
 
 namespace voice {
 bool Wake();
+unsigned NativeThreshold();
 bool Acknowledge();
 bool SingleTurn();
 bool MusicCommands();

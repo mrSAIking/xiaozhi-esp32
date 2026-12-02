@@ -1,6 +1,7 @@
 #include "afe_audio_engine.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_reference.h"
+#include "aura_voice.h"
 #endif
 
 #include <cassert>
@@ -277,6 +278,9 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
                                : (wake_detector_ == WakeDetector::kMultiNet ? "MultiNet" : "none");
     ESP_LOGI(TAG, "Initialized FD AFE, detector: %s, NS: off, feed: %d, fetch: %d", detector,
              afe_iface_->get_feed_chunksize(afe_data_), afe_iface_->get_fetch_chunksize(afe_data_));
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    ESP_LOGI(TAG, "After AFE create: PSRAM free=%u bytes", unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+#endif
     ESP_LOGI(TAG, "After AFE create: free=%u min=%u largest=%u",
              heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
@@ -426,8 +430,26 @@ void AfeAudioEngine::ApplyAfeControls() {
     EventBits_t bits = xEventGroupGetBits(event_group_);
     if (wake_detector_ == WakeDetector::kWakeNet) {
         if (bits & kWakeWordEnabled) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            // ESP-SR indexes the first WakeNet instance at 1. Only the fetch task changes it.
+            const auto threshold = voice::NativeThreshold();
+            if (threshold == 0) {
+                afe_iface_->reset_wakenet_threshold(afe_data_, 1);
+            } else if (afe_iface_->set_wakenet_threshold(afe_data_, 1, threshold / 10000.0f) < 0) {
+                ESP_LOGW(TAG, "WakeNet rejected threshold, restoring model sensitivity");
+                afe_iface_->reset_wakenet_threshold(afe_data_, 1);
+            }
+            const int status = afe_iface_->enable_wakenet(afe_data_);
+            wake_retry_us_ = status == 1 ? 0 : esp_timer_get_time() + 1000000;
+            if (wake_retry_us_) ESP_LOGW(TAG, "WakeNet enable returned %d; retry scheduled", status);
+            else ESP_LOGI(TAG, "Hey Kira WakeNet enabled");
+#else
             afe_iface_->enable_wakenet(afe_data_);
+#endif
         } else {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            wake_retry_us_ = 0;
+#endif
             afe_iface_->disable_wakenet(afe_data_);
         }
     }
@@ -463,6 +485,9 @@ void AfeAudioEngine::ProcessingTask() {
         if ((xEventGroupGetBits(event_group_) & kAfeActive) == 0) {
             continue;
         }
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        if (wake_retry_us_ && esp_timer_get_time() >= wake_retry_us_) afe_control_dirty_ = true;
+#endif
         if (afe_control_dirty_.exchange(false)) {
             // WakeNet/AEC toggles are not safe against a concurrent fetch,
             // so they are applied here, in the task that owns the fetch side.

@@ -81,6 +81,9 @@ private:
     // Incremented whenever an active AFE session is invalidated. ProcessingTask
     // uses it to reject a fetch result produced before a disable/re-enable cycle.
     std::atomic<uint32_t> control_generation_{0};
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    int64_t wake_retry_us_ = 0;  // Only the AFE fetch task accesses this timer.
+#endif
     WakeDetector wake_detector_ = WakeDetector::kNone;
 
 #if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3

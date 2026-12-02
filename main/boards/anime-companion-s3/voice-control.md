@@ -1,6 +1,6 @@
 # Project Aura voice control
 
-After Wi-Fi and activation, the existing AFE runs Espressif’s English WakeNet9 model locally in standby. The asset builder takes wn9_heykira_tts3 from the pinned ESP-SR component. The cloud build checks the model name, model count and all payload bytes against that component. The default firmware uses WakeNet’s native sensitivity. The Wi-Fi setup code applies only during temporary provisioning.
+After Wi-Fi and activation, the existing AFE runs Espressif’s English WakeNet9 model locally in standby. The asset builder takes wn9_heykira_tts3 from the pinned ESP-SR component. The cloud build checks the model name, model count and all payload bytes against that component. Leave the optional WakeNet threshold blank to use the model default. Overrides call ESP-SR’s set_wakenet_threshold on the AFE fetch task; restoring defaults calls reset_wakenet_threshold. The Wi-Fi setup code applies only during temporary provisioning.
 
 Say **Hey Kira** to start a conversation. By default Aura plays the local acknowledgement and waits for speaker drain before capturing the question. Subsequent turns reuse the session. An exact farewell or BOOT single-click ends it. Music uses the same wake detector with the existing software playback reference. BOOT also stops music directly.
 

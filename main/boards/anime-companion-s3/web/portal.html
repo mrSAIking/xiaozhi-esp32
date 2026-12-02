@@ -185,6 +185,8 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
             <p><label><input id="voiceSingle" type="checkbox"> Continue listening after each answer</label></p>
             <p><label><input id="voiceAck" type="checkbox"> Speak a local acknowledgement</label></p>
             <p><label><input id="voiceInterrupt" type="checkbox"> Allow voice interruption during music</label></p>
+            <label for="nativeThreshold">WakeNet threshold (optional)</label>
+            <input type="number" id="nativeThreshold" min="0.4" max="0.9999" step="0.0001" placeholder="Model default">
             <button id="voiceSave">Save settings</button> <button id="voiceDefaults">Restore defaults</button>
           </div>
         </section>
@@ -471,11 +473,11 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         $("songProgress").value=m.duration?100*m.ms/(1000*m.duration):0;if(document.activeElement!==$("musicVolume"))$("musicVolume").value=s.volume;
         if(songRevision!==m.revision){songRevision=m.revision;songOffset=0;if(section==="music")showSongs();}
       }
-      ["voiceWake","voiceSingle","voiceAck","voiceInterrupt"].forEach(id =>
+      ["voiceWake","voiceSingle","voiceAck","voiceInterrupt","nativeThreshold"].forEach(id =>
         $(id).oninput = () => edited.add("voice"));
       $("voiceSave").onclick = () => act($("voiceSave"), {action:"voice",
         wake:$("voiceWake").checked, single:!$("voiceSingle").checked, ack:$("voiceAck").checked,
-        interrupt:$("voiceInterrupt").checked}, true);
+        interrupt:$("voiceInterrupt").checked, native_threshold:Math.round(10000*Number($("nativeThreshold").value))}, true);
       $("voiceDefaults").onclick = () => act($("voiceDefaults"), {action:"voice", defaults:true}, true);
       function render(s, fill) {
         if (s.voice) {
@@ -485,6 +487,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
             $("voiceWake").checked = s.voice.wake;
             $("voiceSingle").checked = !s.voice.single;
             $("voiceAck").checked=s.voice.ack;
+            $("nativeThreshold").value=s.voice.native_threshold ? s.voice.native_threshold/10000 : "";
             $("voiceInterrupt").checked = s.voice.interrupt;
           }
         }
