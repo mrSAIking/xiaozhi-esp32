@@ -39,8 +39,6 @@ jobs:
           /tmp/test-controls
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_reference_test.cc -o /tmp/test-reference
           /tmp/test-reference
-          g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_wireless_test.cc -o /tmp/test-wireless
-          /tmp/test-wireless
       - name: Render and verify desktop previews
         if: matrix.spi_mhz == 10
         run: |
@@ -83,7 +81,12 @@ jobs:
           grep -Fx CONFIG_ANIME_ARM_PERIOD_MS=4000 sdkconfig
           grep -Fx CONFIG_ANIME_RIGHT_ARM_PERIOD_MS=4500 sdkconfig
           grep -Fx CONFIG_ANIME_SPI_MHZ=${{ matrix.spi_mhz }} sdkconfig
-          grep -Fx CONFIG_WAKE_WORD_DISABLED=y sdkconfig
+          grep -Fx CONFIG_USE_AFE_WAKE_WORD=y sdkconfig
+          grep -Fx CONFIG_SR_WN_WN9_HEYKIRA_TTS3=y sdkconfig
+          test "$(grep -Ec '^CONFIG_SR_WN_.*=y$' sdkconfig)" = 1
+          if grep -Eq '^CONFIG_(USE_CUSTOM_WAKE_WORD|WAKE_WORD_DISABLED|SEND_WAKE_WORD_DATA)=y$' sdkconfig; then exit 1; fi
+          xtensa-esp32s3-elf-nm -C --defined-only build/xiaozhi.elf > /tmp/aura-symbols
+          if grep -E 'micro_wake::|tflite::MicroInterpreter|wireless::InitLog' /tmp/aura-symbols; then exit 1; fi
           grep -Fx CONFIG_ESP_BROWNOUT_DET=y sdkconfig
           grep -Fx CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK=y sdkconfig
           grep -Fx CONFIG_ESP_COREDUMP_ENABLE_TO_UART=y sdkconfig

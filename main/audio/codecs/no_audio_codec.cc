@@ -1,3 +1,5 @@
+#include <cmath>
+#include <algorithm>
 #include "no_audio_codec.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_reference.h"
@@ -274,10 +276,29 @@ int NoAudioCodec::Read(int16_t* dest, int samples) {
     }
 
     samples = bytes_read / sizeof(int32_t);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    // INMP441 sends signed 24-bit I2S in the most significant bits of a 32-bit slot.
+    // Taking the high half preserves full scale and removes the old 24 dB digital boost.
+    static uint64_t energy = 0;
+    static unsigned count = 0, peak = 0;
+    for (int i = 0; i < samples; ++i) {
+        int sample = bit32_buffer[i] >> 16;
+        dest[i] = static_cast<int16_t>(sample);
+        energy += static_cast<uint32_t>(sample * sample);
+        peak = std::max(peak, static_cast<unsigned>(std::abs(sample)));
+    }
+    count += samples;
+    if (count >= 160000) {
+        ESP_LOGI("AuraMic", "16-bit PCM RMS=%u peak=%u", unsigned(std::sqrt(double(energy) / count)), peak);
+        count = peak = 0;
+        energy = 0;
+    }
+#else
     for (int i = 0; i < samples; i++) {
         int32_t value = bit32_buffer[i] >> 12;
         dest[i] = (value > INT16_MAX) ? INT16_MAX : (value < -INT16_MAX) ? -INT16_MAX : (int16_t)value;
     }
+#endif
     return samples;
 }
 

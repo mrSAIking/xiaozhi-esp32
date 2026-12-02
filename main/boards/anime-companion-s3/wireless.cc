@@ -27,14 +27,6 @@ void SettingsMode(bool on) {
     if (on) snprintf(code, sizeof(code), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
     else memset(code, 0, sizeof(code));
 }
-bool InSettings() { std::lock_guard lock(mu); return settings; }
 std::string LocalInstructions() { std::lock_guard lock(mu); return code; }
 bool RecoveryAuth(const std::string& s){std::lock_guard lock(mu);return settings && s.size()==16 && s==code;}
-void Status(cJSON* state) {
-    auto* ap = cJSON_AddObjectToObject(state, "hotspot");
-    wifi_sta_list_t clients{};
-    const bool active = InSettings() && esp_wifi_ap_get_sta_list(&clients) == ESP_OK;
-    cJSON_AddBoolToObject(ap, "active", active);
-    cJSON_AddNumberToObject(ap, "connected", clients.num);
-}
 }

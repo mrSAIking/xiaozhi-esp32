@@ -18,7 +18,6 @@
 #include "freertos/task.h"
 #include "nvs.h"
 #include "provider_request.h"
-#include "psa/crypto.h"
 using std::string;
 
 namespace aura {
@@ -64,7 +63,7 @@ const char* rule(const string& name) {
     return nullptr;
 }
 struct Config {
-    string key, city, country, units = "metric", zone = "Asia/Kolkata", verifier;
+    string key, city, country, units = "metric", zone = "Asia/Kolkata";
     double lat = NAN, lon = NAN;
     bool enabled = false, automatic = true, h24 = false;
 };
@@ -106,21 +105,6 @@ bool hex(const string& s) {
     return s.size() == 32 &&
            std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isxdigit(c); });
 }
-string digest(const string& token) {
-    unsigned char hash[32];
-    size_t n = 0;
-    if (psa_hash_compute(PSA_ALG_SHA_256, (const uint8_t*)token.data(), token.size(), hash,
-                         sizeof(hash), &n) != PSA_SUCCESS ||
-        n != 32)
-        return {};
-    constexpr char digits[] = "0123456789abcdef";
-    string result;
-    for (auto c : hash) {
-        result += digits[c >> 4];
-        result += digits[c & 15];
-    }
-    return result;
-}
 cJSON* settings(const Config& c) {
     auto* j = cJSON_CreateObject();
     add(j, "city", c.city);
@@ -139,7 +123,6 @@ cJSON* settings(const Config& c) {
 bool save(const Config& c) {
     Json j(settings(c), cJSON_Delete);
     add(j.get(), "key", c.key);
-    add(j.get(), "verifier", c.verifier);
     auto raw = serialize(j.get());
     nvs_handle_t h;
     if (raw.empty() || nvs_open("aura_services", NVS_READWRITE, &h) != ESP_OK)
@@ -152,7 +135,7 @@ bool save(const Config& c) {
 }
 void load() {
     nvs_handle_t h;
-    if (nvs_open("aura_services", NVS_READONLY, &h) != ESP_OK)
+    if (nvs_open("aura_services", NVS_READWRITE, &h) != ESP_OK)
         return;
     size_t n = 0;
     if (nvs_get_str(h, "config", nullptr, &n) == ESP_OK && n && n <= 2048) {
@@ -164,7 +147,12 @@ void load() {
                 cfg.key = str(j.get(), "key");
                 cfg.country = str(j.get(), "country");
                 cfg.units = str(j.get(), "units");
-                cfg.verifier = str(j.get(), "verifier");
+                if (field(j.get(), "verifier")) {
+                    cJSON_DeleteItemFromObject(j.get(), "verifier");
+                    auto migrated = serialize(j.get());
+                    if (!migrated.empty() && nvs_set_str(h, "config", migrated.c_str()) == ESP_OK)
+                        nvs_commit(h);
+                }
                 cfg.zone = str(j.get(), "zone");
                 if (!rule(cfg.zone))
                     cfg.zone = "Asia/Kolkata";
@@ -388,7 +376,6 @@ void Init() {
                                     : "Waiting for home Wi-Fi";
     setenv("TZ", rule(cfg.zone), 1);
     tzset();
-    psa_crypto_init();
     if (xTaskCreate(task, "aura-weather", 8192, nullptr, 1, &worker) != pdPASS)
         worker = nullptr;
 }
@@ -409,18 +396,6 @@ void Online(bool connected) {
     sync(connected && automatic);
     if (connected && worker)
         xTaskNotifyGive(worker);
-}
-bool Authorized(const string& token) {
-    if (!hex(token))
-        return false;
-    auto hash = digest(token);
-    std::lock_guard lock(mu);
-    if (hash.empty() || hash.size() != cfg.verifier.size())
-        return false;
-    unsigned diff = 0;
-    for (size_t i = 0; i < hash.size(); i++)
-        diff |= hash[i] ^ cfg.verifier[i];
-    return diff == 0;
 }
 cJSON* Clock() {
     std::lock_guard lock(mu);
@@ -455,7 +430,6 @@ cJSON* Snapshot(bool home) {
     auto* j = settings(cfg);
     cJSON_AddBoolToObject(j, "home", home);
     cJSON_AddBoolToObject(j, "key_saved", !cfg.key.empty());
-    cJSON_AddBoolToObject(j, "paired", !cfg.verifier.empty());
     add(j, "firmware", esp_app_get_description()->version);
     add(j, "weather_status",
         !cfg.enabled       ? "Disabled"
@@ -496,16 +470,7 @@ const char* Command(const cJSON* j, bool home) {
     const auto action = str(j, "action");
     std::unique_lock lock(mu);
     auto c = cfg;
-    if (action == "pair") {
-        if (home)
-            return "Pair in the provisioning hotspot";
-        auto token = str(j, "token");
-        if (!hex(token))
-            return "Use a generated access code";
-        c.verifier = digest(token);
-        if (c.verifier.empty())
-            return "Pairing unavailable";
-    } else if (action == "time") {
+    if (action == "time") {
         auto z = str(j, "zone");
         if (!rule(z) || !cJSON_IsBool(field(j, "automatic")) || !cJSON_IsBool(field(j, "h24")))
             return "Invalid clock settings";

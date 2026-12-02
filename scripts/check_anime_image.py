@@ -45,15 +45,23 @@ def check(build, table):
                       if int(offset, 0) == slots["assets"][0])
     entries = read_assets_entries(asset_path)
     index = json.loads(entries["index.json"][0])
-    if "srmodels" in index or "srmodels.bin" in entries:
-        raise ValueError("Unexpected ESP-SR model bank")
-    model = Path("main/boards/anime-companion-s3/wake/hey_aura.tflite").read_bytes()
-    digest = hashlib.sha256(model).hexdigest()
-    if digest != "0455a8fc00babe8555a7918b4052278d52fc9e0a87cddca7267f02262ab02b45":
-        raise ValueError("Unexpected Hey Aura model digest")
-    print(f"- Embedded microWakeWord model: {len(model):,} bytes, SHA-256 {digest}")
-    if model not in (build / "xiaozhi.bin").read_bytes():
-        raise ValueError("Trained Hey Aura model missing from application")
+    bank = entries[index["srmodels"]][0]
+    count, = struct.unpack_from("<I", bank)
+    name, files = struct.unpack_from("<32sI", bank, 4)
+    model = "wn9_heykira_tts3"
+    if count != 1 or name.rstrip(b"\0").decode() != model:
+        raise ValueError("Expected Hey Kira as the only packed speech model")
+    official = Path("managed_components/espressif__esp-sr/model/wakenet_model") / model
+    payloads = {}
+    for i in range(files):
+        label, start, size = struct.unpack_from("<32sII", bank, 40 + 40*i)
+        payloads[label.rstrip(b"\0").decode()] = bank[start:start + size]
+    if payloads != {f.name: f.read_bytes() for f in official.iterdir() if f.is_file()}:
+        raise ValueError("Packed WakeNet data differs from the resolved official model")
+    info = payloads["_MODEL_INFO_"].decode().strip()
+    if "_Hey Kira_" not in info:
+        raise ValueError(f"Unexpected model phrase metadata: {info}")
+    print(f"- WakeNet model {model}: {info}, {len(bank):,} bytes packed")
     app = by_offset[slots["ota_0"][0]]
     assets = by_offset[slots["assets"][0]]
     for name, used in (("ota_0", app), ("ota_1", app), ("assets", assets)):

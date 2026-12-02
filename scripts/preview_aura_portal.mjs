@@ -9,10 +9,7 @@ import { setTimeout as pause } from "node:timers/promises";
 const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
 const snapshot = {
-  voice:{status:"Monitoring",model:"hey_aura.tflite · 0455a8fc",phrase:"Hey Aura",probability:0.04,
-    dropped_blocks:0,recent_max:0.25,inferences:913,feature_frames:2739,arena_used:0,arena_allocated:0,latency_us:0,
-    blocks:860,mic_rms:703,mic_peak:6441,confidence:85,wake:true,single:false,ack:true,interrupt:true,
-    window:3,last:"None",detections:0,rejected:0,last_confidence:0,last_seconds:0},
+  voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},
   animation:{breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
@@ -37,11 +34,6 @@ const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
   if (route === "/api/aura") {
     if(disconnected){res.writeHead(503);res.end("Connection unavailable");return;}
-    if (home && req.headers.authorization !== "Bearer demo") {
-      res.writeHead(401);
-      res.end();
-      return;
-    }
     if (req.method === "POST") {
       assert.equal(req.headers["x-aura-request"], "1");
       let raw = "";
@@ -52,14 +44,7 @@ const server = createServer(async (req, res) => {
           .filter(t=>t.title.toLowerCase().includes(p.query.toLowerCase()));
         res.setHeader("content-type","application/json");res.end(JSON.stringify({songs,total:songs.length}));return;
       }
-      if(p.action==="diagnostics"){
-        const d={uptime:65,total:2,dropped:0,overwritten:0,cursor:2,logs:p.after?[]:[
-          {s:1,seq:1,level:"I",tag:"Diagnostics",text:"Wireless log started"},
-          {s:60,seq:2,level:"I",tag:"AuraVoice",text:"microWakeWord ready=1 monitoring=1 mic_blocks=860"}],
-          voice:snapshot.voice,
-          hotspot:{active:true,connected:1},cpu_mhz:240,heap:82000,minimum:7920,largest:61440,psram_total:8388608,psram_free:2510000,flash:16777216,station:"192.168.1.52",rssi:-48,ap_ip:"192.168.4.1",audio:"Idle",conversation:"idle",music:"Idle",version:"2.6.0",commit:"Preview"};
-        res.end(JSON.stringify(d));return;
-      }
+
       if(p.action==="music_play"){snapshot.music.active=true;snapshot.music.state="Playing";snapshot.music.title="Studio tone";snapshot.music.artist="Project Aura";snapshot.music.ms=1400;snapshot.music.duration=4;}
       if(p.action==="music_stop"){snapshot.music.active=false;snapshot.music.state="Idle";}
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
@@ -192,19 +177,8 @@ try {
     assert.ok(
       await evaluate("document.documentElement.scrollWidth<=innerWidth"),
     );
-    for(const id of (process.env.AURA_DIAG_PREVIEW?["diagnostics","voice"]:["overview","animation","appearance","audio","wifi","music","weather","webSearch","services","time","advanced"])){
+    for(const id of (["overview","animation","appearance","audio","voice","wifi","music","weather","webSearch","services","time","advanced"])){
       await evaluate("page("+JSON.stringify(id)+")");
-      if(id==="diagnostics"){
-        await evaluate("diagnostics()");
-        assert.equal(await evaluate("$('rawMeter').value"),6441);
-        await evaluate("$('logSeverity').value='E';paintLogs()");
-        assert.equal(await evaluate("$('logView').textContent"),"");
-        await evaluate("$('logSeverity').value='';$('logTag').value='AuraVoice';paintLogs()");
-        assert.equal(await evaluate("$('logView').children.length"),1);
-        await evaluate("$('logTag').value='';$('logPause').click()");
-        assert.equal(await evaluate("paused"),true);
-        await evaluate("$('logPause').click();paintLogs()");
-      }
       if(id==="wifi" || id==="advanced") await until("$('legacy').contentDocument?.getElementById('ssid')!=null");
       await pause(160);
       assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"),name+" "+id);
@@ -215,7 +189,7 @@ try {
       await writeFile(web+name+suffix+"-preview.png",Buffer.from(shot.data,"base64"));
     }
   }
-  if(!process.env.AURA_DIAG_PREVIEW){
+  {
   await evaluate("page('animation');$('breath_ds').value=24;$('breath_ds').oninput()");
   await until("state.animation.breath_ds===24 && !state.animation_saved");
   assert.equal(saves,0);
@@ -258,8 +232,6 @@ try {
   snapshot.animation={...persisted}; snapshot.animation_saved=true;
   home = true; snapshot.station_connected=true;
   await call("Page.navigate", { url });
-  await until("document.getElementById('login')?.hidden===false");
-  await evaluate("$('access').value='demo';$('unlock').click()");
   await until("state?.home===true");
   await evaluate("page('music')");
   await until("$('songList').querySelector('button') && !$('songList').querySelector('button').disabled");
@@ -296,11 +268,11 @@ try {
   assert.equal(await evaluate("Number($('hand_pct').value)"),100);
   await evaluate("page('advanced')");
   assert.equal(
-    await evaluate("$('legacy').hidden && $('pairBox').hidden"),
+    await evaluate("$('legacy').hidden && !document.getElementById('pairBox')"),
     true,
   );
   console.log(
-    "Responsive screenshots, offline weather, settings, embedded provisioning panels and home login passed.",
+    "Responsive screenshots, offline weather, settings, embedded provisioning panels and direct home access passed.",
   );
   }
 } finally {

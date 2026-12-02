@@ -349,10 +349,6 @@ def _wake_word_sdkconfig_options(
         "CONFIG_USE_CUSTOM_WAKE_WORD=n",
     ]
 
-    if normalized == "hey_aura" and target == "esp32s3":
-        options.extend(["CONFIG_WAKE_WORD_DISABLED=y", "CONFIG_SEND_WAKE_WORD_DATA=n"])
-        return normalized, options, ["CONFIG_WAKE_WORD_DISABLED"]
-
     if normalized == "disabled":
         options.append("CONFIG_WAKE_WORD_DISABLED=y")
         return normalized, options, ["CONFIG_WAKE_WORD_DISABLED"]
@@ -1657,7 +1653,7 @@ def build_board(
                     "nihaoxiaozhi" if selected_language in {"zh-CN", "zh-TW"} else "hiesp"
                 )
         if wake_word is None and final_name == "anime-companion-s3":
-            requested_wake_word = "hey_aura"
+            requested_wake_word = "wn9_heykira_tts3"
         (
             selected_wake_word,
             wake_word_options,

@@ -16,9 +16,6 @@
 
 extern "C" void app_main(void)
 {
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    wireless::InitLog();
-#endif
     // Initialize NVS flash for WiFi configuration
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {

@@ -31,9 +31,7 @@ int main() {
     const std::string key(32, 'a'), token(32, 'e');
     assert(cmd(R"({"action":"time","zone":"Mars","h24":true,"automatic":true})"));
     assert(cmd(R"({"action":"sync"})"));
-    assert(!cmd("{\"action\":\"pair\",\"token\":\"" + token + "\"}"));
-    assert(Authorized(token) && !Authorized(key));
-    assert(cmd("{\"action\":\"pair\",\"token\":\"" + key + "\"}", true));
+    assert(cmd(R"({"action":"pair"})",true));
     assert(
         !cmd("{\"action\":\"weather\",\"enabled\":true,\"units\":\"metric\",\"country\":\"IN\","
              "\"city\":\"A & B\",\"key\":\"" +
@@ -43,9 +41,13 @@ int main() {
         return serialize(s.get());
     };
     assert(snap().find(key) == std::string::npos && snap().find(token) == std::string::npos);
+    Json legacy = parse(strings["config"]);
+    add(legacy.get(), "verifier", token);
+    strings["config"] = serialize(legacy.get());
     cfg = {};
     load();
-    assert(cfg.city == "A & B" && cfg.key == key && Authorized(token));
+    assert(cfg.city == "A & B" && cfg.key == key);
+    assert(strings["config"].find("verifier") == std::string::npos);
     {
         Json t(Clock(), cJSON_Delete);
         assert(!flag(t.get(), "synchronized"));

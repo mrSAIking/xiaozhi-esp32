@@ -6,11 +6,6 @@
 #include "aura_music.h"
 #include "aura_voice.h"
 #include "wireless.h"
-#include <wifi_manager.h>
-#include <esp_heap_caps.h>
-#include <esp_app_desc.h>
-#include <esp_flash.h>
-#include <esp_private/esp_clk.h>
 #include "application.h"
 #include "aura_service.h"
 #include "esp_http_server.h"
@@ -73,9 +68,11 @@ esp_err_t Api(httpd_req_t* r) {
     if ((host.empty() || (host != Address(false) && host != Address(true) && host != "project-aura.local")))
         return Deny(r, "403 Forbidden", "Open the device IP or project-aura.local");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
-    auto auth=Header(r,"Authorization");
-    if (!auth.starts_with("Bearer ") || (!aura::Authorized(auth.substr(7)) && !wireless::RecoveryAuth(auth.substr(7))))
-        return Deny(r,"401 Unauthorized","Unlock with your access code or press Settings for a temporary code");
+    if (!home) {
+        auto auth = Header(r, "Authorization");
+        if (!auth.starts_with("Bearer ") || !wireless::RecoveryAuth(auth.substr(7)))
+            return Deny(r, "401 Unauthorized", "Enter the temporary code shown on Aura");
+    }
     cJSON* page=nullptr;
     if (r->method == HTTP_POST) {
         if (Header(r, "X-Aura-Request") != "1" || Header(r, "Content-Type") != "application/json")
@@ -95,33 +92,7 @@ esp_err_t Api(httpd_req_t* r) {
             return Deny(r, "400 Bad Request", "Invalid JSON");
         auto action = cJSON_GetObjectItemCaseSensitive(j, "action");
         const char* error = nullptr;
-        if(cJSON_IsString(action) && !strcmp(action->valuestring,"diagnostics")){
-            auto n=cJSON_GetObjectItem(j,"after");
-            unsigned after=cJSON_IsNumber(n)&&n->valuedouble>=0 && n->valuedouble<=UINT32_MAX ? (unsigned)n->valuedouble:0;
-            page=wireless::Logs(after);
-            voice::Snapshot(page);
-            wireless::Status(page);
-            constexpr auto caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
-            cJSON_AddNumberToObject(page,"heap",heap_caps_get_free_size(caps));
-            cJSON_AddNumberToObject(page,"minimum",heap_caps_get_minimum_free_size(caps));
-            cJSON_AddNumberToObject(page,"largest",heap_caps_get_largest_free_block(caps));
-            cJSON_AddNumberToObject(page,"psram_free",heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-            cJSON_AddNumberToObject(page,"psram_total",heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
-            cJSON_AddNumberToObject(page,"cpu_mhz",esp_clk_cpu_freq()/1000000);
-            uint32_t flash=0;esp_flash_get_size(nullptr,&flash);cJSON_AddNumberToObject(page,"flash",flash);
-            wifi_ap_record_t ap{};bool online=esp_wifi_sta_get_ap_info(&ap)==ESP_OK;
-            if(online)cJSON_AddNumberToObject(page,"rssi",ap.rssi);
-            cJSON_AddStringToObject(page,"station",online?Address(true).c_str():"Offline");
-            cJSON_AddStringToObject(page,"ap_ip",Address(false).c_str());
-            auto& app=Application::GetInstance();
-            cJSON_AddStringToObject(page,"conversation",DeviceStateMachine::GetStateName(app.GetDeviceState()));
-            cJSON_AddStringToObject(page,"audio",!app.GetAudioService().IsPlaybackIdle()?"Playing":app.GetAudioService().IsAudioProcessorRunning()?"Capturing":"Idle");
-            cJSON_AddStringToObject(page,"music",music::Player().state.c_str());
-            cJSON_AddStringToObject(page,"version",esp_app_get_description()->version);
-            cJSON_AddStringToObject(page,"commit",AURA_COMMIT);
-        }
-        else if(cJSON_IsString(action) && !strcmp(action->valuestring,"pair") && wireless::InSettings()) error=aura::Command(j,false);
-        else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
+        if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
             auto s=cJSON_GetObjectItem(j,"query"),n=cJSON_GetObjectItem(j,"offset");
             page=music::List(cJSON_IsString(s)?s->valuestring:"",cJSON_IsNumber(n)?n->valueint:0,6);
         }else if(cJSON_IsString(action) && !strncmp(action->valuestring,"music_",6))error=music::Command(j);
@@ -249,7 +220,7 @@ extern "C" bool aura_portal_authenticated(httpd_req_t* r) {
     auto host=Header(r,"Host"), auth=Header(r,"Authorization");
     if(host.ends_with(":80"))host.resize(host.size()-3);
     return !host.empty() && (host==Address(false)||host==Address(true)||host=="project-aura.local") &&
-        auth.starts_with("Bearer ") && (aura::Authorized(auth.substr(7))||wireless::RecoveryAuth(auth.substr(7)));
+        auth.starts_with("Bearer ") && wireless::RecoveryAuth(auth.substr(7));
 }
 extern "C" bool aura_allow_portal_write(httpd_req_t* r) {
     return aura_portal_authenticated(r) && Header(r,"X-Aura-Request")=="1";

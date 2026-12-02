@@ -1622,9 +1622,10 @@ class LanguageBuildTests(unittest.TestCase):
                         validate.assert_any_call([expected.split("=", 1)[0]], "--language")
                         models = [item for item in fragment if item.startswith("CONFIG_SR_WN_")]
                         if variant["name"] == "anime-companion-s3":
-                            self.assertEqual(models, [])
-                            self.assertIn("CONFIG_WAKE_WORD_DISABLED=y", fragment)
-                            validate.assert_any_call(["CONFIG_WAKE_WORD_DISABLED"], "--wake-word")
+                            self.assertEqual(models, ["CONFIG_SR_WN_WN9_HEYKIRA_TTS3=y"])
+                            self.assertIn("CONFIG_USE_AFE_WAKE_WORD=y", fragment)
+                            validate.assert_any_call(["CONFIG_USE_AFE_WAKE_WORD",
+                                                      "CONFIG_SR_WN_WN9_HEYKIRA_TTS3"], "--wake-word")
                         elif variant["wake_word_supported"]:
                             chinese = language in {"zh-CN", "zh-TW"}
                             if target in {"esp32c3", "esp32c5", "esp32c6"}:

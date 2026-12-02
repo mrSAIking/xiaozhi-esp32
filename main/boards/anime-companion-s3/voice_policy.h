@@ -23,8 +23,4 @@ inline bool EndsConversation(std::string_view text) {
 constexpr bool Monitor(bool wake, bool interrupt, bool music) {
     return wake && (!music || interrupt);
 }
-constexpr bool Accept(int id, bool wake, bool interrupt, bool music) {
-    if (id == 1) return wake && (!music || interrupt);
-    return id >= 2 && id <= 4 && interrupt && music;
-}
 }

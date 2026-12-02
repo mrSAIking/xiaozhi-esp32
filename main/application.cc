@@ -309,7 +309,10 @@ void Application::Run() {
             if (clock_ticks_ % 10 == 0) {
                 SystemInfo::PrintHeapStats();
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                voice::Report(audio_service_.IsWakeWordRunning());
+                if (GetDeviceState() == kDeviceStateIdle && voice::Wake() &&
+                    (!music::active || voice::MusicCommands()) && !audio_service_.IsWakeWordRunning())
+                    audio_service_.EnableWakeWordDetection(true);
+                ESP_LOGI(TAG, "Local WakeNet monitoring=%d", audio_service_.IsWakeWordRunning());
 #endif
                 // SystemInfo::PrintTaskList();
                 // SystemInfo::PrintTaskCpuUsage(pdMS_TO_TICKS(1000));

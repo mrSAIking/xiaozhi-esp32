@@ -12,5 +12,4 @@ cJSON* Snapshot(bool home);
 cJSON* Clock();
 cJSON* Weather();
 const char* Command(const cJSON* request, bool home);
-bool Authorized(const std::string& token);
 }  // namespace aura
