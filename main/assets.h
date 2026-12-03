@@ -2,6 +2,7 @@
 #define ASSETS_H
 
 #include <functional>
+#include <mutex>
 #include <memory>
 #include <string>
 
@@ -41,11 +42,14 @@ public:
     bool Apply(bool refresh_display_theme = true);
     bool GetAssetData(const std::string& name, void*& ptr, size_t& size);
 
+    bool CopyAssetRange(const char* name, size_t expected, size_t offset, void* dest, size_t length);
+
     inline bool partition_valid() const { return partition_valid_; }
     inline std::string default_assets_url() const { return default_assets_url_; }
     inline TextFontCapability text_font_capability() const { return text_font_capability_; }
 
 private:
+    std::mutex mapping_mutex_;
     Assets();
     Assets(const Assets&) = delete;
     Assets& operator=(const Assets&) = delete;

@@ -54,6 +54,7 @@ jobs:
           name: desktop-previews-${{ github.sha }}
           path: |
             previews/*.gif
+            character/purple/previews/*.png
             previews/music-player-preview.png
             main/boards/anime-companion-s3/web/*preview.png
           if-no-files-found: error

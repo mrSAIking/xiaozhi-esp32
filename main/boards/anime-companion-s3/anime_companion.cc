@@ -51,6 +51,8 @@ public:
         if (skip_provisioning_audio_)
             ESP_LOGI("AnimeBoard", "Silent provisioning comparison selected; release BOOT");
 #endif
+        purple_ = Settings(kAvatarSettings).GetBool("purple", true);
+        display_.SetPurple(purple_);
         half_body_ = Settings(kAvatarSettings).GetBool(kHalfBodyKey);
         white_ = Settings(kAvatarSettings).GetBool("white");
         subtitles_ = Settings(kAvatarSettings).GetBool("subtitles");
@@ -231,6 +233,7 @@ public:
                                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
         cJSON_AddNumberToObject(s, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         cJSON_AddStringToObject(s, "board", BOARD_NAME);
+        cJSON_AddStringToObject(s, "character", purple_ ? "purple" : "classic");
         cJSON_AddBoolToObject(s, "white", white_);
         cJSON_AddBoolToObject(s, "half", half_body_);
         cJSON_AddBoolToObject(s, "subtitles", subtitles_);
@@ -238,6 +241,20 @@ public:
     }
     const char* ApplyAppearance(const cJSON* j) {
         auto get = [j](const char* key) { return cJSON_GetObjectItemCaseSensitive(j, key); };
+        if (auto character = get("character")) {
+            if (!cJSON_IsString(character) ||
+                (strcmp(character->valuestring,"purple") && strcmp(character->valuestring,"classic")))
+                return "Unknown character";
+            std::lock_guard lock(controls_);
+            const bool value = !strcmp(character->valuestring,"purple");
+            if (value != purple_) {
+                Settings(kAvatarSettings,true).SetBool("purple",value);
+                purple_ = value;
+                display_.SetPurple(value);
+            }
+            display_.PreviewMode();
+            return nullptr;
+        }
         auto white = get("white"), half = get("half"), text = get("subtitles"),
              volume = get("volume");
         if (!cJSON_IsBool(white) || !cJSON_IsBool(half) || !cJSON_IsBool(text) ||
@@ -386,7 +403,7 @@ private:
     uint32_t motion_word_ = 0, saved_motion_ = 0;
     std::recursive_mutex controls_;
     std::atomic<bool> settings_queued_{false}, half_body_{false};
-    bool white_ = false, subtitles_ = false;
+    bool purple_ = true, white_ = false, subtitles_ = false;
     bool skip_provisioning_audio_ = false;
 };
 

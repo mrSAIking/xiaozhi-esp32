@@ -13,7 +13,7 @@ const snapshot = {
   music:{enabled:true,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},
   animation:{breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
-  home: false, white:false, half:false, subtitles:false, volume:65,
+  character:"purple", home: false, white:false, half:false, subtitles:false, volume:65,
   enabled: false,
   city: "",
   country: "",
@@ -143,7 +143,7 @@ async function evaluate(expression) {
     awaitPromise: true,
     returnByValue: true,
   });
-  if (r.exceptionDetails) throw Error(r.exceptionDetails.text);
+  if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
   return r.result.value;
 }
 async function until(expr) {
@@ -164,7 +164,7 @@ try {
   await call("Page.enable");
   async function openDashboard(host) {
     await call("Page.navigate", {url:"http://" + host + "/"});
-    await until("state && section === 'overview' && !$('overview').hidden");
+    await until("typeof state !== 'undefined' && state && section === 'overview' && !$('overview').hidden");
     assert.equal(await evaluate("location.hostname"), host);
     assert.equal(await evaluate("document.querySelector('#setupCode,#login,#unlock,#access')"), null);
   }
@@ -203,7 +203,10 @@ try {
   await evaluate("$('saveMotion').click()");
   await until("state.animation_saved && !motionBusy");
   assert.equal(saves,1);
-  await evaluate("page('appearance')");
+  await evaluate("page('appearance');$('classic').click()");
+  await until("state.character==='classic' && $('classic').getAttribute('aria-pressed')==='true'");
+  await evaluate("$('purple').click()");
+  await until("state.character==='purple' && document.querySelector('#halfView .art').classList.contains('purpleArt')");
   await evaluate("$('bgwhite').click();$('bodyMode').value='half';$('showSubs').click();$('applyControls').click()");
   await until("state.white && state.half && state.subtitles && state.volume===65");
   await evaluate("$('mobileNav').click();document.querySelector('[data-page=audio]').click();$('volume').value=25;$('applyVolume').click()");

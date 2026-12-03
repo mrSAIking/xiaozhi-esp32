@@ -1,4 +1,5 @@
 #include "assets.h"
+#include <cstring>
 #include "application.h"
 #include "board.h"
 #include "cjson_utils.h"
@@ -55,10 +56,12 @@ bool Assets::Apply(bool refresh_display_theme) {
 }
 
 bool Assets::InitializePartition() {
+    std::lock_guard lock(mapping_mutex_);
     return strategy_ ? strategy_->InitializePartition(this) : false;
 }
 
 void Assets::UnApplyPartition() {
+    std::lock_guard lock(mapping_mutex_);
     UseBuiltInTextFontCapability();
     if (strategy_) {
         strategy_->UnApplyPartition(this);
@@ -85,6 +88,16 @@ void Assets::DisableTextFontGlyphPush() { text_font_capability_ = {}; }
 
 bool Assets::GetAssetData(const std::string& name, void*& ptr, size_t& size) {
     return strategy_ ? strategy_->GetAssetData(this, name, ptr, size) : false;
+}
+
+bool Assets::CopyAssetRange(const char* name, size_t expected, size_t offset, void* dest, size_t length) {
+    std::lock_guard lock(mapping_mutex_);
+    void* data;
+    size_t size;
+    if (!GetAssetData(name, data, size) || size != expected || offset > size || length > size-offset)
+        return false;
+    std::memcpy(dest, static_cast<const uint8_t*>(data) + offset, length);
+    return true;
 }
 
 bool Assets::LoadSrmodelsFromIndex(Assets* assets, cJSON* root) {

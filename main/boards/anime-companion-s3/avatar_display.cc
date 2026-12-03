@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "application.h"
+#include "assets.h"
 #include "assets/lang_config.h"
 #include "aura_service.h"
 #include "companion_index.h"
@@ -82,6 +83,8 @@ AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
 }
 
 const uint16_t* AvatarDisplay::Pixels(int offset) const {
+    if (current_mode_ >= 2)
+        return purple_pixels_ + (offset - avatar::modes[current_mode_].base) / 2;
     return companion_pixels + (offset + (white_ ? avatar::background_stride : 0)) / 2;
 }
 
@@ -280,11 +283,29 @@ void AvatarDisplay::Patch(const avatar::Rect& rect, int offset) {
 }
 
 void AvatarDisplay::LoadMode(int selected, int64_t ms) {
-    const auto& mode = avatar::modes[selected];
     white_ = requested_white_.load();
-    std::memcpy(frame_, Pixels(mode.base), kFrameBytes);
-
+    if (selected >= 2) {
+        const int start = avatar::modes[selected].base;
+        const int end = selected == 2 ? avatar::modes[3].base : avatar::purple_stride;
+        const size_t capacity = std::max(avatar::modes[3].base,
+                                         avatar::purple_stride - avatar::modes[3].base);
+        if (!purple_pixels_)
+            purple_pixels_ = static_cast<uint16_t*>(heap_caps_malloc(capacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (!purple_pixels_ || !Assets::GetInstance().CopyAssetRange(
+                avatar::purple_file, 2 * avatar::purple_stride,
+                start + (white_ ? avatar::purple_stride : 0), purple_pixels_, end - start)) {
+            ESP_LOGW("Avatar", "Purple view unavailable; displaying Classic");
+            selected -= 2;
+            retry_bank_ms_ = ms + 30000;
+        }
+    }
+    if (selected < 2 && purple_pixels_) {
+        heap_caps_free(purple_pixels_);
+        purple_pixels_ = nullptr;
+    }
     current_mode_ = selected;
+    const auto& mode = avatar::modes[selected];
+    std::memcpy(frame_, Pixels(mode.base), kFrameBytes);
     eye_ = mouth_ = 0;
     blink_at_ = NextBlink(ms, mode);
     mouth_at_ = due_ms_ = ms;
@@ -315,7 +336,7 @@ void AvatarDisplay::RefreshComplete() {
     const auto window = now - stats_start_us_;
     if (window >= 5000000) {
         ESP_LOGI("Avatar", "%s: %.1f completed poses/s, %.0f RGB666 bytes/s, recent frame %d ms",
-                 current_mode_ ? "half" : "full", completed_ * 1e6 / window,
+                 (current_mode_ & 1) ? "half" : "full", completed_ * 1e6 / window,
                  transfer_bytes_ * 1e6 / window, frame_cost_ms_);
         stats_start_us_ = now;
         completed_ = transfer_bytes_ = 0;
@@ -497,12 +518,13 @@ void AvatarDisplay::Tick() {
     }
     if (lv_screen_active() == boot_screen_)
         ShowNotification("Ready", 750);
-    const int selected = requested_mode_.load();
-    const auto& mode = avatar::modes[selected];
+    const int selected = requested_mode_.load() +
+        (requested_purple_.load() && ms >= retry_bank_ms_ ? 2 : 0);
     if (current_mode_ != selected || white_ != requested_white_.load()) {
         LoadMode(selected, ms);
         lv_obj_invalidate(image_);
     }
+    const auto& mode = avatar::modes[current_mode_];
     if (lv_screen_active() != avatar_screen_)
         lv_screen_load(avatar_screen_);
     int eye = 0;
@@ -545,13 +567,13 @@ void AvatarDisplay::Tick() {
     if (!region_) {
         pose_ = motion_.Step(ms, avatar::AnimationSettings::Decode(motion_word_.load()),
                              CONFIG_ANIME_BREATH_AMPLITUDE_PX,
-                             selected ? CONFIG_ANIME_ARM_HALF_PX : CONFIG_ANIME_ARM_FULL_PX);
+                             (current_mode_ & 1) ? CONFIG_ANIME_ARM_HALF_PX : CONFIG_ANIME_ARM_FULL_PX);
         sweep_start_us_ = now_us;
     }
     aura::BodyBudget budget(CONFIG_ANIME_SPI_MHZ, speaking);
     int changed = 0;
     while (budget.Available() && changed < 8) {
-        const auto band = avatar::BodyRegion(selected, region_);
+        const auto band = avatar::BodyRegion(current_mode_, region_);
         if (!band.h) {
             region_ = 0;
             due_ms_ = sweep_start_us_ / 1000 + 1000 / CONFIG_ANIME_TARGET_FPS;

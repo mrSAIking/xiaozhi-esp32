@@ -77,6 +77,23 @@ struct Delta {
     int x, y;
 };
 inline Delta Offset(const Pose& p, int mode, int x, int y) {
+    if (mode >= 2) {
+        // Transform the lattice point back to the portrait's original pixel space.
+        const float scale = mode == 2 ? 4.625f : 2.f;
+        const float u = x * scale + (mode == 2 ? -378.f : 42.f);
+        const float v = y * scale + (mode == 2 ? -24.f : -16.f);
+        const int side = u >= 362;
+        const float inward = side ? 724.f-u : u;
+        const float reach = SmoothStep((v-380.f)/670.f);
+        const float center = 200.f-105.f*reach;
+        const float sleeve = reach * (1.f-SmoothStep((v-1120.f)/62.f)) *
+            (1.f-SmoothStep((std::abs(inward-center)-34.f)/44.f));
+        // A broad constant displacement across the chest translates the logo intact.
+        const float chest = SmoothStep((v-300.f)/90.f) * (1.f-SmoothStep((v-495.f)/165.f)) *
+            (1.f-SmoothStep((std::abs(u-362.f)-60.f)/95.f));
+        return {int(std::round(256.f*p.arm[side]*sleeve)),
+                int(std::round(256.f*p.breath*chest))};
+    }
     const auto torso = kBreathingRegions[mode];
     const float weight = p.breath * BreathY(float(y - torso.y) / (torso.h - 1));
     const auto axis = BreathX(float(x - torso.x) / (torso.w - 1));
@@ -156,6 +173,13 @@ inline Rect RenderRegion(const uint16_t* src, uint16_t* frame, int mode, const P
 }
 // Fixed world-space strips keep a complete pose coherent across short LVGL callbacks.
 inline Rect BodyRegion(int mode, int index) {
+    if (mode >= 2) {
+        const bool half = mode == 3;
+        const int y = (half ? 152 : 64) + index * 8;
+        if (y >= (half ? 480 : 264)) return {};
+        const int x = half ? 0 : 80;
+        return {x, y, 320-2*x, 8};
+    }
     const int first = mode ? 208 : 72, split = mode ? 344 : 184, end = mode ? 480 : 280;
     const int rows = 8, upper = (split - first) / rows;
     if (index < upper) {

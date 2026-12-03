@@ -14,6 +14,7 @@ public:
     void SetTheme(Theme* theme) override;
     void SetHalfBody(bool half) { requested_mode_.store(half ? 1 : 0); }
     void SetAnimation(uint32_t word) { motion_word_.store(word); }
+    void SetPurple(bool value) { requested_purple_.store(value); }
     void SetWhite(bool value) { requested_white_.store(value); }
     void Volume(int percent);
     void SystemMessage(const char* title, const char* message);
@@ -63,6 +64,9 @@ private:
     std::atomic<bool> preview_requested_{false};
     int64_t preview_until_ = 0;
     std::atomic<bool> requested_white_{false};
+    std::atomic<bool> requested_purple_{true};
+    uint16_t* purple_pixels_ = nullptr;
+    int64_t retry_bank_ms_ = 0;
     bool white_ = false;
     const uint16_t* Pixels(int offset) const;
     lv_obj_t *system_title_ = nullptr, *system_message_ = nullptr;

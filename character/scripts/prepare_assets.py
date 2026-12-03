@@ -69,8 +69,8 @@ def sample(rgb, x, y):
                      for channel in rgb.transpose(2, 0, 1)], axis=-1)
 
 
-def eye(rgb, x, y, index, closure):
-    knots, lash, lid, weight_values = np.array(TRACES[index]).T
+def eye(rgb, x, y, index, closure, traces=TRACES):
+    knots, lash, lid, weight_values = np.array(traces[index]).T
     top = curve(x, knots, lash)
     bottom = np.maximum(top, curve(x, knots, lid))
     thick = curve(x, knots, weight_values)

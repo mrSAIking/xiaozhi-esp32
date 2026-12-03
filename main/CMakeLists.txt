@@ -1258,11 +1258,13 @@ if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
     file(GLOB_RECURSE avatar_inputs CONFIGURE_DEPENDS
         "${avatar_root}/../full_body/*.rgb565" "${avatar_root}/../half_body/*.rgb565"
         "${avatar_root}/../full_body/manifest.json" "${avatar_root}/../half_body/manifest.json"
+        "${avatar_root}/../purple/*/*/*.rgb565" "${avatar_root}/../purple/*/*/manifest.json"
         "${avatar_root}/*.rgb565" "${avatar_root}/*/manifest.json")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${avatar_inputs} "${packer}")
     idf_build_get_property(idf_python PYTHON)
     execute_process(COMMAND "${idf_python}" "${packer}" "${avatar_root}" "${avatar_out}"
         COMMAND_ERROR_IS_FATAL ANY)
+    set(DEFAULT_ASSETS_EXTRA_FILES "${avatar_out}/extra")
     target_include_directories(${COMPONENT_LIB} PRIVATE "${avatar_out}" "boards/${BOARD_DIR}")
     target_add_binary_data(${COMPONENT_LIB} "${avatar_out}/companion_pixels.bin" BINARY)
 endif()
@@ -1472,6 +1474,8 @@ function(build_default_assets_bin)
 
     # Add default assets extra files if defined
     if(DEFAULT_ASSETS_EXTRA_FILES)
+        file(GLOB extra_dependencies "${DEFAULT_ASSETS_EXTRA_FILES}/*")
+        list(APPEND DEFAULT_ASSETS_DEPENDENCIES ${extra_dependencies})
         list(APPEND BUILD_ARGS "--extra_files" "${DEFAULT_ASSETS_EXTRA_FILES}")
     endif()
 

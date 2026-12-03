@@ -52,6 +52,10 @@ int main(int argc, char** argv) {
     AnimationSettings settings;
     settings.breath_on = scenario != "breathing-disabled";
     settings.hand_on = scenario != "hand-disabled";
+    if (mode >= 2) {
+        settings.breath_on = scenario == "breathing" || scenario == "idle" || scenario == "speech";
+        settings.hand_on = scenario == "hands" || scenario == "idle" || scenario == "speech";
+    }
     if (scenario == "fast-breathing")
         settings.breath_ds = 20;
     if (scenario == "slow-breathing")
@@ -61,9 +65,16 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 225; ++i) {
         int t = i * 40;
         const int holds[] = {0, 50, 60, 60, 0};
-        const int eye = EyeFrame(t % 3200, holds);
+        const int eye = mode >= 2 && scenario != "blink" && scenario != "idle" && scenario != "speech" ? 0 : EyeFrame(t % 3200, holds);
         const char* eye_name = std::array{"open", "half", "closed"}[eye];
         const char* mouth_name = t % 3000 < 800 && i % 8 < 4 ? "medium" : "closed";
+        if (mode >= 2) {
+            // Scripted amplitude envelope for the desktop demonstration.
+            const float rms = .10f + .10f*std::sin(t*.009f);
+            const float thresholds[] = {.015f,.065f,.15f};
+            mouth_name = (scenario == "mouth" || scenario == "speech") && t%3000<2300
+                ? std::array{"closed","small","medium","wide"}[MouthFrame(rms,thresholds)] : "closed";
+        }
         Composite(frame.data(), eyes,
                   Read(dir + "/eyes/eyes_" + eye_name + ".rgb565", eyes.w * eyes.h).data());
         Composite(frame.data(), mouth,
@@ -72,7 +83,7 @@ int main(int argc, char** argv) {
             settings.breath_ds = 20;
             settings.hand_ds = 75;
         }
-        auto pose = motion.Step(t, settings, 3, mode ? 3 : 2);
+        auto pose = motion.Step(t, settings, 3, (mode & 1) ? 3 : 2);
         PoseRegions(mode, [&](Rect r) {
             auto dirty = RenderRegion(src.data(), frame.data(), mode, pose, r);
             if (dirty.w > 0)

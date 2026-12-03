@@ -73,6 +73,9 @@ if __name__ == "__main__":
         root = Path(__file__).resolve().parents[1] / "character"
         exe = args.executable.resolve()
         generate(exe, root/"aura"/name, args.output/(name+".gif"), mode)
+    for mode, view in enumerate(("full_body","half_body"), start=2):
+        for scenario in ("blink","mouth","breathing","hands","idle","speech"):
+            generate(exe, root/"purple"/"black"/view, args.output/f"purple-{view}-{scenario}.gif",mode,scenario)
     for scenario in ("breathing-disabled", "hand-disabled", "fast-breathing", "slow-breathing", "runtime-speed-change"):
         generate(exe, root/"aura"/"half_body", args.output/(scenario+".gif"), 1, scenario)
     subtitles(exe, args.output/"half_body.gif", args.output/"subtitles-black.gif")

@@ -62,6 +62,14 @@ def check(build, table):
     if "_Hey Kira_" not in info:
         raise ValueError(f"Unexpected model phrase metadata: {info}")
     print(f"- WakeNet model {model}: {info}, {len(bank):,} bytes packed")
+    from pack_anime_assets import bank as character_bank
+    root = Path("character")
+    classic = character_bank(root/"aura")[0] + character_bank(root)[0]
+    purple = character_bank(root/"purple/black")[0] + character_bank(root/"purple/white")[0]
+    filename = "purple-" + hashlib.sha256(purple).hexdigest()[:12] + ".bin"
+    if classic not in (build/"xiaozhi.bin").read_bytes() or entries[filename][0] != purple:
+        raise ValueError("Missing or mismatched character bank")
+    print(f"- Verified Classic {len(classic):,} and Purple {len(purple):,} bytes")
     app = by_offset[slots["ota_0"][0]]
     assets = by_offset[slots["assets"][0]]
     for name, used in (("ota_0", app), ("ota_1", app), ("assets", assets)):

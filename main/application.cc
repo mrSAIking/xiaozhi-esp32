@@ -1098,6 +1098,7 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
 #else
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     if (voice::Acknowledge()) {
+        aborted_ = false;
         local_ack_ = true;
         SetDeviceState(kDeviceStateSpeaking);
     } else {

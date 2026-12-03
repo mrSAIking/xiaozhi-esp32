@@ -1,4 +1,5 @@
 """Pack existing little-endian RGB565 files and emit their C++ manifest index."""
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -68,9 +69,25 @@ def pack(source, output):
     pixels.extend(white)
     output.mkdir(parents=True, exist_ok=True)
     (output / "companion_pixels.bin").write_bytes(pixels)
+    purple = source.parent / "purple"
+    black, purple_modes = bank(purple / "black")
+    light, light_modes = bank(purple / "white")
+    if purple_modes != light_modes:
+        raise ValueError("Purple background geometry mismatch")
+    payload = black + light
+    filename = "purple-" + hashlib.sha256(payload).hexdigest()[:12] + ".bin"
+    extra = output / "extra"
+    extra.mkdir(exist_ok=True)
+    for old in extra.glob("purple-*.bin"):
+        if old.name != filename:
+            old.unlink()
+    (extra / filename).write_bytes(payload)
+    modes.extend(purple_modes)
     (output / "companion_index.h").write_text(
         '#pragma once\n#include "avatar_math.h"\nnamespace avatar {\n'
         + f'inline constexpr int background_stride = {stride};\n'
+        + f'inline constexpr int purple_stride = {len(black)};\n'
+        + f'inline constexpr char purple_file[] = "{filename}";\n'
         + 'inline constexpr Mode modes[] = {\n' + ',\n'.join(modes) + '\n};\n}\n'
     )
 
