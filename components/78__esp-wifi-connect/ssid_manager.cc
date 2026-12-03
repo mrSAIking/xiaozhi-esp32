@@ -106,19 +106,21 @@ esp_err_t SsidManager::SaveToNvs() {
     }
     err = nvs_set_blob(nvs_handle, "networks_v1", packed.data(), packed.size());
 #else
-    for (int i = 0; i < MAX_WIFI_SSID_COUNT; i++) {
+    for (int i = 0; i < MAX_WIFI_SSID_COUNT && err == ESP_OK; i++) {
         auto ssid_key = MakeWifiKey("ssid", i);
         auto password_key = MakeWifiKey("password", i);
         auto channel_key = MakeWifiKey("channel", i);
 
         if (i < ssid_list_.size()) {
-            nvs_set_str(nvs_handle, ssid_key.c_str(), ssid_list_[i].ssid.c_str());
-            nvs_set_str(nvs_handle, password_key.c_str(), ssid_list_[i].password.c_str());
-            nvs_set_u8(nvs_handle, channel_key.c_str(), ssid_list_[i].channel);
+            err = nvs_set_str(nvs_handle, ssid_key.c_str(), ssid_list_[i].ssid.c_str());
+            if (err == ESP_OK) err = nvs_set_str(nvs_handle, password_key.c_str(), ssid_list_[i].password.c_str());
+            if (err == ESP_OK) err = nvs_set_u8(nvs_handle, channel_key.c_str(), ssid_list_[i].channel);
         } else {
-            nvs_erase_key(nvs_handle, ssid_key.c_str());
-            nvs_erase_key(nvs_handle, password_key.c_str());
-            nvs_erase_key(nvs_handle, channel_key.c_str());
+            for (const auto* key : {&ssid_key, &password_key, &channel_key}) {
+                err = nvs_erase_key(nvs_handle, key->c_str());
+                if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+                if (err != ESP_OK) break;
+            }
         }
     }
 #endif

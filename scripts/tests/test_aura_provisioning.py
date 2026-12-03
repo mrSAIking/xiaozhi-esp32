@@ -50,6 +50,7 @@ int main() {
         source = r"""
 #include <algorithm>
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -95,6 +96,82 @@ int main(){
  failure=2;assert(reboot.AddSsid("new","bad",0)!=0);
  assert(reboot.GetSsidList()[0].password=="candidate");
  failure=0;reboot.Clear();SsidManager empty;assert(empty.GetSsidList().empty());
+}
+"""
+        build_and_run(source)
+
+    def test_station_lease_to_activation_and_standby(self):
+        # The router/activation server and LVGL are doubles. Exercise the firmware's
+        # second lease filter, application events and idle/wake actions together.
+        source = (ROOT / "main/device_state.h").read_text() + r"""
+#include <cassert>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+#define CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 1
+#define ESP_LOGI(...)
+#define ESP_LOGW(...)
+#define WIFI_EVENT_CONNECTED 1
+using esp_event_base_t=int;
+struct ip_event_got_ip_t {void* esp_netif;struct {struct {unsigned addr;} ip;} ip_info;};
+void esp_ip4addr_ntoa(void*,char* out,int){out[0]='1';out[1]=0;}
+void xEventGroupSetBits(int,int){}
+struct wifi_ap_record_t{int primary=6;};
+constexpr int ESP_OK=0;int esp_wifi_sta_get_ap_info(wifi_ap_record_t*){return 0;}
+struct SsidManager {static SsidManager& GetInstance(){static SsidManager s;return s;}
+ void UpdateSsidChannel(std::string,int){}};
+struct WifiStation {
+ void* station_netif_=this;std::string ip_address_,ssid_="Studio";
+ int event_group_=0,reconnect_count_=1,scan_current_interval_microseconds_=0,scan_min_interval_microseconds_=1;
+ bool was_connected_=false,use_saved_channels_scan_=false;
+ std::vector<int> connect_queue_;
+ std::function<void(std::string)> on_connected_;
+ static void IpEventHandler(void*,int,int32_t,void*);
+};
+namespace Lang::Strings {const char* VERSION="Version",*STANDBY="Standby";}
+namespace Lang::Sounds {int OGG_SUCCESS=1;}
+namespace SystemInfo {void PrintHeapStats(){}}
+enum class PowerSaveLevel {LOW_POWER};
+struct Board {
+ static Board& GetInstance(){static Board b;return b;} Board* GetDisplay(){return this;}
+ std::string status="Settings";void UpdateStatusBar(bool){}void ShowNotification(const char*){}
+ void SetChatMessage(const char*,const char*){}void SetPowerSaveLevel(PowerSaveLevel){}
+ void SetStatus(const char* s){status=s;}void ClearChatMessages(){}void SetEmotion(const char*){}
+};
+struct Ota {bool HasServerTime(){return true;}std::string GetCurrentVersion(){return "2.6.0";}};
+void vTaskDelete(void*){}
+void xTaskCreate(void(*f)(void*),const char*,int,void* arg,int,void** handle){*handle=arg;f(arg);}
+struct Application {
+ DeviceState state=kDeviceStateWifiConfiguring;int activations=0;void* protocol_=nullptr,*activation_task_handle_=nullptr;
+ std::unique_ptr<Ota> ota_;bool has_server_time_=false,startup_completed_=false,pending_startup_wake_word_hint_=false;
+ bool local_ack_=false,finish_voice_turn_=false;std::string last_error_message_;
+ struct Audio {bool wake=false,mic=true;void EnableVoiceProcessing(bool v){mic=v;}
+ void EnableWakeWordDetection(bool v){wake=v;}void PlaySound(int){}} audio_service_;
+ void Schedule(std::function<void()> f){f();}DeviceState GetDeviceState(){return state;}
+ void SetDeviceState(DeviceState s){state=s;if(s==kDeviceStateIdle) Idle();}
+ void HandleNetworkConnectedEvent();void HandleActivationDoneEvent();void Idle();
+ void ActivationTask(){++activations;ota_=std::make_unique<Ota>();HandleActivationDoneEvent();}
+};
+"""
+        app = "main/application.cc"
+        source += method("components/78__esp-wifi-connect/wifi_station.cc","void WifiStation::IpEventHandler(")
+        source += method(app,"void Application::HandleNetworkConnectedEvent()")
+        source += method(app,"void Application::HandleActivationDoneEvent()")
+        changed = method(app,"void Application::HandleStateChangedEvent()")
+        idle = changed.split("case kDeviceStateIdle:",1)[1].split("            break;",1)[0]
+        source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}"
+        source += r"""
+int main(){
+ Application app; WifiStation station; station.on_connected_=[&](auto){app.HandleNetworkConnectedEvent();};
+ ip_event_got_ip_t event{nullptr,{{42}}};
+ station.IpEventHandler(&station,0,0,&event);assert(app.activations==0);
+ event.esp_netif=&station;event.ip_info.ip.addr=0;
+ station.IpEventHandler(&station,0,0,&event);assert(app.activations==0);
+ event.ip_info.ip.addr=42;station.IpEventHandler(&station,0,0,&event);
+ assert(station.was_connected_ && app.activations==1 && app.state==kDeviceStateIdle);
+ assert(app.audio_service_.wake && !app.audio_service_.mic && Board::GetInstance().status=="Standby");
 }
 """
         build_and_run(source)

@@ -80,6 +80,7 @@ const server = createServer(async (req, res) => {
     submissions++;
     for await (const chunk of req) { /* consume test form */ }
     await pause(120);
+    if (joinResult === "timeout") await pause(900);
     if (joinResult === "lost") {
       res.writeHead(200,{"content-type":"application/json","content-length":"80"});
       res.write("{"); await pause(40); req.socket.destroy(); return;
@@ -254,7 +255,8 @@ try {
   await evaluate("page('wifi')");
   await until("$('legacy').contentWindow.location.search==='?panel=wifi' && $('legacy').contentDocument.readyState==='complete' && $('legacy').contentDocument?.querySelector('form[action=\"/submit\"]')");
   const submit = "(()=>{const w=$('legacy').contentWindow,d=w.document;d.getElementById('ssid').value='Studio';const f=d.querySelector('form');f.requestSubmit();f.requestSubmit();})()";
-  for (joinResult of ["failure","lost","success"]) {
+  await evaluate("(()=>{const w=$('legacy').contentWindow, timer=w.setTimeout.bind(w);w.setTimeout=(fn,ms,...args)=>timer(fn,ms===60000?500:ms,...args);})()");
+  for (joinResult of ["failure","lost","timeout","success"]) {
     const before = submissions;
     await evaluate(submit);
     await until("$('legacy').contentDocument.querySelector('#loadingOverlay')?.classList.contains('show')===false");
@@ -266,7 +268,7 @@ try {
       assert.ok(await evaluate("$('feedback').textContent.includes('project-aura.local')"));
       disconnected=false;
     } else {
-      const expected = joinResult === "lost" ? "response unavailable" : "Authentication failed";
+      const expected = joinResult === "failure" ? "Authentication failed" : "response unavailable";
       await until("!$('legacy').contentDocument.querySelector('#button').disabled && $('feedback').textContent.includes("+JSON.stringify(expected)+")");
     }
   }

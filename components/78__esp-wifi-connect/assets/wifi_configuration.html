@@ -1991,8 +1991,11 @@ html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;-
                     throw responseError(data.error, 'connection_failed');
                 }
 
-                if(embedded){
-                    notify("saved",data.ip || "");
+                if(location.pathname==="/network"){
+                    if (embedded) notify("saved",data.ip || "");
+                    else document.getElementById("error").textContent =
+                        "Wi-Fi connected successfully. Aura is switching to your home network. Reconnect your phone or PC to your home Wi-Fi, then open project-aura.local." +
+                        (data.ip ? " Router IP: "+data.ip : "");
                     return;
                 }
                 // Connection successful, redirect to done page with localized copy.
