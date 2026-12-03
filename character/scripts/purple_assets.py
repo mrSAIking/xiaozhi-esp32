@@ -57,7 +57,9 @@ def expression(master, group, state):
         col, weight = face.mouth(local, x-dx, y-dy, state)
         patch = face.mix(patch, col, weight)
     result = master.copy()
-    result.paste(Image.fromarray(np.uint8(np.clip(patch,0,255))), (x0,y0))
+    edit = Image.fromarray(np.uint8(np.rint(np.clip(patch,0,255)))).convert("RGBA")
+    edit.putalpha(master.getchannel("A").crop((x0,y0,x1,y1)))
+    result.paste(edit, (x0,y0))
     return result
 
 

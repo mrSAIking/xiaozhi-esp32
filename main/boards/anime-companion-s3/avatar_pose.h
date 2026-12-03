@@ -89,7 +89,7 @@ inline Delta Offset(const Pose& p, int mode, int x, int y) {
         const float sleeve = reach * (1.f-SmoothStep((v-1120.f)/62.f)) *
             (1.f-SmoothStep((std::abs(inward-center)-34.f)/44.f));
         // A broad constant displacement across the chest translates the logo intact.
-        const float chest = SmoothStep((v-300.f)/90.f) * (1.f-SmoothStep((v-495.f)/165.f)) *
+        const float chest = SmoothStep((v-320.f)/70.f) * (1.f-SmoothStep((v-495.f)/165.f)) *
             (1.f-SmoothStep((std::abs(u-362.f)-60.f)/95.f));
         return {int(std::round(256.f*p.arm[side]*sleeve)),
                 int(std::round(256.f*p.breath*chest))};
@@ -175,7 +175,7 @@ inline Rect RenderRegion(const uint16_t* src, uint16_t* frame, int mode, const P
 inline Rect BodyRegion(int mode, int index) {
     if (mode >= 2) {
         const bool half = mode == 3;
-        const int y = (half ? 152 : 64) + index * 8;
+        const int y = (half ? 152 : 72) + index * 8;
         if (y >= (half ? 480 : 264)) return {};
         const int x = half ? 0 : 80;
         return {x, y, 320-2*x, 8};

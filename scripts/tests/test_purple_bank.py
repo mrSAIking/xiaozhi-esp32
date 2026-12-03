@@ -15,9 +15,11 @@ class PurpleBankTest(unittest.TestCase):
                 self.assertEqual(base[:2], bytes([255 if bg == "white" else 0]) * 2)
                 for group, neutral in (("eyes", "open"), ("mouth", "closed")):
                     states = spec["frames"][group]
+                    first_body_row = 72 if view == "full_body" else 152
                     data = []
                     for name, patch in states.items():
                         x, y, w, h = (patch[k] for k in ("x", "y", "width", "height"))
+                        self.assertLessEqual(y+h, first_body_row)
                         pixels = (folder / patch["file"]).read_bytes()
                         self.assertEqual(len(pixels), w*h*2)
                         data.append(pixels)
