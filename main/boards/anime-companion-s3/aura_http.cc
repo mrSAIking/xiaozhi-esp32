@@ -14,6 +14,7 @@
 #include "lwip/sockets.h"
 #include "mcp_tools.h"
 #include "mdns.h"
+#include "wifi_manager.h"
 
 extern const uint8_t aura_html[] asm("_binary_aura_portal_html_gz_start");
 extern const uint8_t aura_html_end[] asm("_binary_aura_portal_html_gz_end");
@@ -173,12 +174,15 @@ esp_err_t localSocket(httpd_handle_t,int fd){
 }
 void Manage(void*) {
     for (;;) {
-        bool on = desired.load();
+        wifi_mode_t mode = WIFI_MODE_NULL;
+        const bool ready = WifiManager::GetInstance().IsConnected() &&
+                           esp_wifi_get_mode(&mode) == ESP_OK && mode == WIFI_MODE_STA;
+        // Reconcile missed events and retry downloads from this worker. APSTA
+        // leases during setup are private to the provisioning connection test.
+        music::Network(ready);
         {
             std::lock_guard lock(server_mu);
-            wifi_mode_t mode = WIFI_MODE_NULL;
-            if (on && desired.load() && !lan && esp_wifi_get_mode(&mode) == ESP_OK &&
-                mode == WIFI_MODE_STA) {
+            if (ready && desired.load() && !lan) {
                 httpd_config_t c = HTTPD_DEFAULT_CONFIG();
                 c.stack_size = 7168;
                 c.open_fn=localSocket;
@@ -197,7 +201,7 @@ void Manage(void*) {
                         mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0);
                     }
                 }
-            } else if (!on && !desired.load() && lan) {
+            } else if ((!ready || !desired.load()) && lan) {
                 httpd_stop(lan);
                 lan = nullptr;
                 if (advertise) {
@@ -245,7 +249,7 @@ void StartControl() { xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, null
 void Network(bool connected) {
     desired = connected;
     Online(connected);
-    music::Network(connected);
+    if (!connected) music::Network(false);
 }
 void StopHome() {
     desired = false;

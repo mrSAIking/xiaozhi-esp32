@@ -7,12 +7,16 @@
 #include "music_catalog.h"
 #include "music_stream.h"
 #include "nvs.h"
+#include "esp_log.h"
+#include "esp_timer.h"
 namespace music {
 std::atomic<bool> active{false}, speaker_claimed{false};
 namespace {
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 std::mutex mu;
-bool enabled = false, refresh = false, worker_running = false, network = false;
+bool enabled = false, refresh = false, fetching = false, worker_running = false, network = false;
+int64_t refresh_due = 0;
+unsigned failures = 0;
 std::atomic<bool> cancel{false}, cancel_manifest{false};
 uint32_t generation = 0, catalog_revision = 0, play_id = 0;
 std::string url, library = "Unconfigured", state = "Idle", error;
@@ -42,9 +46,31 @@ bool kickLocked() {
     if (worker_running)
         return true;
     worker_running = xTaskCreate(run, "aura-music", 24576, nullptr, 2, nullptr) == pdPASS;
-    if (!worker_running)
-        library = "Music task allocation failed";
     return worker_running;
+}
+void retryLocked(const char* reason) {
+    constexpr int kRetrySeconds[] = {5, 15, 45};
+    library = reason;
+    refresh = failures < std::size(kRetrySeconds);
+    ESP_LOGW("AuraMusic", "Catalog attempt failed: %s; retry %s", reason,
+             refresh ? "scheduled" : "limit reached");
+    if (refresh)
+        refresh_due = esp_timer_get_time() + 1000000LL * kRetrySeconds[failures++];
+}
+bool startRefreshLocked() {
+    if (!enabled || !network || !refresh || esp_timer_get_time() < refresh_due)
+        return true;
+    if (kickLocked())
+        return true;
+    retryLocked("Music task allocation failed");
+    return false;
+}
+void queueRefreshLocked() {
+    refresh = enabled && network;
+    refresh_due = 0;
+    failures = 0;
+    if (refresh)
+        library = "Refresh queued";
 }
 const char* configure(bool on, const std::string& path) {
     if ((on || !path.empty()) && (root(path).empty() || !path.ends_with(".json")))
@@ -67,11 +93,10 @@ const char* configure(bool on, const std::string& path) {
     url = path;
     songs.clear();
     synced = 0;
-    refresh = on;
     cancel_manifest = true;
-    library = !on ? "Disabled" : network ? "Refresh queued" : "Awaiting home Wi-Fi";
-    if (on && network && !kickLocked())
-        return "Settings saved; music task unavailable";
+    library = on ? "Awaiting home Wi-Fi" : "Disabled";
+    queueRefreshLocked();
+    startRefreshLocked();  // The NVS write succeeded even if the worker needs to retry.
     return nullptr;
 }
 const char* play(const std::string& name) {
@@ -162,10 +187,11 @@ void run(void*) {
                 if (!active && app.GetDeviceState() == kDeviceStateIdle)
                     app.GetAudioService().EnableWakeWordDetection(true);
             });
-        } else if (enabled && network && refresh) {
+        } else if (enabled && network && refresh && esp_timer_get_time() >= refresh_due) {
             auto target = url;
             auto version = generation;
             refresh = false;
+            fetching = true;
             cancel_manifest = false;
             library = "Fetching library";
             lock.unlock();
@@ -180,13 +206,18 @@ void run(void*) {
                     err = "Invalid catalog or song path";
             }
             lock.lock();
+            fetching = false;
             if (generation == version && network) {
-                library = err ? err : "Verified";
-                if (!err) {
+                if (err) {
+                    retryLocked(err);
+                } else {
+                    library = "Verified";
+                    failures = 0;
                     songs.swap(found);
                     ++catalog_revision;
                     auto t = time(nullptr);
                     synced = t > 1700000000 ? t : 0;
+                    ESP_LOGI("AuraMusic", "GitHub catalog verified: %zu song(s)", songs.size());
                 }
             }
         } else {
@@ -215,18 +246,18 @@ bool Stop() {
 }
 void Network(bool on) {
     std::lock_guard lock(mu);
-    network = on;
-    ++generation;
-    if (!on) {
-        stopLocked();
+    if (network != on) {
+        network = on;
+        ++generation;
         cancel_manifest = true;
+        if (!on)
+            stopLocked();
+        if (enabled && !on)
+            library = "Awaiting home Wi-Fi";
+        queueRefreshLocked();
+        ESP_LOGI("AuraMusic", "Station IPv4 %s", on ? "ready" : "unavailable");
     }
-    if (enabled) {
-        refresh = true;
-        library = on ? "Refresh queued" : "Awaiting home Wi-Fi";
-        if (on)
-            kickLocked();
-    }
+    startRefreshLocked();
 }
 View Player() {
     std::lock_guard lock(mu);
@@ -237,6 +268,9 @@ cJSON* Status() {
     std::lock_guard lock(mu);
     auto j = cJSON_CreateObject();
     cJSON_AddBoolToObject(j, "enabled", enabled);
+    cJSON_AddBoolToObject(j, "station_ready", network);
+    cJSON_AddBoolToObject(j, "fetching", fetching);
+    cJSON_AddBoolToObject(j, "retry_pending", refresh && refresh_due != 0);
     cJSON_AddBoolToObject(j, "active", active.load());
     cJSON_AddStringToObject(j, "url", url.c_str());
     cJSON_AddStringToObject(j, "library", library.c_str());
@@ -254,8 +288,7 @@ cJSON* Status() {
 cJSON* List(const std::string& query, int offset, int limit) {
     std::lock_guard lock(mu);
     auto* j = page(songs, query, offset, limit);
-    if (!enabled || url.empty())
-        cJSON_AddStringToObject(j, "status", "Music unavailable");
+    cJSON_AddStringToObject(j, "status", enabled ? library.c_str() : "Music unavailable");
     return j;
 }
 const char* Command(const cJSON* j) {
@@ -276,9 +309,11 @@ const char* Command(const cJSON* j) {
         std::lock_guard lock(mu);
         if (!enabled || !network)
             return "Enable music and connect to home Wi-Fi";
-        refresh = true;
-        library = "Refresh queued";
-        return kickLocked() ? nullptr : "Music task unavailable";
+        if (!fetching) {
+            queueRefreshLocked();
+            startRefreshLocked();
+        }
+        return nullptr;
     }
     return "Unknown music action";
 }

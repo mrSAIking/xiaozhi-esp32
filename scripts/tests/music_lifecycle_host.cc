@@ -1,0 +1,81 @@
+// Call the production Music API with deterministic network, NVS and task adapters.
+#include "aura_music.cc"
+#include <cassert>
+#include <string_view>
+
+static constexpr const char* url = "https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
+unsigned requests = 0, streams = 0;
+bool fail_tls = true;
+const char* music::Manifest(const std::string& target, std::string& bytes, const std::atomic<bool>& cancel) {
+    ++requests;
+    assert(target == url && !cancel);
+    if (fail_tls) return "Cannot connect to library";
+    bytes = R"({"version":1,"songs":[{"id":"001","title":"Zoro","artist":"Unknown","duration_seconds":281,"file":"zoro.mp3"}]})";
+    return nullptr;
+}
+const char* music::Stream(const std::string& target, AudioService&, const std::atomic<bool>& cancel, Update update) {
+    assert(target.ends_with("/main/zoro.mp3") && !cancel);
+    ++streams;
+    update("Playing");
+    return nullptr;
+}
+
+static void runWorker() {
+    assert(next_task);
+    auto task = std::exchange(next_task, nullptr);
+    task(nullptr);
+}
+static void check(bool ready, std::string_view label, int count) {
+    auto s = music::Status();
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s,"station_ready")) == ready);
+    assert(std::string_view(music::stringField(s,"library")).find(label) != std::string_view::npos);
+    assert(cJSON_GetNumberValue(cJSON_GetObjectItem(s,"count")) == count);
+    cJSON_Delete(s);
+}
+int main() {
+    persisted = std::string("1") + url;
+    music::Init();
+    assert(McpServer::GetInstance().tools.size() == 4);
+    music::Network(false);
+    check(false,"Awaiting",0);
+    assert(!next_task && !requests);
+
+    // A low-memory window during activation should not strand the library.
+    fail_allocation = true;
+    music::Network(true);
+    check(true,"allocation failed",0);
+    assert(!next_task);
+    fail_allocation = false;
+    mock_us += 6000000;
+    music::Network(true);
+    runWorker();
+    check(true,"Cannot connect to library",0);
+    music::Network(true);
+    assert(!next_task && requests == 1);
+    mock_us += 16000000;
+    fail_tls = false;
+    music::Network(true);
+    runWorker();
+    check(true,"Verified",1);
+    music::Network(true);
+    assert(!next_task && requests == 2);
+
+    auto& tools = McpServer::GetInstance().tools;
+    auto list = std::get<cJSON*>(tools.at("self.music.list_songs")({}));
+    assert(std::string_view(music::stringField(cJSON_GetArrayItem(cJSON_GetObjectItem(list,"songs"),0),"title")) == "Zoro");
+    cJSON_Delete(list);
+    PropertyList play;
+    play.overrides.emplace("song",Property("song",0,std::string("001")));
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    runWorker();
+    assert(streams == 1);
+
+    for(int cycle=0; cycle<2; ++cycle) {
+        music::Network(false);
+        check(false,"Awaiting",1);
+        music::Network(true);
+        runWorker();
+        check(true,"Verified",1);
+    }
+    assert(requests == 4);
+}

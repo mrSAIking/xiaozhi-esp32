@@ -14,6 +14,9 @@ constexpr int ESP_OK = 0, ESP_AUDIO_ERR_OK = 0, ESP_AE_ERR_OK = 0, pdPASS = 1,
               HTTP_EVENT_ON_HEADER = 1;
 constexpr int MALLOC_CAP_SPIRAM = 1, MALLOC_CAP_8BIT = 2, ESP_AE_RATE_CVT_PERF_TYPE_SPEED = 0;
 #define ESP_LOGI(...)
+#define ESP_LOGW(...)
+inline const char* esp_err_to_name(int) { return "mock error"; }
+inline int64_t esp_timer_get_time() { return 0; }
 inline std::atomic<int> allocations{0};
 inline void* heap_caps_malloc(size_t n, int) {
     ++allocations;

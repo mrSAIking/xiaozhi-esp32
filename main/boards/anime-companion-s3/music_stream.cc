@@ -21,7 +21,7 @@ const char* download(const std::string& url, bool song, const std::atomic<bool>&
     c.url = url.c_str();
     c.crt_bundle_attach = esp_crt_bundle_attach;
     c.disable_auto_redirect = true;
-    c.timeout_ms = 2500;
+    c.timeout_ms = song ? 2500 : 6000;
     c.buffer_size = 2048;
     c.user_data = &mime;
     c.event_handler = [](esp_http_client_event_t* e) -> esp_err_t {
@@ -38,11 +38,19 @@ const char* download(const std::string& url, bool song, const std::atomic<bool>&
         esp_http_client_handle_t h;
         ~Cleanup() { esp_http_client_cleanup(h); }
     } cleanup{h};
-    if (cancel || esp_http_client_open(h, 0) != ESP_OK)
-        return "Cannot connect to library";
+    if (cancel)
+        return "Cancelled";
+    auto err = esp_http_client_open(h, 0);
+    if (err != ESP_OK) {
+        ESP_LOGW("Music", "GitHub HTTPS open failed: %s", esp_err_to_name(err));
+        return "GitHub HTTPS connection failed";
+    }
     auto length = esp_http_client_fetch_headers(h);
-    if (esp_http_client_get_status_code(h) != 200)
-        return "Library file unavailable";
+    const int status = esp_http_client_get_status_code(h);
+    if (status != 200) {
+        ESP_LOGW("Music", "GitHub request returned HTTP %d", status);
+        return "GitHub file unavailable";
+    }
     mime = mime.substr(0, mime.find(';'));
     if (song ? mime != "audio/mpeg" && mime != "audio/mp3" && mime != "application/octet-stream"
              : mime != "application/json" && mime != "text/plain" &&
@@ -52,7 +60,10 @@ const char* download(const std::string& url, bool song, const std::atomic<bool>&
         return "Catalog exceeds 64 KiB";
     std::vector<char> chunk(2048);
     uint64_t total = 0;
+    const int64_t started = song ? 0 : esp_timer_get_time();
     while (!cancel) {
+        if (!song && esp_timer_get_time() - started > 15000000)
+            return "Catalog download timed out";
         int n = esp_http_client_read(h, chunk.data(), chunk.size());
         if (n < 0)
             return "Stream interrupted";

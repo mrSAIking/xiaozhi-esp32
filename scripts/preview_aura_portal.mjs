@@ -10,7 +10,7 @@ const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
 const snapshot = {
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
-  music:{enabled:true,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},
+  music:{enabled:true,station_ready:false,fetching:false,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},
   animation:{breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
   character:"purple", home: false, white:false, half:false, subtitles:false, volume:65,
@@ -47,6 +47,10 @@ const server = createServer(async (req, res) => {
         res.setHeader("content-type","application/json");res.end(JSON.stringify({songs,total:songs.length}));return;
       }
 
+      if(p.action==="music_test" || p.action==="music_refresh"){
+        assert.equal(snapshot.music.station_ready,true);
+        snapshot.music.library="Verified";snapshot.music.revision++;
+      }
       if(p.action==="music_play"){snapshot.music.active=true;snapshot.music.state="Playing";snapshot.music.title="Studio tone";snapshot.music.artist="Project Aura";snapshot.music.ms=1400;snapshot.music.duration=4;}
       if(p.action==="music_stop"){snapshot.music.active=false;snapshot.music.state="Idle";}
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
@@ -277,7 +281,20 @@ try {
   await evaluate("page('animation');$('hand_pct').value=17;$('hand_pct').oninput()");
   await until("state.animation.hand_pct===17 && !state.animation_saved");
   snapshot.animation={...persisted}; snapshot.animation_saved=true;
-  home = true; snapshot.station_connected=true;
+  await evaluate("page('music')");
+  await until("$('musicTest').disabled && $('musicRefresh').disabled && $('musicNetwork').textContent.includes('setup hotspot')");
+  snapshot.music.station_ready=true;
+  await evaluate("refresh()");
+  await until("!state.home && !$('musicTest').disabled && !$('musicRefresh').disabled");
+  await evaluate("$('musicTest').click()");
+  await until("state.music.library==='Verified' && !$('musicTest').disabled");
+  snapshot.music.fetching=true;
+  await evaluate("refresh()");
+  await until("$('musicTest').disabled && $('musicRefresh').disabled");
+  snapshot.music.fetching=false;snapshot.music.station_ready=false;
+  await evaluate("refresh()");
+  await until("!state.music.station_ready && $('musicRefresh').disabled");
+  home = true; snapshot.station_connected=true; snapshot.music.station_ready=true;
   await openDashboard("project-aura.local");
   await until("state?.home===true");
   await evaluate("page('music')");

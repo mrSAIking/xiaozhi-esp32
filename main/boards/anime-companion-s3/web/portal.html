@@ -65,7 +65,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           <article class="box"><h2>Music library</h2><label><input type="checkbox" id="musicOn"> Enable GitHub music</label>
           <label for="libraryURL">Raw GitHub manifest URL</label><input id="libraryURL" type="url" maxlength="550" spellcheck="false" placeholder="https://raw.githubusercontent.com/owner/repo/main/songs.json">
           <div class="row actions"><button class="btn primary" id="musicSave">Save settings</button><button class="btn" id="musicTest">Test saved URL</button><button class="btn" id="musicRefresh">Refresh library</button></div>
-          <p id="libraryStatus"></p></article>
+          <p id="musicNetwork"></p><p id="libraryStatus" aria-live="polite"></p></article>
           <article class="box"><h2 id="trackName">Player</h2><p id="playStatus"></p><progress id="songProgress" max="100" value="0"></progress>
           <div class="row actions"><button class="btn" id="musicStop">Stop playback</button><label for="musicVolume">Volume</label><input type="range" id="musicVolume" min="0" max="100"></div></article>
           <article class="box"><h2>Songs</h2><label for="filterSongs">Search by title or artist</label><input id="filterSongs" maxlength="128">
@@ -439,7 +439,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           ["self.tavily.web_search",(t.calls||0)+" calls"],["Latest search error",t.error||"None recorded"],
           ["self.time.get_current",(s.time_calls||0)+" calls · "+savedTime(s.time_call_at)]]);
       }
-      let songOffset=0, songRevision=-1,listRequest=0,songTimer;
+      let songOffset=0, songRevision=-1, songReady=false, listRequest=0,songTimer;
       const mmss=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
       async function showSongs(){
         const req=++listRequest;
@@ -448,7 +448,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           $("songList").replaceChildren(...data.songs.map(t=>{
             const row=document.createElement("div"),name=document.createElement("dt"),action=document.createElement("dd"),btn=document.createElement("button");
             name.textContent=t.title+" · "+t.artist;btn.textContent="Play";btn.className="btn";
-            btn.disabled=!state.home || !state.music?.enabled;btn.onclick=()=>act(btn,{action:"music_play",song:t.id});
+            btn.disabled=!state.music?.station_ready || !state.music?.enabled;btn.onclick=()=>act(btn,{action:"music_play",song:t.id});
             action.append((t.duration?mmss(t.duration):"—")+"  ",btn);row.append(name,action);return row;}));
           $("prevSongs").disabled=!songOffset;$("nextSongs").disabled=data.next_offset===undefined;
           $("songPage").textContent=data.total?(songOffset+1)+"–"+(songOffset+data.songs.length)+" of "+data.total:"No songs";
@@ -465,11 +465,22 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
       function musicStatus(s){
         const m=s.music;if(!m)return;
         if(!edited.has("music_save")){$("musicOn").checked=m.enabled;$("libraryURL").value=m.url;}
-        $("musicStop").disabled=!m.active;$("musicTest").disabled=$("musicRefresh").disabled=!m.enabled || !s.home;
-        $("libraryStatus").textContent=m.library+" · "+m.count+" songs"+(m.synced?" · Last sync "+stamp(m.synced):"");
+        const ready=Boolean(m.enabled && m.station_ready);
+        $("musicNetwork").textContent=m.station_ready
+          ? "Aura has a home Wi-Fi address. Library status shows whether GitHub is reachable."
+          : "Aura is waiting for a home Wi-Fi address. You can save the library settings from the setup hotspot.";
+        $("musicStop").disabled=!m.active;
+        for (const id of ["musicTest","musicRefresh"])
+          $(id).disabled=!ready || m.fetching || $(id).classList.contains("busy");
+        $("libraryStatus").textContent=m.library+" · "+m.count+(m.count===1?" song":" songs")+
+          (m.retry_pending?" · Retrying automatically":"")+(m.synced?" · Last sync "+stamp(m.synced):"");
         $("trackName").textContent=m.title||"Player";$("playStatus").textContent=[m.artist,m.state,m.error,mmss(Math.floor(m.ms/1000))+" / "+(m.duration?mmss(m.duration):"--:--")].filter(Boolean).join(" · ");
         $("songProgress").value=m.duration?100*m.ms/(1000*m.duration):0;if(document.activeElement!==$("musicVolume"))$("musicVolume").value=s.volume;
-        if(songRevision!==m.revision){songRevision=m.revision;songOffset=0;if(section==="music")showSongs();}
+        if(songRevision!==m.revision || songReady!==ready){
+          songRevision=m.revision;songReady=ready;songOffset=0;
+          for(const btn of $("songList").querySelectorAll("button")) btn.disabled=!ready;
+          if(section==="music")showSongs();
+        }
       }
       ["voiceWake","voiceSingle","voiceAck","voiceInterrupt","nativeThreshold"].forEach(id =>
         $(id).oninput = () => edited.add("voice"));
@@ -658,6 +669,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         } finally {
           btn.disabled = false;
           btn.classList.remove("busy");
+          if (["musicTest","musicRefresh","musicStop"].includes(btn.id) && state) musicStatus(state);
         }
       }
       function weather(action) {

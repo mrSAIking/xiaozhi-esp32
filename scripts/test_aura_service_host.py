@@ -88,6 +88,12 @@ def main():
                         '-I'+str(board),'-I'+str(cjson.parent),ROOT/'scripts/tests/music_stream_host.cc',
                         d/'json.o','-o',d/'stream-test'],check=True)
         subprocess.run([d/'stream-test',board/'examples/aura-music/songs'],check=True,timeout=30)
+        for header in ('application mcp_server nvs esp_timer esp_log audio_service').split():
+            (shims/(header+'.h')).write_text('#include "music_lifecycle_sdk.h"')
+        subprocess.run(['g++','-std=c++23','-pthread','-I'+str(shims),'-I'+str(ROOT/'scripts/tests'),
+                        '-I'+str(board),'-I'+str(cjson.parent),ROOT/'scripts/tests/music_lifecycle_host.cc',
+                        d/'json.o','-o',d/'music-lifecycle'],check=True)
+        subprocess.run([d/'music-lifecycle'],check=True,timeout=10)
 if __name__=='__main__':
     main()
 

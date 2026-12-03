@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
         for (int repeat = 0; repeat < 3; repeat++) {
             content = source;
             code = 200;
-            mime = "audio/mpeg";
+            mime = repeat == 0 ? "application/octet-stream" : "audio/mpeg";
             cut = false;
             audio.frames = 0;
             assert(!music::Stream("https://raw.githubusercontent.com/a/b/main/a.mp3", audio,
@@ -29,6 +29,17 @@ int main(int argc, char** argv) {
             assert(audio.frames > 120 && allocations == 0);
         }
     }
+    content = R"({"version":1,"songs":[{"id":"001","title":"Zoro","artist":"Unknown","duration_seconds":281,"file":"zoro.mp3"}]})";
+    mime = "text/plain; charset=utf-8";
+    std::string body;
+    const std::string url = "https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
+    assert(!music::Manifest(url,body,cancelled) && body==content);
+    auto json = cJSON_Parse(body.c_str());
+    std::vector<music::Song> found;
+    assert(music::catalog(url,json,found) && found.size()==1 && found[0].url.ends_with("/main/zoro.mp3"));
+    cJSON_Delete(json);
+    content = readFixture(std::string(argv[1]) + "/evening.mp3");
+    mime = "audio/mpeg";
     cut = true;
     assert(music::Stream("test", audio, cancelled, updateState));
     cut = false;
