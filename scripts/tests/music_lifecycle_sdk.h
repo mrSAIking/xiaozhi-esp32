@@ -55,6 +55,7 @@ inline int nvs_get_str(int,const char*,char* dst,size_t* len){
 constexpr int kPropertyTypeString=0,kPropertyTypeInteger=1;
 struct Property {
     std::variant<std::string,int> data;
+    Property(const char*,int):data(std::string{}){}
     Property(const char*,int,std::string v):data(std::move(v)){}
     Property(const char*,int,int v,int,int):data(v){}
     Property& SetMaxLength(int){return *this;}
