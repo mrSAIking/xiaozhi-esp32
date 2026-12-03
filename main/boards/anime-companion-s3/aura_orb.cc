@@ -152,7 +152,7 @@ void Renderer::Render(uint16_t* pixels, int64_t now_us, Settings s, Signals sign
             const float v=float(i)/(path_steps-1);
             const float py=1.8f*v-.90f;
             const float arc=std::sqrt(1-py*py);
-            const float spin=layer*kTau/3+6*v-phase_*.85f+.18f*std::sin(5*v-wave*3);
+            const float spin=layer*kTau/3+6*v-phase_+.18f*std::sin(5*v-wave*3);
             const float px=arc*std::cos(spin), pz=arc*std::sin(spin);
             const float depth=(py*d+pz*c+1)*.5f;
             const float weight=std::sin(v*kTau*.5f)*(.22f+.78f*depth);
