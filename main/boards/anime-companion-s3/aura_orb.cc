@@ -48,7 +48,7 @@ void spark(uint16_t* p, float x, float y, Tint color, int core, int glow, int ra
     auto* center=p+iy*w+ix;
     for(int v=-radius;v<=radius;++v)
         for(int u=-radius;u<=radius;++u) {
-            int a=(glow*kHalo[(v+4)*9+u+4])>>7;
+            int a=(glow*kHalo[(v+4)*9+u+4])>>6;
             if(a>=5) add(center[v*w+u],color,a);
         }
     const int u=int((x-ix)*256), v=int((y-iy)*256);
@@ -114,9 +114,12 @@ void Renderer::Render(uint16_t* pixels, int64_t now_us, Settings s, Signals sign
     const float wake=s.pulse && signals.wake_age>=0 && signals.wake_age<1.3f ?
         signals.wake_age/1.3f : 1.f;
     const float pulse=(1-wake)*(1-wake);
-    const float radius=(98.f+2.7f*s.size)*(1.f+.0032f*s.breathing*std::sin(wave*5)
-                     +.065f*energy_+.045f*pulse-.047f*thinking_);
-    const float activity=.72f+.24f*listening_+.23f*speaking_+.18f*thinking_+.35f*energy_+.36f*pulse;
+    const float expansion=1.f+.0032f*s.breathing*std::sin(wave*5)
+                           +.065f*energy_+.045f*pulse-.047f*thinking_;
+    // Leave a margin for the glow at peak speech and during the wake ripple.
+    const float radius=std::min((98.f+2.7f*s.size)*expansion,
+                               std::min(132.f,142.f/(1.074f+.045f*energy_)));
+    const float activity=.89f+.24f*listening_+.23f*speaking_+.18f*thinking_+.35f*energy_+.36f*pulse;
     constexpr float mid=kWidth*.5f;
     const float a=std::cos(phase_), b=std::sin(phase_);
     const float tilt=.30f+.15f*std::sin(wave);
@@ -134,12 +137,31 @@ void Renderer::Render(uint16_t* pixels, int64_t now_us, Settings s, Signals sign
         const float ripple=std::sin(12*y-8*wave+2*x)*energy_;
         const float shell=inner ? .65f+.13f*current : 1.f;
         const float r=radius*shell*(1.f+.04f*front+.034f*current+.045f*ripple);
-        const float light=(.39f+.50f*front+.18f*current)*activity;
+        const float light=(.45f+.56f*front+.20f*current)*activity;
         auto color=mix(inner ? kDeep : kViolet, inner ? kBlue : kGlow,front);
         if (i%7==0) color=mix(kBright,kHighlight,front);
-        const int power=int(std::clamp(176.f*light,19.f,255.f));
+        const int power=int(std::clamp(244.f*light,26.f,340.f));
         spark(pixels,mid+x*r,mid+y*r,color,power,
-              int(power*(.55f+.11f*s.glow)),s.quality==0 ? 2 : front>.55f && s.quality==2 ? 4 : 3);
+              int(power*(.58f+.19f*s.glow)),s.quality==0 ? 2 : front>.55f && s.quality==2 ? 4 : 3);
+    }
+    // Flowing paths follow the same spherical projection with a different
+    // angular velocity, concentrating light without flattening the rear shell.
+    const int path_steps=s.quality==0 ? 32 : 48;
+    for(int layer=0;layer<3;++layer) {
+        for(int i=0;i<path_steps;++i) {
+            const float v=float(i)/(path_steps-1);
+            const float py=1.8f*v-.90f;
+            const float arc=std::sqrt(1-py*py);
+            const float spin=layer*kTau/3+6*v-phase_*.85f+.18f*std::sin(5*v-wave*3);
+            const float px=arc*std::cos(spin), pz=arc*std::sin(spin);
+            const float depth=(py*d+pz*c+1)*.5f;
+            const float weight=std::sin(v*kTau*.5f)*(.22f+.78f*depth);
+            const float current=.5f+.5f*std::sin(v*18-wave*4+layer*2);
+            const int light=int(155*activity*weight*(.52f+.48f*current));
+            const float r=radius*(.92f+.047f*depth);
+            spark(pixels,mid+px*r,mid+(py*c-pz*d)*r,mix(kViolet,kHighlight,depth),
+                  light,int(light*(.5f+.16f*s.glow)),2);
+        }
     }
     if (s.rings) {
         for(int band=0;band<2;++band) {
@@ -151,16 +173,16 @@ void Renderer::Render(uint16_t* pixels, int64_t now_us, Settings s, Signals sign
                 float y=std::sin(t)*(radius+7+band*7)*(.23f+.09f*band);
                 const float s=band?.57f:-.44f,c=band?.82f:.90f;
                 spark(pixels,mid+x*c-y*s,mid+x*s+y*c,band?kBlue:kGlow,
-                      int(weight*42*activity),int(weight*35),2);
+                      int(weight*68*activity),int(weight*50),2);
             }
         }
     }
     if (wake<1.f) {
-        const float ring=radius*(.71f+.44f*wake);
+        const float ring=std::min(142.f,radius*(.71f+.44f*wake));
         for(int k=0;k<192;++k) {
             const float t=k*kTau/192.f;
             spark(pixels,mid+ring*std::cos(t),mid+ring*std::sin(t),kHighlight,
-                  int(115*pulse),int(120*pulse),2);
+                  int(158*pulse),int(180*pulse),2);
         }
     }
 }

@@ -43,6 +43,7 @@ int main(int argc, const char* const* argv) {
     using namespace std::chrono;
     uint64_t elapsed=0;
     unsigned most=0;
+    uint64_t dirty_pixels=0;
     // Same timestamp cadence and signals as the device. The demo's microphone
     // and speaker envelopes come from synthetic PCM at known amplitudes.
     for(int i=0;i<210;++i) {
@@ -65,18 +66,34 @@ int main(int argc, const char* const* argv) {
         sphere.Render(buffer.data()+1,1000000+ms*1000,orb::Settings{},s);
         elapsed+=duration_cast<microseconds>(steady_clock::now()-stamp).count();
         assert(buffer.front()==0xefaf && buffer.back()==0xefaf);
+        R::Publish(buffer.data()+1,frame.data(),[&](int x,int y,int w,int h) {
+            assert(x>=R::kX && x+w<=R::kX+R::kWidth);
+            assert(y>=R::kY && y+h<=R::kY+R::kHeight);
+            dirty_pixels+=w*h;
+        });
+        int repeated=0;
+        R::Publish(buffer.data()+1,frame.data(),[&](int,int,int,int) {++repeated;});
+        assert(!repeated);
         unsigned count=0;
         for(int y=0;y<R::kHeight;++y) {
             auto* src=buffer.data()+1+y*R::kWidth;
             auto* dst=frame.data()+(R::kY+y)*320+R::kX;
             count+=std::count_if(src,src+R::kWidth,[](uint16_t v){return v!=0;});
-            std::copy_n(src,R::kWidth,dst);
+            assert(std::equal(src,src+R::kWidth,dst));
         }
         assert(count>1500 && count<45000);
         most=std::max(most,count);
         out.write(reinterpret_cast<const char*>(frame.data()),frame.size()*2);
     }
+    auto max=orb::Settings::Preset(2);
+    max.size=max.glow=max.breathing=max.response=10;
+    sphere.Render(buffer.data()+1,17000000,max,{true,false,false,1,0,.1f});
+    assert(buffer.front()==0xefaf && buffer.back()==0xefaf);
+    for (int i=0;i<R::kWidth;++i) {
+        assert(buffer[1+i]==0 && buffer[1+(R::kHeight-1)*R::kWidth+i]==0);
+    }
     assert(out);
     std::cout<<"Aura Orb host: "<<elapsed/210.0<<" us per raster, peak "
-             <<most<<" lit pixels, "<<R::kBytes+sizeof(R)<<" bytes of renderer and scratch"<<std::endl;
+             <<most<<" lit pixels, "<<R::kBytes+sizeof(R)<<" bytes of renderer and scratch, "
+             <<dirty_pixels/210.0<<" pixels/frame in dirty bands"<<std::endl;
 }

@@ -638,7 +638,6 @@ void AvatarDisplay::LeaveOrb() {
 }
 
 bool AvatarDisplay::OrbTick(int64_t now, orb::Signals signals) {
-    using R = orb::Renderer;
     if (!orb_session_) {
         if (now < orb_due_us_)
             return false;
@@ -675,25 +674,9 @@ bool AvatarDisplay::OrbTick(int64_t now, orb::Signals signals) {
     const auto config=orb::Settings::Decode(orb_word_);
     orb_session_->renderer.Render(orb_session_->pixels,now,config,signals);
     bool dirty=false;
-    // Keep each invalidation within a row band. Bound the count to leave room
-    // for subtitle updates and constrain it by the previous measured refresh.
-    for(int y=0;y<R::kHeight;y+=16) {
-        int left=R::kWidth,right=-1;
-        const int rows=std::min(16,R::kHeight-y);
-        for(int row=y;row<y+rows;++row) {
-            auto* dst=frame_+(R::kY+row)*kWidth+R::kX;
-            auto* src=orb_session_->pixels+row*R::kWidth;
-            if (std::memcmp(dst,src,R::kWidth*sizeof(*src))==0)
-                continue;
-            int l=0,r=R::kWidth-1;
-            while(dst[l]==src[l]) ++l;
-            while(dst[r]==src[r]) --r;
-            left=std::min(left,l);
-            right=std::max(right,r);
-            std::memcpy(dst+l,src+l,(r-l+1)*sizeof(*src));
-        }
-        if (right>=left) dirty |= Invalidate({R::kX+left,R::kY+y,right-left+1,rows});
-    }
+    orb::Renderer::Publish(orb_session_->pixels,frame_,[&](int x,int y,int w,int h) {
+        dirty |= Invalidate({x,y,w,h});
+    });
     const auto done=esp_timer_get_time();
     orb_cpu_us_=done-now;
     if (dirty)

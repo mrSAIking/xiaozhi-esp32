@@ -2,6 +2,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
+#include <cstring>
 
 namespace orb {
 enum class Visual : uint8_t { Classic, Purple, Orb };
@@ -36,6 +38,29 @@ public:
     static constexpr size_t kBytes=kWidth*kHeight*sizeof(uint16_t);
     static constexpr int kPoints=650;
     void Render(uint16_t* pixels, int64_t now_us, Settings settings, Signals signals);
+
+    // Front buffer belongs to LVGL and its display lock. Copy unchanged
+    // background back as well, so moving particles leave no trails.
+    template<class Draw>
+    static void Publish(const uint16_t* orb, uint16_t* front, Draw draw) {
+        for(int y=0;y<kHeight;y+=16) {
+            int left=kWidth,right=-1;
+            const int rows=std::min(16,kHeight-y);
+            for(int row=y;row<y+rows;++row) {
+                auto* dst=front+(kY+row)*320+kX;
+                auto* src=orb+row*kWidth;
+                if (std::memcmp(dst,src,kWidth*sizeof(*src))==0)
+                    continue;
+                int l=0,r=kWidth-1;
+                while(dst[l]==src[l]) ++l;
+                while(dst[r]==src[r]) --r;
+                left=std::min(left,l);
+                right=std::max(right,r);
+                std::memcpy(dst+l,src+l,(r-l+1)*sizeof(*src));
+            }
+            if (right>=left) draw(kX+left,kY+y,right-left+1,rows);
+        }
+    }
 
 private:
     struct Point { float x, y, z, phase; };
