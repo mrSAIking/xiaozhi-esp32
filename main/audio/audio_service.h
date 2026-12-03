@@ -1,6 +1,11 @@
 #ifndef AUDIO_SERVICE_H
 #define AUDIO_SERVICE_H
 
+#include "sdkconfig.h"
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+#include "orb_input_meter.h"
+#endif
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -133,6 +138,8 @@ public:
     bool IsIdle();
     bool IsPlaybackIdle();
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    void EnableOrbInputMeter(bool enabled) { orb_input_.Enable(enabled); }
+    float GetOrbInputRms(uint32_t ms) const { return orb_input_.Read(ms); }
     bool SpeakerDrained();
     void OwnMusicOutput(bool own);
     bool QueueMusic(std::vector<int16_t>&& pcm);
@@ -207,6 +214,7 @@ private:
     FixedQueue<AudioTask, MAX_PLAYBACK_TASKS_IN_QUEUE> audio_playback_queue_;
     bool decode_in_flight_ = false;
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    OrbInputMeter orb_input_;
     bool music_owned_ = false;
     uint32_t music_reported_ms_ = 0;
     uint64_t music_samples_ = 0;

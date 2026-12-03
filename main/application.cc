@@ -760,6 +760,11 @@ void Application::InitializeProtocol() {
                 Schedule([display, message = std::string(text->valuestring),
                           glyphs = std::move(glyphs), bpp]() {
                     display->AddTextGlyphs(glyphs, bpp);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                    auto& app = Application::GetInstance();
+                    if (app.GetDeviceState() == kDeviceStateListening && !app.IsListeningStartPending())
+                        app.orb_transcript_ms_ = esp_timer_get_time() / 1000;
+#endif
                     display->SetConversationText("user", message.c_str());
                 });
             }
@@ -1012,6 +1017,13 @@ void Application::HandleWakeWordDetectedEvent() {
     auto state = GetDeviceState();
     auto wake_word = audio_service_.GetLastWakeWord();
     ESP_LOGI(TAG, "Wake word detected: %s (state: %d)", wake_word.c_str(), (int)state);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (state == kDeviceStateIdle || state == kDeviceStateNotifying ||
+        state == kDeviceStateListening || state == kDeviceStateSpeaking) {
+        orb_wake_ms_ = esp_timer_get_time() / 1000;
+        orb_transcript_ms_ = 0;
+    }
+#endif
 
     if (state == kDeviceStateIdle) {
         BeginWakeWordInvoke(wake_word);
@@ -1120,6 +1132,9 @@ void Application::HandleStateChangedEvent() {
     // Any state change invalidates a pending deferred listening start;
     // the Listening case below re-arms it when needed.
     pending_listening_start_ = false;
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    orb_transcript_ms_ = 0;
+#endif
 
     auto& board = Board::GetInstance();
     auto display = board.GetDisplay();

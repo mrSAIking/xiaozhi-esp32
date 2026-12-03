@@ -305,6 +305,11 @@ void AudioService::AudioInputTask() {
             int samples = 160;  // 10ms
             std::vector<int16_t> data;
             if (ReadAudioData(data, 16000, samples)) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                if ((bits & AS_EVENT_AUDIO_PROCESSOR_RUNNING) && orb_input_.Enabled())
+                    orb_input_.Publish(data.data(), data.size(), codec_->input_channels(),
+                                       esp_timer_get_time() / 1000);
+#endif
                 audio_engine_->Feed(std::move(data));
                 continue;
             }

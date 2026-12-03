@@ -45,6 +45,9 @@ jobs:
           source "$IDF_PATH/export.sh"
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/anime_preview.cc -o /tmp/avatar-preview
           python scripts/anime_preview.py /tmp/avatar-preview previews
+          g++ -O2 -std=c++17 -Imain/audio -Imain/boards/anime-companion-s3 \
+            scripts/aura_orb_preview.cc main/boards/anime-companion-s3/aura_orb.cc -o /tmp/orb-preview
+          python scripts/aura_orb_preview.py /tmp/orb-preview previews
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/music_disc_preview.cc -o /tmp/music-disc
           /tmp/music-disc /tmp/music.rgb565
           python scripts/music_player_preview.py /tmp/music.rgb565 previews
@@ -56,6 +59,7 @@ jobs:
             previews/*.gif
             character/purple/previews/*.png
             previews/music-player-preview.png
+            previews/orb-standby.png
             main/boards/anime-companion-s3/web/*preview.png
           if-no-files-found: error
       - name: Build ESP32-S3 N16R8 firmware

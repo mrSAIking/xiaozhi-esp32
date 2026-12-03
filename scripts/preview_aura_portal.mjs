@@ -8,7 +8,9 @@ import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
+const orbDefaults={density:6,rotation:5,glow:6,breathing:5,response:6,size:9,quality:1,pulse:true,rings:true};
 const snapshot = {
+  orb:{...orbDefaults},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},
   animation:{breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100},animation_saved:true,
@@ -54,6 +56,10 @@ const server = createServer(async (req, res) => {
       if(p.action==="music_play"){snapshot.music.active=true;snapshot.music.state="Playing";snapshot.music.title="Studio tone";snapshot.music.artist="Project Aura";snapshot.music.ms=1400;snapshot.music.duration=4;}
       if(p.action==="music_stop"){snapshot.music.active=false;snapshot.music.state="Idle";}
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
+      if(p.action==="orb"){
+        const {action,defaults,...settings}=p;
+        snapshot.orb=defaults ? {...orbDefaults} : settings;
+      }
       if(["animation","preview_animation"].includes(p.action)){
         const {action,...settings}=p;snapshot.animation=settings;
         if(action==="animation"){persisted={...settings};saves++;}
@@ -215,6 +221,23 @@ try {
       const suffix=id==="overview"?"":("-"+id);
       await writeFile(web+name+suffix+"-preview.png",Buffer.from(shot.data,"base64"));
     }
+    await evaluate("page('appearance');$('orb').click()");
+    await until("state.character==='orb' && $('orb').getAttribute('aria-pressed')==='true' && $('characterAppearance').hidden");
+    await evaluate("page('animation')");
+    await until("!$('orbForm').hidden && $('characterMotion').hidden");
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"));
+    const orbMetrics=await call("Page.getLayoutMetrics");
+    const orbShot=await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
+      clip:{x:0,y:0,width,height:Math.max(height,orbMetrics.cssContentSize.height),scale:1}});
+    await writeFile(web+name+"-orb-settings-preview.png",Buffer.from(orbShot.data,"base64"));
+    await evaluate("$('orb_quality').value='2';$('orb_quality').onchange();$('saveOrb').click()");
+    await until("state.orb.quality===2 && state.orb.density===9");
+    await openDashboard("192.168.4.1");
+    await until("state.character==='orb' && state.orb.quality===2");
+    await evaluate("page('animation');$('resetOrb').click()");
+    await until("state.orb.quality===1 && state.orb.pulse && state.orb.rings");
+    await evaluate("page('appearance');$('purple').click()");
+    await until("state.character==='purple' && !$('characterMotion').hidden");
   }
   {
   await evaluate("page('animation');$('breath_ds').value=24;$('breath_ds').oninput()");

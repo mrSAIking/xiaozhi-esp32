@@ -107,7 +107,9 @@ esp_err_t Api(httpd_req_t* r) {
         } else if (cJSON_IsString(action) && (!strcmp(action->valuestring, "animation") ||
                                               !strcmp(action->valuestring, "preview_animation"))) {
             error = aura::ApplyAnimation(j, !strcmp(action->valuestring, "animation"));
-        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "appearance"))
+        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "orb"))
+            error = aura::ApplyOrb(j);
+        else if (cJSON_IsString(action) && !strcmp(action->valuestring, "appearance"))
             error = aura::ApplyAppearance(j);
         else
             error = aura::Command(j, home);

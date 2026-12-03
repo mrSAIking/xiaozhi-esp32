@@ -9,6 +9,7 @@
 #include <esp_random.h>
 #include <esp_system.h>
 #include <cstring>
+#include <new>
 
 #include "application.h"
 #include "assets.h"
@@ -326,6 +327,18 @@ void AvatarDisplay::RefreshComplete() {
         player_cost_=int((esp_timer_get_time()-player_start_us_)/1000);
         player_start_us_=0;
     }
+    if (orb_pending_us_) {
+        const auto now = esp_timer_get_time();
+        orb_spi_us_ = now - orb_pending_us_;
+        orb_pending_us_ = 0;
+        ++orb_frames_;
+        if (now-orb_stats_us_ >= 5000000) {
+            ESP_LOGI("AuraOrb", "%.1f frames/s, render %d us, refresh %d us, PSRAM %zu bytes",
+                     orb_frames_*1e6/(now-orb_stats_us_), orb_cpu_us_,orb_spi_us_,sizeof(OrbSession));
+            orb_stats_us_ = now;
+            orb_frames_ = 0;
+        }
+    }
     if (!pose_start_us_)
         return;
     const auto now = esp_timer_get_time();
@@ -479,20 +492,22 @@ void AvatarDisplay::Tick() {
         lv_obj_add_flag(notice_, LV_OBJ_FLAG_HIDDEN);
         notice_until_ = 0;
     }
-    if(music::active){PlayerTick(ms);return;}
+    if(music::active){LeaveOrb();PlayerTick(ms);return;}
     if(player_){
         if(lv_screen_active()==player_)lv_screen_load(avatar_screen_?avatar_screen_:setup_screen_);
         lv_obj_delete(player_);player_=nullptr;player_next_=player_start_us_=0;
         if(disc_.data){lv_image_cache_drop(&disc_);heap_caps_free(const_cast<uint8_t*>(disc_.data));disc_.data=nullptr;}
     }
-    const bool can_preview = state == kDeviceStateStarting ||
-                             state == kDeviceStateWifiConfiguring ||
-                             state == kDeviceStateActivating;
+    const auto visual = visual_.load();
+    const bool can_preview = visual != orb::Visual::Orb &&
+        (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring ||
+         state == kDeviceStateActivating);
     if (preview_requested_.exchange(false) && can_preview)
         preview_until_ = ms + kPreviewMs;
     if (!can_preview)
         preview_until_ = 0;
     if ((!show || recovery_) && ms >= preview_until_) {
+        LeaveOrb();
         if ((state == kDeviceStateStarting || state == kDeviceStateActivating) && !recovery_ &&
             !activation_prompt_ && boot_screen_) {
             if (lv_screen_active() != boot_screen_)
@@ -518,8 +533,31 @@ void AvatarDisplay::Tick() {
     }
     if (lv_screen_active() == boot_screen_)
         ShowNotification("Ready", 750);
+    auto& audio = app.GetAudioService();
+    const bool listening = aura::Listening(state == kDeviceStateListening,
+        state == kDeviceStateListening && audio.IsAudioProcessorRunning(),app.IsListeningStartPending());
+    const bool speaking =
+        (state == kDeviceStateSpeaking && !app.IsSpeechAborted()) || state == kDeviceStateNotifying;
+    if (visual == orb::Visual::Orb) {
+        const uint32_t wake = app.OrbWakeTime();
+        const uint32_t transcript = app.OrbTranscriptTime();
+        const uint32_t age = uint32_t(ms)-wake;
+        const float playback = speaking ? audio.GetPlaybackRms(now_us) : 0.f;
+        orb::Signals signals{
+            listening, listening && transcript && uint32_t(ms)-transcript < 16000,
+            speaking && (playback>0 || !audio.IsPlaybackIdle()),
+            listening ? audio.GetOrbInputRms(ms) : 0.f, playback,
+            wake && age<1300 ? age*.001f : -1.f
+        };
+        if (OrbTick(now_us,signals)) {
+            UpdateOverlays(ms,listening,!audio.IsPlaybackIdle());
+            return;
+        }
+    } else {
+        LeaveOrb();
+    }
     const int selected = requested_mode_.load() +
-        (requested_purple_.load() && ms >= retry_bank_ms_ ? 2 : 0);
+        (visual != orb::Visual::Classic && ms >= retry_bank_ms_ ? 2 : 0);
     if (current_mode_ != selected || white_ != requested_white_.load()) {
         LoadMode(selected, ms);
         lv_obj_invalidate(image_);
@@ -540,8 +578,6 @@ void AvatarDisplay::Tick() {
         Patch(mode.eyes, mode.eye_offsets[eye]);
         eye_ = eye;
     }
-    const bool speaking =
-        (state == kDeviceStateSpeaking && !app.IsSpeechAborted()) || state == kDeviceStateNotifying;
     if (ms >= mouth_at_ || (!speaking && mouth_)) {
         const int mouth =
             speaking
@@ -557,11 +593,7 @@ void AvatarDisplay::Tick() {
         stats_start_us_ = now_us;
         completed_ = transfer_bytes_ = 0;
     }
-    const bool listening = aura::Listening(
-        state == kDeviceStateListening,
-        state == kDeviceStateListening && app.GetAudioService().IsAudioProcessorRunning(),
-        app.IsListeningStartPending());
-    UpdateOverlays(ms, listening, !app.GetAudioService().IsPlaybackIdle());
+    UpdateOverlays(ms, listening, !audio.IsPlaybackIdle());
     if (ms < due_ms_ || pose_start_us_)
         return;
     if (!region_) {
@@ -591,6 +623,85 @@ void AvatarDisplay::Tick() {
         budget.Charge(pixels, esp_timer_get_time() - before);
         ++region_;
     }
+}
+
+void AvatarDisplay::LeaveOrb() {
+    if (!orb_session_)
+        return;
+    auto& audio = Application::GetInstance().GetAudioService();
+    audio.EnableOrbInputMeter(false);
+    orb_capture_ = false;
+    heap_caps_free(orb_session_);
+    orb_session_ = nullptr;
+    orb_pending_us_ = orb_due_us_ = 0;
+    current_mode_ = -1;
+}
+
+bool AvatarDisplay::OrbTick(int64_t now, orb::Signals signals) {
+    using R = orb::Renderer;
+    if (!orb_session_) {
+        if (now < orb_due_us_)
+            return false;
+        if (purple_pixels_) {
+            heap_caps_free(purple_pixels_);
+            purple_pixels_ = nullptr;
+        }
+        auto* storage = heap_caps_malloc(sizeof(OrbSession),MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!storage) {
+            current_mode_ = -1;
+            orb_due_us_ = now + 10000000;
+            ESP_LOGW("AuraOrb","PSRAM allocation failed; using character display until retry");
+            return false;
+        }
+        orb_session_ = new (storage) OrbSession;
+        std::memset(frame_,0,kFrameBytes);
+        current_mode_ = -1;
+        pose_start_us_ = stats_start_us_ = 0;
+        orb_stats_us_ = now;
+        orb_frames_ = 0;
+        orb_spi_us_ = 0;
+        lv_obj_invalidate(image_);
+    }
+    if (lv_screen_active()!=avatar_screen_)
+        lv_screen_load(avatar_screen_);
+    const bool capture=signals.capture && !signals.awaiting_reply && !signals.output;
+    if (orb_capture_!=capture) {
+        Application::GetInstance().GetAudioService().EnableOrbInputMeter(capture);
+        orb_capture_=capture;
+    }
+    if (orb_pending_us_ || now<orb_due_us_)
+        return true;
+
+    const auto config=orb::Settings::Decode(orb_word_);
+    orb_session_->renderer.Render(orb_session_->pixels,now,config,signals);
+    bool dirty=false;
+    // Keep each invalidation within a row band. Bound the count to leave room
+    // for subtitle updates and constrain it by the previous measured refresh.
+    for(int y=0;y<R::kHeight;y+=16) {
+        int left=R::kWidth,right=-1;
+        const int rows=std::min(16,R::kHeight-y);
+        for(int row=y;row<y+rows;++row) {
+            auto* dst=frame_+(R::kY+row)*kWidth+R::kX;
+            auto* src=orb_session_->pixels+row*R::kWidth;
+            if (std::memcmp(dst,src,R::kWidth*sizeof(*src))==0)
+                continue;
+            int l=0,r=R::kWidth-1;
+            while(dst[l]==src[l]) ++l;
+            while(dst[r]==src[r]) --r;
+            left=std::min(left,l);
+            right=std::max(right,r);
+            std::memcpy(dst+l,src+l,(r-l+1)*sizeof(*src));
+        }
+        if (right>=left) dirty |= Invalidate({R::kX+left,R::kY+y,right-left+1,rows});
+    }
+    const auto done=esp_timer_get_time();
+    orb_cpu_us_=done-now;
+    if (dirty)
+        orb_pending_us_=done;
+    const int min_interval=CONFIG_ANIME_SPI_MHZ==10 ? 67000 : 45000;
+    const int headroom=signals.capture || signals.output ? 14000 : 8000;
+    orb_due_us_=now+std::max(min_interval,orb_cpu_us_+orb_spi_us_+headroom);
+    return true;
 }
 
 void AvatarDisplay::PlayerTick(int64_t ms){

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <mutex>
 #include "aura_ui.h"
+#include "aura_orb.h"
 #include "avatar_pose.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
@@ -14,7 +15,8 @@ public:
     void SetTheme(Theme* theme) override;
     void SetHalfBody(bool half) { requested_mode_.store(half ? 1 : 0); }
     void SetAnimation(uint32_t word) { motion_word_.store(word); }
-    void SetPurple(bool value) { requested_purple_.store(value); }
+    void SetVisual(orb::Visual value) { visual_ = value; }
+    void SetOrb(uint32_t word) { orb_word_ = word; }
     void SetWhite(bool value) { requested_white_.store(value); }
     void Volume(int percent);
     void SystemMessage(const char* title, const char* message);
@@ -39,6 +41,18 @@ private:
     void Tick();
     void CreateOverlays();
     void PlayerTick(int64_t ms);
+    bool OrbTick(int64_t now, orb::Signals signals);
+    void LeaveOrb();
+    struct OrbSession {
+        orb::Renderer renderer;
+        uint16_t pixels[orb::Renderer::kWidth * orb::Renderer::kHeight];
+    };
+    OrbSession* orb_session_ = nullptr;
+    bool orb_capture_ = false;
+    int64_t orb_due_us_ = 0, orb_pending_us_ = 0, orb_stats_us_ = 0;
+    unsigned orb_frames_ = 0;
+    int orb_cpu_us_ = 0, orb_spi_us_ = 0;
+    std::atomic<uint32_t> orb_word_{0};
     lv_obj_t *player_=nullptr,*title_=nullptr,*artist_=nullptr,*progress_=nullptr,*times_=nullptr,*player_state_=nullptr,*flare_[2]{};
     lv_image_dsc_t disc_{};
     int64_t player_next_=0, player_start_us_=0;
@@ -64,7 +78,7 @@ private:
     std::atomic<bool> preview_requested_{false};
     int64_t preview_until_ = 0;
     std::atomic<bool> requested_white_{false};
-    std::atomic<bool> requested_purple_{true};
+    std::atomic<orb::Visual> visual_{orb::Visual::Purple};
     uint16_t* purple_pixels_ = nullptr;
     int64_t retry_bank_ms_ = 0;
     bool white_ = false;

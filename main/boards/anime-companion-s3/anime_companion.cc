@@ -4,6 +4,9 @@
 #include "assets/lang_config.h"
 #include "aura_service.h"
 #include "avatar_display.h"
+#include <algorithm>
+#include <iterator>
+#include <string_view>
 #include <ssid_manager.h>
 #include "button.h"
 #include "control_button.h"
@@ -52,8 +55,12 @@ public:
         if (skip_provisioning_audio_)
             ESP_LOGI("AnimeBoard", "Silent provisioning comparison selected; release BOOT");
 #endif
-        purple_ = Settings(kAvatarSettings).GetBool("purple", true);
-        display_.SetPurple(purple_);
+        Settings preferences(kAvatarSettings);
+        visual_ = orb::RestoreVisual(preferences.GetInt("visual_v1",-1),
+                                     preferences.GetBool("purple",true));
+        orb_settings_ = orb::Settings::Decode(preferences.GetInt("orb_v1",0));
+        display_.SetVisual(visual_);
+        display_.SetOrb(orb_settings_.Encode());
         half_body_ = Settings(kAvatarSettings).GetBool(kHalfBodyKey);
         white_ = Settings(kAvatarSettings).GetBool("white");
         subtitles_ = Settings(kAvatarSettings).GetBool("subtitles");
@@ -83,8 +90,15 @@ public:
         boot_.OnDoubleClick([this]() {
             if(music_press_.exchange(false)||music::Stop())return;
             Application::GetInstance().Schedule([this]() {
-                if (SetAvatarMode(!half_body_) == ESP_OK)
+                std::lock_guard lock(controls_);
+                if (visual_ == orb::Visual::Orb) {
+                    auto next = orb_settings_;
+                    next.size = next.size >= 6 ? 0 : 10;
+                    if (SaveOrb(next) != ESP_OK)
+                        display_.ShowNotification("Could not save orb size");
+                } else if (SetAvatarMode(!half_body_) == ESP_OK) {
                     display_.PreviewMode();
+                }
             });
         });
         led_strip_config_t led{};
@@ -234,7 +248,17 @@ public:
                                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
         cJSON_AddNumberToObject(s, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         cJSON_AddStringToObject(s, "board", BOARD_NAME);
-        cJSON_AddStringToObject(s, "character", purple_ ? "purple" : "classic");
+        cJSON_AddStringToObject(s, "character", orb::kVisualNames[int(visual_)]);
+        auto orb = cJSON_AddObjectToObject(s,"orb");
+        cJSON_AddNumberToObject(orb,"density",orb_settings_.density);
+        cJSON_AddNumberToObject(orb,"rotation",orb_settings_.rotation);
+        cJSON_AddNumberToObject(orb,"glow",orb_settings_.glow);
+        cJSON_AddNumberToObject(orb,"breathing",orb_settings_.breathing);
+        cJSON_AddNumberToObject(orb,"response",orb_settings_.response);
+        cJSON_AddNumberToObject(orb,"size",orb_settings_.size);
+        cJSON_AddNumberToObject(orb,"quality",orb_settings_.quality);
+        cJSON_AddBoolToObject(orb,"pulse",orb_settings_.pulse);
+        cJSON_AddBoolToObject(orb,"rings",orb_settings_.rings);
         cJSON_AddBoolToObject(s, "white", white_);
         cJSON_AddBoolToObject(s, "half", half_body_);
         cJSON_AddBoolToObject(s, "subtitles", subtitles_);
@@ -243,15 +267,19 @@ public:
     const char* ApplyAppearance(const cJSON* j) {
         auto get = [j](const char* key) { return cJSON_GetObjectItemCaseSensitive(j, key); };
         if (auto character = get("character")) {
-            if (!cJSON_IsString(character) ||
-                (strcmp(character->valuestring,"purple") && strcmp(character->valuestring,"classic")))
-                return "Unknown character";
+            if (!cJSON_IsString(character))
+                return "Unknown visual mode";
+            auto selected = std::find(std::begin(orb::kVisualNames),std::end(orb::kVisualNames),
+                                      std::string_view(character->valuestring));
+            if (selected == std::end(orb::kVisualNames))
+                return "Unknown visual mode";
+            const auto value = static_cast<orb::Visual>(selected - std::begin(orb::kVisualNames));
             std::lock_guard lock(controls_);
-            const bool value = !strcmp(character->valuestring,"purple");
-            if (value != purple_) {
-                Settings(kAvatarSettings,true).SetBool("purple",value);
-                purple_ = value;
-                display_.SetPurple(value);
+            if (value != visual_) {
+                if (SaveAvatarNumber("visual_v1",int(value)) != ESP_OK)
+                    return "Could not save visual mode";
+                visual_ = value;
+                display_.SetVisual(value);
             }
             display_.PreviewMode();
             return nullptr;
@@ -271,6 +299,26 @@ public:
             SetSpeakerVolume(volume->valueint);
         return nullptr;
     }
+    const char* ApplyOrb(const cJSON* j) {
+        const auto get = [j](const char* key){ return cJSON_GetObjectItemCaseSensitive(j,key); };
+        const auto number = [&](const char* key){
+            const auto* item=get(key);
+            return cJSON_IsNumber(item) && item->valuedouble==item->valueint ? item->valueint : -1;
+        };
+        const bool defaults=cJSON_IsTrue(get("defaults"));
+        if (!defaults && (!cJSON_IsBool(get("pulse")) || !cJSON_IsBool(get("rings"))))
+            return "Invalid orb switches";
+        const auto value=defaults ? orb::Settings{} : orb::Settings{
+            number("density"),number("rotation"),number("glow"),number("breathing"),
+            number("response"),number("size"),number("quality"),
+            bool(cJSON_IsTrue(get("pulse"))),bool(cJSON_IsTrue(get("rings")))
+        };
+        if (!value.Valid())
+            return "Orb values outside supported range";
+        std::lock_guard lock(controls_);
+        return SaveOrb(value)==ESP_OK ? nullptr : "Could not save orb settings";
+    }
+
     void ReturnToStation() {
         if (!IsInWifiConfigMode())
             return;
@@ -283,6 +331,25 @@ public:
     }
 
 private:
+    static esp_err_t SaveAvatarNumber(const char* key,int32_t value) {
+        nvs_handle_t handle;
+        auto err=nvs_open(kAvatarSettings,NVS_READWRITE,&handle);
+        if (err!=ESP_OK) return err;
+        err=nvs_set_i32(handle,key,value);
+        if (err==ESP_OK) err=nvs_commit(handle);
+        nvs_close(handle);
+        return err;
+    }
+    esp_err_t SaveOrb(orb::Settings next) {
+        const auto word=next.Encode();
+        if (word==orb_settings_.Encode()) return ESP_OK;
+        auto err=SaveAvatarNumber("orb_v1",word);
+        if (err==ESP_OK) {
+            orb_settings_=next;
+            display_.SetOrb(word);
+        }
+        return err;
+    }
     void SetBackground(bool white) {
         std::lock_guard lock(controls_);
         if (white_ == white)
@@ -404,7 +471,9 @@ private:
     uint32_t motion_word_ = 0, saved_motion_ = 0;
     std::recursive_mutex controls_;
     std::atomic<bool> settings_queued_{false}, half_body_{false};
-    bool purple_ = true, white_ = false, subtitles_ = false;
+    orb::Visual visual_ = orb::Visual::Purple;
+    orb::Settings orb_settings_{};
+    bool white_ = false, subtitles_ = false;
     bool skip_provisioning_audio_ = false;
 };
 
@@ -419,6 +488,9 @@ const char* ApplyAnimation(const cJSON* j, bool save) {
 }
 void AddAppearance(cJSON* s) {
     static_cast<AnimeCompanion&>(Board::GetInstance()).SnapshotAppearance(s);
+}
+const char* ApplyOrb(const cJSON* j) {
+    return static_cast<AnimeCompanion&>(Board::GetInstance()).ApplyOrb(j);
 }
 const char* ApplyAppearance(const cJSON* j) {
     return static_cast<AnimeCompanion&>(Board::GetInstance()).ApplyAppearance(j);
