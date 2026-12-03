@@ -23,6 +23,13 @@
 
 #define WIFI_CONNECTED_BIT BIT0
 #define WIFI_FAIL_BIT      BIT1
+#define STA_STOPPED_BIT    BIT2
+#define STA_STARTED_BIT    BIT3
+
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+extern bool aura_return_to_station();
+extern void aura_provisioning_stage(const char* title, const char* detail);
+#endif
 
 extern const char index_html_start[] asm("_binary_wifi_configuration_html_start");
 extern const char advanced_js_start[] asm("_binary_wifi_config_group_js_start");
@@ -73,6 +80,11 @@ void WifiConfigurationAp::SetSsidPrefix(const std::string &ssid_prefix)
 
 void WifiConfigurationAp::Start()
 {
+    stopping_ = false;
+    exit_pending_ = false;
+    // The AP netif serves the browser. A separate station netif owns the DHCP
+    // client for the router, including on the very first boot.
+    sta_netif_ = esp_netif_create_default_wifi_sta();
     // Register event handlers
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT,
                                                         ESP_EVENT_ANY_ID,
@@ -87,10 +99,9 @@ void WifiConfigurationAp::Start()
 
     StartAccessPoint();
     BuildAdvancedGroups();
-    StartWebServer();
+
     
     // Start scan immediately
-    esp_wifi_scan_start(nullptr, false);
     // Setup periodic WiFi scan timer.
     // skip_unhandled_events = false so the timer can wake the CPU from light
     // sleep on its own; otherwise the AP-mode scan list would stop refreshing
@@ -99,7 +110,7 @@ void WifiConfigurationAp::Start()
     esp_timer_create_args_t timer_args = {
         .callback = [](void* arg) {
             auto* self = static_cast<WifiConfigurationAp*>(arg);
-            if (!self->is_connecting_) {
+            if (!self->is_connecting_ && !self->stopping_) {
                 esp_wifi_scan_start(nullptr, false);
             }
         },
@@ -109,6 +120,8 @@ void WifiConfigurationAp::Start()
         .skip_unhandled_events = false
     };
     ESP_ERROR_CHECK(esp_timer_create(&timer_args, &scan_timer_));
+    esp_wifi_scan_start(nullptr, false);
+    StartWebServer();
 }
 
 std::string WifiConfigurationAp::GetSsid()
@@ -388,7 +401,13 @@ void WifiConfigurationAp::StartWebServer()
                 return ESP_FAIL;
             }
 
-            int ret = httpd_req_recv(req, buf, buf_len);
+            size_t received = 0;
+            int ret = 0;
+            while (received < buf_len) {
+                ret = httpd_req_recv(req, buf+received, buf_len-received);
+                if (ret <= 0) break;
+                received += ret;
+            }
             if (ret <= 0) {
                 free(buf);
                 if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
@@ -398,7 +417,7 @@ void WifiConfigurationAp::StartWebServer()
                 }
                 return ESP_FAIL;
             }
-            buf[ret] = '\0';
+            buf[received] = '\0';
 
             // 解析 JSON 数据
             cJSON *json = cJSON_Parse(buf);
@@ -411,13 +430,17 @@ void WifiConfigurationAp::StartWebServer()
             cJSON *ssid_item = cJSON_GetObjectItemCaseSensitive(json, "ssid");
             cJSON *password_item = cJSON_GetObjectItemCaseSensitive(json, "password");
 
-            if (!cJSON_IsString(ssid_item) || (ssid_item->valuestring == NULL) || (strlen(ssid_item->valuestring) >= 33)) {
+            if (!cJSON_IsString(ssid_item) || (ssid_item->valuestring == NULL) || (!*ssid_item->valuestring || strlen(ssid_item->valuestring) >= 33)) {
                 cJSON_Delete(json);
                 httpd_resp_send(req, "{\"success\":false,\"error\":\"Invalid SSID\"}", HTTPD_RESP_USE_STRLEN);
                 return ESP_OK;
             }
 
             std::string ssid_str = ssid_item->valuestring;
+            if (password_item && (!cJSON_IsString(password_item) || strlen(password_item->valuestring)>64)) {
+                cJSON_Delete(json);
+                return httpd_resp_sendstr(req,"{\"success\":false,\"error\":\"Invalid Wi-Fi password length.\"}");
+            }
             std::string password_str = "";
             if (cJSON_IsString(password_item) && (password_item->valuestring != NULL) && (strlen(password_item->valuestring) < 65)) {
                 password_str = password_item->valuestring;
@@ -425,19 +448,49 @@ void WifiConfigurationAp::StartWebServer()
 
             // 获取当前对象
             auto *this_ = static_cast<WifiConfigurationAp *>(req->user_ctx);
+            if (this_->exit_pending_ || this_->stopping_) {
+                cJSON_Delete(json);
+                return httpd_resp_sendstr(req, "{\"success\":false,\"error\":\"Already switching networks.\"}");
+            }
             if (!this_->ConnectToWifi(ssid_str, password_str)) {
                 cJSON_Delete(json);
-                httpd_resp_send(req, "{\"success\":false,\"error\":\"Failed to connect to the Access Point\"}", HTTPD_RESP_USE_STRLEN);
+                char reply[192];
+                snprintf(reply,sizeof(reply),"{\"success\":false,\"error\":\"%s\"}",this_->failure_);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                aura_provisioning_stage("Wi-Fi setup",this_->failure_);
+#endif
+                httpd_resp_sendstr(req,reply);
                 return ESP_OK;
             }
 
-            this_->Save(ssid_str, password_str);
+            auto err = this_->Save(ssid_str, password_str);
+            if (err != ESP_OK) {
+                cJSON_Delete(json);
+                ESP_LOGE(TAG,"Saving credentials failed: %s",esp_err_to_name(err));
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                aura_provisioning_stage("Wi-Fi setup","Could not save credentials. Try again.");
+#endif
+                return httpd_resp_sendstr(req,"{\"success\":false,\"error\":\"Could not save Wi-Fi credentials. Try again.\"}");
+            }
+            ESP_LOGI(TAG,"Credentials saved successfully");
             cJSON_Delete(json);
             // 设置成功响应
             httpd_resp_set_type(req, "application/json");
             httpd_resp_set_hdr(req, "Connection", "close");
-            httpd_resp_send(req, "{\"success\":true}", HTTPD_RESP_USE_STRLEN);
-            return ESP_OK;
+            char reply[80];
+            snprintf(reply,sizeof(reply),"{\"success\":true,\"ip\":\"%s\"}",this_->provisioned_ip_);
+            auto sent = httpd_resp_sendstr(req,reply);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            this_->exit_pending_ = true;
+            aura_provisioning_stage("Wi-Fi Connected","Switching to your home network");
+            // Success is device-owned even if the browser lost the AP during a channel change.
+            vTaskDelay(pdMS_TO_TICKS(750));
+            if (!this_->stopping_) {
+                ESP_LOGI(TAG,"Provisioning exit scheduled");
+                aura_return_to_station();
+            }
+#endif
+            return sent;
         },
         .user_ctx = this
     };
@@ -594,132 +647,75 @@ bool WifiConfigurationAp::ConnectToWifi(const std::string &ssid, const std::stri
         return false;
     }
     
-    is_connecting_ = true;
-    last_connected_channel_ = 0;
-
-    // Upper-level retry loop with delay between attempts.
-    //
-    // Background: in APSTA mode the captive-portal session is on the AP
-    // beacon channel (typically 1), and the target home AP is on some
-    // other channel (e.g. 10). When ConnectToWifi triggers, esp-wifi
-    // performs a Channel Switch Announcement to move both AP and STA to
-    // the home AP's channel, then immediately issues an association
-    // request. The home AP frequently responds with "Association
-    // Response status=30 (Refused Temporarily)" + a Comeback Time in
-    // TUs (= ~1.1s for Buffalo routers, observed) because its own
-    // state hasn't settled yet for the new station.
-    //
-    // The ESP-IDF wifi driver's failure_retry_cnt issues re-association
-    // attempts back-to-back (within a few ms) and does not honor the
-    // 802.11 Comeback Time, so every driver-internal retry is refused
-    // the same way and the first ConnectToWifi() call returns failure.
-    // By the time the user clicks "submit" a second time (~8s later)
-    // the AP has fully settled and association succeeds on the first
-    // try — which is why users observe "it always fails the first
-    // time, then works".
-    //
-    // Fix: when an attempt fails, wait long enough for the comeback
-    // timer + AP state settle (~3s is safe), then retry once. This
-    // produces a single user-visible success path instead of forcing
-    // the user to resubmit. The driver-internal retries (set below
-    // via failure_retry_cnt) are kept as a secondary safety net.
-    constexpr int kMaxAttempts = 2;
-    constexpr int kRetryDelayMs = 3000;
-    bool connected = false;
-
-    for (int attempt = 1; attempt <= kMaxAttempts && !connected; ++attempt) {
-        if (attempt > 1) {
-            ESP_LOGI(TAG,
-                "WiFi attempt %d/%d after %d ms delay "
-                "(waiting for AP comeback timer + state settle)",
-                attempt, kMaxAttempts, kRetryDelayMs);
-            vTaskDelay(pdMS_TO_TICKS(kRetryDelayMs));
-        }
-
-        xEventGroupClearBits(event_group_, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
-        esp_wifi_scan_stop();
-
-        wifi_config_t wifi_config;
-        bzero(&wifi_config, sizeof(wifi_config));
-        size_t ssid_len = ssid.size();
-        if (ssid_len > sizeof(wifi_config.sta.ssid)) {
-            ssid_len = sizeof(wifi_config.sta.ssid);
-        }
-        memcpy(wifi_config.sta.ssid, ssid.data(), ssid_len);
-
-        size_t password_len = password.size();
-        if (password_len > sizeof(wifi_config.sta.password)) {
-            password_len = sizeof(wifi_config.sta.password);
-        }
-        memcpy(wifi_config.sta.password, password.data(), password_len);
-        wifi_config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
-        wifi_config.sta.failure_retry_cnt = 1;
-
-        ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
-        auto ret = esp_wifi_connect();
-        if (ret != ESP_OK) {
-            ESP_LOGE(TAG,
-                "esp_wifi_connect failed: %d (attempt %d/%d)",
-                ret, attempt, kMaxAttempts);
-            continue;
-        }
-        ESP_LOGI(TAG, "Connecting to WiFi %s (attempt %d/%d)",
-            ssid.c_str(), attempt, kMaxAttempts);
-
-        // Wait for the connection to complete for 10 or 25 seconds.
-        EventBits_t bits = xEventGroupWaitBits(
-            event_group_,
-            WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
-            pdTRUE,
-            pdFALSE,
-#ifdef CONFIG_SOC_WIFI_SUPPORT_5G
-            pdMS_TO_TICKS(25000)
-#else
-            pdMS_TO_TICKS(10000)
-#endif
-        );
-
-        if (bits & WIFI_CONNECTED_BIT) {
-            connected = true;
-        } else {
-            const bool timed_out = (bits == 0);
-            if (timed_out) {
-                // Timeout — neither WIFI_CONNECTED_BIT nor WIFI_FAIL_BIT
-                // was set, so WIFI_EVENT_STA_DISCONNECTED has not fired
-                // and the driver may still be in `connecting` state.
-                // Cancel the in-flight attempt explicitly before the
-                // retry delay; without this the next esp_wifi_connect()
-                // can return ESP_ERR_WIFI_STATE on a connecting-state
-                // driver (per esp_wifi.h attention 3), making the retry
-                // a no-op on slow / event-dropping APs.
-                esp_wifi_disconnect();
-            }
-            ESP_LOGW(TAG,
-                "Attempt %d/%d %s%s",
-                attempt, kMaxAttempts,
-                timed_out ? "timed out (driver may still be connecting)" : "failed",
-                attempt < kMaxAttempts ? " — will retry" : "");
-        }
-    }
     is_connecting_ = false;
-
-    if (connected) {
-        wifi_ap_record_t ap_info;
-        if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
-            last_connected_channel_ = ap_info.primary;
+    last_connected_channel_ = 0;
+    provisioned_ip_[0] = 0;
+    failure_ = "Could not connect. Check the 2.4 GHz network and signal.";
+    ESP_LOGI(TAG,"Provisioning started");
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    aura_provisioning_stage("Connecting to Wi-Fi","Authenticating with the router");
+#endif
+    esp_wifi_scan_stop();
+    // Cycle only the station interface. STA_STOP and STA_START delimit attempts
+    // on the IDF event loop. The browser's AP and its DHCP server stay alive.
+    for (int attempt = 0; attempt < 2 && !stopping_; ++attempt) {
+        xEventGroupClearBits(event_group_, STA_STARTED_BIT | STA_STOPPED_BIT);
+        auto err = esp_wifi_set_mode(WIFI_MODE_AP);
+        if (err == ESP_OK && !(xEventGroupWaitBits(event_group_,STA_STOPPED_BIT,pdTRUE,pdFALSE,
+                                                    pdMS_TO_TICKS(2000)) & STA_STOPPED_BIT))
+            err = ESP_ERR_TIMEOUT;
+        // Restore APSTA even after a timeout so the next submission can recover.
+        auto start_err = esp_wifi_set_mode(WIFI_MODE_APSTA);
+        if (err == ESP_OK) err = start_err;
+        if (err == ESP_OK && !(xEventGroupWaitBits(event_group_,STA_STARTED_BIT,pdTRUE,pdFALSE,
+                                                    pdMS_TO_TICKS(2000)) & STA_STARTED_BIT))
+            err = ESP_ERR_TIMEOUT;
+        associated_ = false;
+        disconnect_reason_ = 0;
+        xEventGroupClearBits(event_group_, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
+        wifi_config_t config{};
+        memcpy(config.sta.ssid,ssid.data(),ssid.size());
+        memcpy(config.sta.password,password.data(),password.size());
+        config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+        config.sta.failure_retry_cnt = 1;
+        if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA,&config);
+        is_connecting_ = err == ESP_OK && !stopping_;
+        if (is_connecting_) err = esp_wifi_connect();
+        EventBits_t bits = 0;
+        if (err == ESP_OK && !stopping_)
+            bits = xEventGroupWaitBits(event_group_,WIFI_CONNECTED_BIT|WIFI_FAIL_BIT,pdTRUE,pdFALSE,
+                                       pdMS_TO_TICKS(20000));
+        is_connecting_ = false;
+        wifi_ap_record_t ap{};
+        esp_netif_ip_info_t ip{};
+        if (!stopping_ && (bits & WIFI_CONNECTED_BIT) && !(bits & WIFI_FAIL_BIT) &&
+            associated_ && esp_wifi_sta_get_ap_info(&ap) == ESP_OK &&
+            ssid == reinterpret_cast<const char*>(ap.ssid) &&
+            esp_netif_get_ip_info(sta_netif_, &ip) == ESP_OK && ip.ip.addr) {
+            esp_ip4addr_ntoa(&ip.ip,provisioned_ip_,sizeof(provisioned_ip_));
+            last_connected_channel_ = ap.primary;
+            ESP_LOGI(TAG,"Valid provisioning IP acquired: %s",provisioned_ip_);
+            return true;
         }
-        ESP_LOGI(TAG, "Connected to WiFi %s, channel %u", ssid.c_str(), last_connected_channel_);
+        const int reason = disconnect_reason_;
+        const bool dhcp_timeout = !bits && associated_;
+        if (dhcp_timeout) failure_ = "Router associated but DHCP timed out. Check router DHCP and retry.";
+        if (reason == WIFI_REASON_NO_AP_FOUND) failure_ = "Router unavailable. Check the 2.4 GHz network and signal.";
+        const bool auth = reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
+                          reason == WIFI_REASON_HANDSHAKE_TIMEOUT;
+        if (auth) failure_ = "Authentication failed. Check the Wi-Fi password.";
+        ESP_LOGW(TAG,"Provisioning %s failed, attempt=%d reason=%d err=%s",
+                 dhcp_timeout ? "DHCP" : "connection",attempt+1,reason,
+                 esp_err_to_name(err == ESP_OK && !bits ? ESP_ERR_TIMEOUT : err));
         esp_wifi_disconnect();
-        return true;
-    } else {
-        ESP_LOGE(TAG,
-            "Failed to connect to WiFi %s after %d attempts",
-            ssid.c_str(), kMaxAttempts);
-        return false;
+        if (auth || stopping_) break;
+        if (attempt == 0) vTaskDelay(pdMS_TO_TICKS(1500));
     }
+    if (!stopping_) esp_timer_start_once(scan_timer_,1000000);
+    return false;
 }
 
-void WifiConfigurationAp::Save(const std::string &ssid, const std::string &password)
+esp_err_t WifiConfigurationAp::Save(const std::string &ssid, const std::string &password)
 {
     uint8_t channel = last_connected_channel_;
     if (channel == 0) {
@@ -732,7 +728,7 @@ void WifiConfigurationAp::Save(const std::string &ssid, const std::string &passw
         }
     }
     ESP_LOGI(TAG, "Save SSID %s channel %u", ssid.c_str(), channel);
-    SsidManager::GetInstance().AddSsid(ssid, password, channel);
+    return SsidManager::GetInstance().AddSsid(ssid, password, channel);
 }
 
 void WifiConfigurationAp::OnExitRequested(std::function<void()> callback)
@@ -749,9 +745,19 @@ void WifiConfigurationAp::WifiEventHandler(void* arg, esp_event_base_t event_bas
     } else if (event_id == WIFI_EVENT_AP_STADISCONNECTED) {
         wifi_event_ap_stadisconnected_t* event = (wifi_event_ap_stadisconnected_t*) event_data;
         ESP_LOGI(TAG, "Station " MACSTR " left, AID=%d", MAC2STR(event->mac), event->aid);
-    } else if (event_id == WIFI_EVENT_STA_CONNECTED) {
-        xEventGroupSetBits(self->event_group_, WIFI_CONNECTED_BIT);
-    } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
+    } else if (event_id == WIFI_EVENT_STA_STOP) {
+        xEventGroupSetBits(self->event_group_,STA_STOPPED_BIT);
+    } else if (event_id == WIFI_EVENT_STA_START) {
+        xEventGroupSetBits(self->event_group_,STA_STARTED_BIT);
+    } else if (event_id == WIFI_EVENT_STA_CONNECTED && self->is_connecting_) {
+        self->associated_ = true;
+        ESP_LOGI(TAG,"Wi-Fi association successful; awaiting DHCP");
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        aura_provisioning_stage("Obtaining IP address","Waiting for router DHCP");
+#endif
+    } else if (event_id == WIFI_EVENT_STA_DISCONNECTED && self->is_connecting_) {
+        self->associated_ = false;
+        self->disconnect_reason_ = static_cast<wifi_event_sta_disconnected_t*>(event_data)->reason;
         xEventGroupSetBits(self->event_group_, WIFI_FAIL_BIT);
     } else if (event_id == WIFI_EVENT_SCAN_DONE) {
         std::lock_guard<std::mutex> lock(self->mutex_);
@@ -762,7 +768,7 @@ void WifiConfigurationAp::WifiEventHandler(void* arg, esp_event_base_t event_bas
         esp_wifi_scan_get_ap_records(&ap_num, self->ap_records_.data());
 
         // 扫描完成，等待10秒后再次扫描
-        esp_timer_start_once(self->scan_timer_, 10 * 1000000);
+        if (self->scan_timer_ && !self->stopping_) esp_timer_start_once(self->scan_timer_, 10 * 1000000);
     }
 }
 
@@ -771,6 +777,7 @@ void WifiConfigurationAp::IpEventHandler(void* arg, esp_event_base_t event_base,
     WifiConfigurationAp* self = static_cast<WifiConfigurationAp*>(arg);
     if (event_id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
+        if (!self->is_connecting_ || !self->associated_ || event->esp_netif != self->sta_netif_ || !event->ip_info.ip.addr) return;
         ESP_LOGI(TAG, "Got IP:" IPSTR, IP2STR(&event->ip_info.ip));
         xEventGroupSetBits(self->event_group_, WIFI_CONNECTED_BIT);
     }
@@ -839,6 +846,8 @@ void WifiConfigurationAp::SmartConfigEventHandler(void *arg, esp_event_base_t ev
 #endif // !CONFIG_IDF_TARGET_ESP32P4
 
 void WifiConfigurationAp::Stop() {
+    stopping_ = true;
+    xEventGroupSetBits(event_group_,WIFI_FAIL_BIT);
 #if !CONFIG_IDF_TARGET_ESP32P4
     // 停止SmartConfig服务
     if (sc_event_instance_) {
@@ -847,13 +856,6 @@ void WifiConfigurationAp::Stop() {
     }
     esp_smartconfig_stop();
 #endif
-
-    // 停止定时器
-    if (scan_timer_) {
-        esp_timer_stop(scan_timer_);
-        esp_timer_delete(scan_timer_);
-        scan_timer_ = nullptr;
-    }
 
     // 停止Web服务器
     if (server_) {
@@ -877,10 +879,21 @@ void WifiConfigurationAp::Stop() {
         instance_got_ip_ = nullptr;
     }
 
+    // 停止定时器
+    if (scan_timer_) {
+        esp_timer_stop(scan_timer_);
+        esp_timer_delete(scan_timer_);
+        scan_timer_ = nullptr;
+    }
+
     // 停止WiFi（但不 deinit，WiFi 驱动由 WifiManager 管理）
     esp_wifi_stop();
     
     // 销毁网络接口
+    if (sta_netif_) {
+        esp_netif_destroy_default_wifi(sta_netif_);
+        sta_netif_ = nullptr;
+    }
     if (ap_netif_) {
         esp_netif_destroy_default_wifi(ap_netif_);
         ap_netif_ = nullptr;

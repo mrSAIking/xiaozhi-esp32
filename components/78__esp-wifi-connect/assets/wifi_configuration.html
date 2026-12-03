@@ -1957,7 +1957,15 @@ html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;-
          */
         async function submitForm(event) {
             event.preventDefault();
+            if (button.disabled) return;
             button.disabled = true;
+            const embedded = location.pathname === "/network" && window.parent !== window;
+            const notify = (stage,detail="") => {
+                if (embedded) window.parent.postMessage({auraProvision:stage,detail},location.origin);
+            };
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(),60000);
+            notify("connecting");
             clearLocalizedMessage('error');
 
             // Show loading animation
@@ -1975,7 +1983,7 @@ html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;-
                     headers: {
                         'Content-Type': 'application/json', 'X-Aura-Request':'1'
                     },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify(payload), signal:controller.signal
                 });
 
                 const data = await response.json();
@@ -1983,8 +1991,8 @@ html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;-
                     throw responseError(data.error, 'connection_failed');
                 }
 
-                if(location.pathname==="/network" && window.parent!==window){
-                    window.parent.postMessage({auraJoining:true},location.origin);
+                if(embedded){
+                    notify("saved",data.ip || "");
                     return;
                 }
                 // Connection successful, redirect to done page with localized copy.
@@ -1997,10 +2005,16 @@ html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;-
                 doneUrl.searchParams.set('message', successMessage);
                 window.top.location.href = doneUrl.pathname + doneUrl.search;
             } catch (err) {
-                // Hide loading animation on error
-                loadingOverlay.classList.remove('show');
-                showLocalizedMessage('error', (err && err.translationKey) || 'connection_failed');
+                const detail = err.translationKey ? err.message :
+                    "Setup response unavailable. If the Aura hotspot disappeared, rejoin your home Wi-Fi and open project-aura.local. Otherwise retry here.";
+                if (embedded) {
+                    document.getElementById("error").textContent=detail;
+                    notify("error",detail);
+                } else showLocalizedMessage("error",err.translationKey || "connection_failed");
                 button.disabled = false;
+            } finally {
+                clearTimeout(timeout);
+                loadingOverlay.classList.remove("show");
             }
         }
 

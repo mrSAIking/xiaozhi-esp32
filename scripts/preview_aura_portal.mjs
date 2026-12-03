@@ -30,6 +30,7 @@ const snapshot = {
   weather_status: "Disabled",
 };
 let home = false, disconnected = false, persisted={...snapshot.animation}, saves=0;
+let joinResult = "failure", submissions = 0;
 const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
   if (route === "/api/aura") {
@@ -72,6 +73,20 @@ const server = createServer(async (req, res) => {
     }
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ ...snapshot, home }));
+    return;
+  }
+  if (route === "/submit") {
+    assert.equal(req.headers["x-aura-request"], "1");
+    submissions++;
+    for await (const chunk of req) { /* consume test form */ }
+    await pause(120);
+    if (joinResult === "lost") {
+      res.writeHead(200,{"content-type":"application/json","content-length":"80"});
+      res.write("{"); await pause(40); req.socket.destroy(); return;
+    }
+    res.setHeader("content-type","application/json");
+    res.end(JSON.stringify(joinResult === "success" ? {success:true,ip:"192.168.1.42"} :
+      {success:false,error:"Authentication failed. Check the password."}));
     return;
   }
   const files = {
@@ -236,6 +251,26 @@ try {
   disconnected=false;
   await evaluate("refresh()");
   await until("$('connection').textContent==='Aura hotspot' && $('feedback').textContent===''");
+  await evaluate("page('wifi')");
+  await until("$('legacy').contentWindow.location.search==='?panel=wifi' && $('legacy').contentDocument.readyState==='complete' && $('legacy').contentDocument?.querySelector('form[action=\"/submit\"]')");
+  const submit = "(()=>{const w=$('legacy').contentWindow,d=w.document;d.getElementById('ssid').value='Studio';const f=d.querySelector('form');f.requestSubmit();f.requestSubmit();})()";
+  for (joinResult of ["failure","lost","success"]) {
+    const before = submissions;
+    await evaluate(submit);
+    await until("$('legacy').contentDocument.querySelector('#loadingOverlay')?.classList.contains('show')===false");
+    assert.equal(submissions,before+1);
+    if (joinResult === "success") {
+      await until("$('feedback').textContent.includes('192.168.1.42')");
+      disconnected=true;
+      await evaluate("refresh()");
+      assert.ok(await evaluate("$('feedback').textContent.includes('project-aura.local')"));
+      disconnected=false;
+    } else {
+      const expected = joinResult === "lost" ? "response unavailable" : "Authentication failed";
+      await until("!$('legacy').contentDocument.querySelector('#button').disabled && $('feedback').textContent.includes("+JSON.stringify(expected)+")");
+    }
+  }
+  await openDashboard("192.168.4.1");
   // Discard unsaved RAM edits and recreate the simulated device from its saved record.
   await evaluate("page('animation');$('hand_pct').value=17;$('hand_pct').oninput()");
   await until("state.animation.hand_pct===17 && !state.animation_saved");

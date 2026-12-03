@@ -344,6 +344,7 @@ void Application::HandleNetworkConnectedEvent() {
         || (state == kDeviceStateIdle && !protocol_)
 #endif
     ) {
+        ESP_LOGI(TAG, "Wi-Fi ready; starting Xiaozhi activation");
         // Network is ready, start activation
         SetDeviceState(kDeviceStateActivating);
         if (activation_task_handle_ != nullptr) {
@@ -1143,6 +1144,9 @@ void Application::HandleStateChangedEvent() {
             }
             audio_service_.EnableVoiceProcessing(false);
             audio_service_.EnableWakeWordDetection(true);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            ESP_LOGI(TAG,"Standby entered; Hey Kira monitoring %s", audio_service_.IsWakeWordRunning() ? "enabled" : "inactive");
+#endif
             break;
         case kDeviceStateConnecting:
             display->SetStatus(Lang::Strings::CONNECTING);

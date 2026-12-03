@@ -4,6 +4,7 @@
 #include "assets/lang_config.h"
 #include "aura_service.h"
 #include "avatar_display.h"
+#include <ssid_manager.h>
 #include "button.h"
 #include "control_button.h"
 #include "esp_app_desc.h"
@@ -273,7 +274,7 @@ public:
     void ReturnToStation() {
         if (!IsInWifiConfigMode())
             return;
-        if (Settings("wifi").GetString("ssid").empty()) {
+        if (SsidManager::GetInstance().GetSsidList().empty()) {
             display_.ShowNotification("Save a Wi-Fi network first", 3500);
             return;
         }
@@ -429,8 +430,16 @@ void ReturnToStation() {
 }  // namespace aura
 
 bool aura_return_to_station() {
-    if (Settings("wifi").GetString("ssid").empty())
+    if (SsidManager::GetInstance().GetSsidList().empty())
         return false;
     aura::ReturnToStation();
     return true;
+}
+
+void aura_provisioning_stage(const char* title, const char* detail) {
+    Application::GetInstance().Schedule([title, detail] {
+        auto& board = static_cast<AnimeCompanion&>(Board::GetInstance());
+        if (WifiManager::GetInstance().IsConfigMode())
+            static_cast<AvatarDisplay*>(board.GetDisplay())->SystemMessage(title, detail);
+    });
 }

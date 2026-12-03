@@ -614,14 +614,15 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           );
         }
       }
+      let provisioning = "";
       async function refresh(fill = false) {
-        if (inFlight || writing) return;
+        if (inFlight || writing || provisioning) return;
         inFlight = true;
         try {
           const old = state;
           const generation=writes;
           const snapshot=await api();
-          if (generation!==writes) return;
+          if (generation!==writes || provisioning) return;
           render(snapshot, fill || !old);
           if (reconnecting) {message(""); reconnecting=false;}
           if (!old) {
@@ -629,6 +630,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
             page("overview");
           }
         } catch (e) {
+          if (provisioning) return;
           reconnecting=true;
           clockAnchor=null;
           $("connection").textContent="Disconnected";
@@ -730,8 +732,20 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
       };
       $("finish").onclick=leave;
       window.addEventListener("message",e=>{
-        if(e.origin===location.origin && e.source===$("legacy").contentWindow && e.data?.auraJoining)
-          message("Joining network. Credentials are saved after Aura receives an IP address.");
+        if(e.origin!==location.origin || e.source!==$("legacy").contentWindow) return;
+        const stage=e.data?.auraProvision;
+        if(stage==="connecting"){
+          provisioning=stage;
+          message("Joining the 2.4 GHz network and waiting for a router IP address…");
+        } else if(stage==="saved"){
+          provisioning=stage;
+          $("connection").textContent="Switching to home Wi-Fi";
+          message("Wi-Fi connected successfully. Aura is switching to your home network. Reconnect your phone or PC to your home Wi-Fi, then open project-aura.local." +
+            (e.data.detail ? " Router IP: "+e.data.detail : ""));
+        } else if(stage==="error"){
+          provisioning="";
+          message(e.data.detail,true);
+        }
       });
       if (location.pathname === "/done.html") {
         page("done");

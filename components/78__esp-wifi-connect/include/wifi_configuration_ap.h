@@ -2,6 +2,7 @@
 #define _WIFI_CONFIGURATION_AP_H_
 
 #include <string>
+#include <atomic>
 #include <vector>
 #include <mutex>
 #include <memory>
@@ -43,7 +44,7 @@ public:
     void StartSmartConfig();
 #endif
     bool ConnectToWifi(const std::string &ssid, const std::string &password);
-    void Save(const std::string &ssid, const std::string &password);
+    esp_err_t Save(const std::string &ssid, const std::string &password);
     std::vector<wifi_ap_record_t> GetAccessPoints();
     std::string GetSsid();
     std::string GetWebServerUrl();
@@ -64,7 +65,13 @@ private:
     esp_event_handler_instance_t instance_any_id_;
     esp_event_handler_instance_t instance_got_ip_;
     esp_timer_handle_t scan_timer_ = nullptr;
-    bool is_connecting_ = false;
+    std::atomic<bool> is_connecting_{false}, stopping_{false};
+    std::atomic<bool> associated_{false};
+    std::atomic<int> disconnect_reason_{0};
+    esp_netif_t* sta_netif_ = nullptr;
+    char provisioned_ip_[16]{};
+    const char* failure_ = "Could not join the 2.4 GHz network.";
+    bool exit_pending_ = false;  // Accessed by the serial HTTP server during a setup session.
     esp_netif_t* ap_netif_ = nullptr;
     std::vector<wifi_ap_record_t> ap_records_;
     uint8_t last_connected_channel_ = 0;

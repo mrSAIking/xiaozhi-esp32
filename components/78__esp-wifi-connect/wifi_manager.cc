@@ -123,12 +123,19 @@ void WifiManager::StartStation() {
     // Auto-stop config AP if active
     if (config_mode_active_) {
         ESP_LOGI(TAG, "Stopping config AP before starting station");
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        // ConfigModeExit drives TryWifiConnect on the application task.
+        lock.unlock();
+        StopConfigAp();
+        return;
+#else
         config_ap_->Stop();
         config_mode_active_ = false;
         // Notify outside lock
         lock.unlock();
         NotifyEvent(WifiEvent::ConfigModeExit);
         lock.lock();
+#endif
     }
 
     ESP_LOGI(TAG, "Starting station");
@@ -153,8 +160,11 @@ void WifiManager::StartStation() {
         NotifyEvent(WifiEvent::Disconnected, std::to_string(reason));
     });
 
-    station_->Start();
     station_active_ = true;
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    lock.unlock();
+#endif
+    station_->Start();
 }
 
 void WifiManager::StopStation() {
@@ -242,9 +252,9 @@ void WifiManager::StartConfigAp() {
     // Auto-stop station if active
     if (station_active_) {
         ESP_LOGI(TAG, "Stopping station before starting config AP");
-        station_->Stop();
         station_active_ = false;
         lock.unlock();
+        station_->Stop();
         NotifyEvent(WifiEvent::Disconnected);
         lock.lock();
     }
@@ -263,10 +273,14 @@ void WifiManager::StartConfigAp() {
         StopConfigAp();
     });
 
-    config_ap_->Start();
     config_mode_active_ = true;
-
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     lock.unlock();
+    config_ap_->Start();
+#else
+    config_ap_->Start();
+    lock.unlock();
+#endif
     NotifyEvent(WifiEvent::ConfigModeEnter);
     lock.lock();
 }

@@ -144,11 +144,7 @@ void WifiStation::Start() {
                                                         this,
                                                         &instance_got_ip_));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_start());
 
-    if (max_tx_power_ != 0) {
-        ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(max_tx_power_));
-    }
 
     // Setup the timer to scan WiFi.
     // skip_unhandled_events = false so the timer can wake the CPU from light
@@ -166,6 +162,13 @@ void WifiStation::Start() {
         .skip_unhandled_events = false
     };
     ESP_ERROR_CHECK(esp_timer_create(&timer_args, &timer_handle_));
+    connect_queue_.clear();
+    reconnect_count_ = 0;
+    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_LOGI(TAG,"Station-only mode started");
+    if (max_tx_power_ != 0) {
+        ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(max_tx_power_));
+    }
 }
 
 bool WifiStation::WaitForConnected(int timeout_ms) {
@@ -259,6 +262,11 @@ void WifiStation::HandleScanResult() {
         }
     }
     free(ap_records);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (!ssid_list.empty())
+        std::stable_partition(connect_queue_.begin(),connect_queue_.end(),
+            [&](const auto& ap){ return ap.ssid == ssid_list.front().ssid; });
+#endif
 
     if (connect_queue_.empty()) {
         if (last_scan_used_saved_channels_) {
@@ -451,10 +459,11 @@ void WifiStation::IpEventHandler(void* arg, esp_event_base_t event_base, int32_t
     auto* this_ = static_cast<WifiStation*>(arg);
     auto* event = static_cast<ip_event_got_ip_t*>(event_data);
 
+    if (event->esp_netif != this_->station_netif_ || !event->ip_info.ip.addr) return;
     char ip_address[16];
     esp_ip4addr_ntoa(&event->ip_info.ip, ip_address, sizeof(ip_address));
     this_->ip_address_ = ip_address;
-    ESP_LOGI(TAG, "Got IP: %s", this_->ip_address_.c_str());
+    ESP_LOGI(TAG, "Station IP acquired: %s", this_->ip_address_.c_str());
     
     xEventGroupSetBits(this_->event_group_, WIFI_EVENT_CONNECTED);
     this_->was_connected_ = true;  // Mark as connected for disconnect notification
