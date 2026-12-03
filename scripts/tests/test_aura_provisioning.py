@@ -13,16 +13,20 @@ class Provisioning(unittest.TestCase):
         submit = (ROOT / AP).read_text(encoding="utf-8").split('auto *this_ = static_cast<WifiConfigurationAp *>(req->user_ctx);')
         submit = next(part.split("return sent;")[0] + "return sent;" for part in submit[1:] if part.lstrip().startswith("if (this_->exit_pending_"))
         source = (ROOT / "scripts/tests/aura_provisioning_host.inc").read_text()
+        # Dispatch real station lifecycle branches (the other branches serve AP clients and scan lists).
+        handler = method(AP,"void WifiConfigurationAp::WifiEventHandler(")
+        station = handler.split("} else if (event_id == WIFI_EVENT_STA_STOP)",1)[1].split("} else if (event_id == WIFI_EVENT_SCAN_DONE)",1)[0]
+        source += "void radio_event(int event_id,void* event_data){auto* self=active;if(event_id==WIFI_EVENT_STA_STOP)" + station + "}}"
         source += method(AP, "bool WifiConfigurationAp::ConnectToWifi(")
         source += method(AP, "void WifiConfigurationAp::IpEventHandler(")
         source += "int submit(Request* req, std::string ssid_str, std::string password_str){int json=0; auto* this_=req->user_ctx;" + submit + "}"
         source += r"""
 int main() {
-    for (scenario=0; scenario<8; ++scenario) {
+    for (scenario=0; scenario<9; ++scenario) {
         WifiConfigurationAp ap;
-        active=&ap; Request req{&ap}; saves=exits=connects=ip_checks=0;
+        active=&ap; Request req{&ap}; saves=exits=connects=ip_checks=elapsed=bits=0;
         assert(submit(&req,"Studio","secret")== (scenario==6 ? -1 : 0));
-        const bool has_ip=scenario==0 || scenario==4 || scenario==6 || scenario==7;
+        const bool has_ip=scenario==0 || scenario==4 || scenario==6 || scenario==7 || scenario==8;
         assert(saves==int(has_ip));
         assert(exits==int(has_ip && scenario!=4));
         if(exits){
@@ -36,6 +40,7 @@ int main() {
         assert(connects<=2);
         if (scenario==1) assert(connects==1);
         if (scenario==7) assert(connects==2);
+        if (scenario==8) assert(elapsed==19000 && saves==1);
     }
 }
 """
