@@ -48,6 +48,9 @@ struct PurpleSettings {
 
 struct PurplePose {
     float breath{}, arms[2]{}, hair[2]{}, dress{};
+    bool Neutral() const {
+        return breath==0 && arms[0]==0 && arms[1]==0 && hair[0]==0 && hair[1]==0 && dress==0;
+    }
 };
 
 class PurpleMotion {

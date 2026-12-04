@@ -89,6 +89,9 @@ int main() {
     assert(SampleAt(image.data(), 160 * 256, 120 * 256) == 0xffff);
     assert(SampleAt(image.data(), 160 * 256 + 128, 120 * 256) == 0x8410);
     assert(SampleAt(image.data(), -200, -20) == 0);
+    PurpleSettings off;
+    off.breath.on=off.hands.on=off.hair.on=off.dress.on=false;
+    assert(moving.Step(1950,off).Neutral());
     // Red at half coverage samples to the same position on either background.
     std::vector<uint8_t> rgba(PurpleSourceBytes(2));
     rgba[0]=rgba[3]=128;

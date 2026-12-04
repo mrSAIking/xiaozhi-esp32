@@ -129,6 +129,7 @@ private:
     struct Area {Rect tiles,dirty,first,second; int gain=0,cut=0; bool vertical=false;};
     std::array<Tile,kColumns*kRows> tiles_{};
     std::array<Area,kLimit> areas_{};
+    std::array<Rect,kRows> lines_{},tail_{};  // Shared scratch in the PSRAM planner.
     int rows_=0,top_=0,count_=0,different_=0;
 
     Rect Bounds(Rect area) const {
@@ -146,23 +147,21 @@ private:
         else {r.h=at;rest.y+=at;rest.h-=at;}
         return {r,rest};
     }
-    Area Make(Rect tiles,Rect bounds) const {
+    Area Make(Rect tiles,Rect bounds) {
         Area best{tiles,bounds,{},{},0,0,false};
         for(bool vertical:{false,true}) {
             const int count=vertical ? tiles.w : tiles.h;
-            std::array<Rect,kRows> lines{};
-            std::array<Rect,kRows> tail{};
             for(int i=count-1;i>=0;--i) {
                 auto line=tiles;
                 if (vertical) {line.x+=i;line.w=1;}
                 else {line.y+=i;line.h=1;}
-                lines[i]=Bounds(line);
-                tail[i]=i+1<count ? Union(lines[i],tail[i+1]) : lines[i];
+                lines_[i]=Bounds(line);
+                tail_[i]=i+1<count ? Union(lines_[i],tail_[i+1]) : lines_[i];
             }
             Rect front{};
             for(int i=0;i<count-1;++i) {
-                front=Union(front,lines[i]);
-                const auto back=tail[i+1];
+                front=Union(front,lines_[i]);
+                const auto back=tail_[i+1];
                 if(!front.w || !back.w) continue;
                 const int gain=PixelCount(bounds)-PixelCount(front)-PixelCount(back)-48;
                 if(gain>best.gain) best={tiles,bounds,front,back,gain,i+1,vertical};

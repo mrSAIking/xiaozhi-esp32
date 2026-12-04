@@ -348,6 +348,7 @@ void AvatarDisplay::LoadMode(int selected, int64_t ms) {
     current_mode_ = selected;
     const auto& mode = avatar::modes[selected];
     std::memcpy(frame_, Pixels(mode.base), kFrameBytes);
+    purple_neutral_=true;
     eye_ = mouth_ = 0;
     blink_at_ = NextBlink(ms, mode);
     mouth_at_ = due_ms_ = ms;
@@ -725,6 +726,10 @@ void AvatarDisplay::PurpleTick(int64_t now,bool audio_busy) {
             for (auto& hair:pose_.purple.hair) hair*=gain;
             for (auto& arm:pose_.purple.arms) arm*=gain;
             pose_.purple.dress*=gain;
+            if (purple_neutral_ && pose_.purple.Neutral()) {
+                due_ms_=now/1000+45;
+                return;
+            }
             if (!purple_perf_.start) purple_perf_.start=now;
         }
     }
@@ -745,6 +750,7 @@ void AvatarDisplay::PurpleTick(int64_t now,bool audio_busy) {
         return;
     }
     purple_damage_->Build(purple_back_,frame_,mode);
+    purple_neutral_=pose_.purple.Neutral();
     region_=0;
     // Never start another pose while this one is waiting for its refresh.
     const int pause=std::clamp(purple_transfer_us_/8000,10,35);

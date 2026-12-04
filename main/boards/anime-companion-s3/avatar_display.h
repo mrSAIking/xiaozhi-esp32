@@ -74,6 +74,7 @@ private:
     void PurpleTick(int64_t now,bool audio_busy);
     uint8_t* purple_body_=nullptr;
     uint16_t* purple_back_=nullptr;
+    bool purple_neutral_=true;
     avatar::PurpleDamage* purple_damage_=nullptr;
     uint64_t purple_version_=0, rendered_version_=0;
     int purple_transfer_us_=0;
