@@ -35,6 +35,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
 #orbSliders label{display:flex;justify-content:space-between}
 #orbSliders input{margin:8px 0 14px}
 @media(max-width:520px){#characterCards .look .art{height:100px}}
+.motionGrid input[type=range]:disabled {opacity:.4;cursor:default}
 </style>
   </head>
   <body>
@@ -175,13 +176,13 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           <div id="characterAppearance"><fieldset><legend>Character view</legend><div class="gallery"><button id="fullView" class="look"><span class="art"></span><span>Full body</span></button><button id="halfView" class="look"><span class="art"></span><span>Half body</span></button></div></fieldset><select id="bodyMode" hidden><option value="full">Full body</option><option value="half">Half body</option></select>
 <fieldset class="settingRow"><legend>Background</legend><div class="swatches"><label class="swatch"><input type="radio" name="bg" id="bgblack">Black</label><label class="swatch"><input type="radio" name="bg" id="bgwhite">White</label></div></fieldset></div><div class="settingRow"><label for="showSubs">Show subtitles</label><input class="switch" id="showSubs" type="checkbox"></div>
           <div class="actions"><button class="btn primary" id="applyControls">Save appearance</button></div></section>
-        <section id="animation" hidden><div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Full inhale and exhale <span id="breath_dsHint"></span></small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Hand swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Left and right cycles <span id="hand_dsHint"></span></small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box purpleMotion" hidden>
-          <header><h2>Hair swing</h2><input id="hair_on" type="checkbox" class="switch" aria-label="Enable hair swing"></header>
-          <label for="hair_ds">Cycle duration <output id="hair_dsOut"></output></label><input type="range" min="20" max="120" id="hair_ds">
+        <section id="animation" hidden><div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Chest and shoulders</small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l4-3 4 4 2-4 2 2 3-1 2 2-5 6-6-1-4-4"/></svg><h2>Arm swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Arms, sleeves and hands</small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box purpleMotion" hidden>
+          <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7c5-6 11 3 16-3M4 13c5-6 11 3 16-3M4 19c5-6 11 3 16-3"/></svg><h2>Hair sway</h2><input id="hair_on" type="checkbox" class="switch" aria-label="Enable hair swing"></header>
+          <label for="hair_ds">Cycle duration <output id="hair_dsOut"></output></label><input type="range" min="20" max="120" id="hair_ds"><small>Long hair and tips</small>
           <label for="hair_pct">Intensity <output id="hair_pctOut"></output></label><input type="range" min="0" max="100" id="hair_pct">
           </article><article class="box purpleMotion" hidden>
-          <header><h2>Dress swing</h2><input id="dress_on" type="checkbox" class="switch" aria-label="Enable dress swing"></header>
-          <label for="dress_ds">Cycle duration <output id="dress_dsOut"></output></label><input type="range" min="20" max="120" id="dress_ds">
+          <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6l1 6 5 11H3L8 9l1-6ZM9 9h6m-4 2-2 9m4-9 2 9"/></svg><h2>Dress sway</h2><input id="dress_on" type="checkbox" class="switch" aria-label="Enable dress swing"></header>
+          <label for="dress_ds">Cycle duration <output id="dress_dsOut"></output></label><input type="range" min="20" max="120" id="dress_ds"><small>Skirt pleats and hem</small>
           <label for="dress_pct">Intensity <output id="dress_pctOut"></output></label><input type="range" min="0" max="100" id="dress_pct">
           </article></div><div class="actions"><button id="saveMotion" class="btn primary">Save and apply</button><button id="resetMotion" class="btn">Restore defaults</button><small id="motionStatus" aria-live="polite"></small></div></div><article class="box" id="orbForm" hidden>
           <h2>Orb settings</h2><label for="orb_quality">Visual quality preset</label>
@@ -311,8 +312,8 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
       }
       const dirtyControls = new Set();
       const classicMotionDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
-      const purpleMotionDefaults={...classicMotionDefaults,breath_ds:45,hair_on:true,hair_ds:60,hair_pct:30,
-                                  dress_on:true,dress_ds:55,dress_pct:25};
+      const purpleMotionDefaults={...classicMotionDefaults,breath_ds:45,breath_pct:50,
+          hand_ds:60,hand_pct:30,hair_on:true,hair_ds:60,hair_pct:25,dress_on:true,dress_ds:55,dress_pct:20};
       function motionDefaults(){return state?.character==="purple" ? purpleMotionDefaults : classicMotionDefaults;}
       let pendingMotion=null, motionBusy=false, queuedSave=null, motionTimer, beforeMute=50;
       function readMotion(){
@@ -328,7 +329,10 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           $(k+"Out").textContent=k.endsWith("_ds")?(m[k]/10).toFixed(1)+" s":m[k]+"%";
           paintRange($(k));
         }
-        $("hand_dsHint").textContent=(Math.min(99,m.hand_ds)/10).toFixed(1)+" / "+(Math.min(100,Math.round(m.hand_ds*9/8))/10).toFixed(1)+" s";
+        for(const key of ["breath","hand","hair","dress"]){
+          $(key+"_ds").disabled=!$(key+"_on").checked;
+          $(key+"_pct").disabled=!$(key+"_on").checked;
+        }
       }
       function fillMotion(m){
         for(const [k,v] of Object.entries({...motionDefaults(),...m})){if(typeof v==="boolean")$(k).checked=v;else $(k).value=v;}

@@ -5,6 +5,7 @@
 #include "aura_ui.h"
 #include "aura_orb.h"
 #include "avatar_pose.h"
+#include "purple_compositor.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
 
@@ -18,6 +19,7 @@ public:
     void SetPurpleAnimation(const avatar::PurpleSettings& settings) {
         std::lock_guard lock(purple_motion_mutex_);
         purple_settings_ = settings;
+        ++purple_version_;
     }
     void SetVisual(orb::Visual value) { visual_ = value; }
     void SetOrb(uint32_t word) { orb_word_ = word; }
@@ -68,6 +70,19 @@ private:
     int Render(avatar::Rect area);
     bool Invalidate(const avatar::Rect& rect);
     void RefreshComplete();
+    void ReleasePurpleBody();
+    void PurpleTick(int64_t now,bool audio_busy);
+    uint8_t* purple_body_=nullptr;
+    uint16_t* purple_back_=nullptr;
+    avatar::PurpleDamage* purple_damage_=nullptr;
+    uint64_t purple_version_=0, rendered_version_=0;
+    int purple_transfer_us_=0;
+    struct PurplePerf {
+        int64_t start=0, last=0, cpu=0, flush=0, spi=0, convert=0;
+        unsigned poses=0, pixels=0, flushed=0, min_ms=0, max_ms=0;
+    } purple_perf_;
+    int64_t purple_published_=0;
+    int purple_pose_pixels_=0;
     void (*after_refresh_)() = nullptr;  // Protected by the LVGL port lock.
     Ili9488 panel_driver_;
     lv_obj_t *boot_screen_ = nullptr, *boot_status_ = nullptr, *boot_fill_ = nullptr;
@@ -109,8 +124,7 @@ private:
     int64_t due_ms_ = 0, sweep_start_us_ = 0;
     int64_t pose_start_us_ = 0, stats_start_us_ = 0;
     int frame_cost_ms_ = 0, completed_ = 0;
-    unsigned transfer_bytes_ = 0, body_dirty_pixels_ = 0;
-    int64_t body_render_us_ = 0;
+    unsigned transfer_bytes_ = 0;
     int eye_ = 0, mouth_ = 0;
     int64_t blink_at_ = 0, mouth_at_ = 0;
 };

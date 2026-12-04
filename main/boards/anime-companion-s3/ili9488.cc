@@ -3,6 +3,7 @@
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <algorithm>
 #include <initializer_list>
 
@@ -133,15 +134,20 @@ void Ili9488::Flush(const lv_area_t& area, const uint8_t* pixels, size_t stride,
         ESP_LOGI(kTag, "First LVGL flush %dx%d at (%d,%d) stride=%zu capacity=%zu", width, height,
                  int(area.x1), int(area.y1), stride, capacity);
     }
-    for (int y = area.y1; y <= area.y2;) {
-        const int rows = std::min<int>(area.y2 - y + 1, kWidth * kStripRows / width);
-        auto* dst = dma_;
-        for (int row = 0; row < rows; ++row, pixels += stride) {
-            const auto* src = reinterpret_cast<const uint16_t*>(pixels);
-            for (int x = 0; x < width; ++x, dst += 3)
-                avatar::Expand565(src[x], dst);
+    convert_us_=spi_us_=0;
+    avatar::TransferRows(area.y1,width,height,[&](int first,int rows) {
+        const auto start=esp_timer_get_time();
+        auto* dst=dma_;
+        auto* source=pixels+first*stride;
+        for(int row=0;row<rows;++row,source+=stride) {
+            const auto* src=reinterpret_cast<const uint16_t*>(source);
+            for(int x=0;x<width;++x,dst+=3)
+                avatar::Expand565(src[x],dst);
         }
-        WriteStrip(area.x1, y, width, rows);
-        y += rows;
-    }
+        convert_us_+=esp_timer_get_time()-start;
+    },[&](int y,int rows) {
+        const auto start=esp_timer_get_time();
+        WriteStrip(area.x1,y,width,rows);
+        spi_us_+=esp_timer_get_time()-start;
+    });
 }

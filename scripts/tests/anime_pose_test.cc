@@ -1,6 +1,7 @@
 #include <cassert>
 #include <vector>
-#include "avatar_pose.h"
+#include "purple_compositor.h"
+#include "lcd_strips.h"
 int main() {
     avatar::AnimationSettings a;
     assert(avatar::AnimationSettings::Decode(a.Encode()).Encode() == a.Encode());
@@ -24,7 +25,7 @@ int main() {
     assert(MigratePurpleSettings(0).breath.ds==45);
     const auto migrated=MigratePurpleSettings(a.Encode());
     assert(!migrated.breath.on && migrated.breath.ds==20 && migrated.hands.ds==100);
-    assert(migrated.hair.ds==60 && migrated.dress.intensity==25);
+    assert(migrated.hair.ds==60 && migrated.dress.intensity==20);
     assert(PurpleSettings::Decode(migrated.Encode(),{})==migrated);
     auto invalid=migrated.Encode();
     invalid[9]=101;
@@ -88,6 +89,54 @@ int main() {
     assert(SampleAt(image.data(), 160 * 256, 120 * 256) == 0xffff);
     assert(SampleAt(image.data(), 160 * 256 + 128, 120 * 256) == 0x8410);
     assert(SampleAt(image.data(), -200, -20) == 0);
+    // Red at half coverage samples to the same position on either background.
+    std::vector<uint8_t> rgba(PurpleSourceBytes(2));
+    rgba[0]=rgba[3]=128;
+    const int y0=PurpleSourceTop(2)*256;
+    assert(SampleForeground(rgba.data(),2,0,y0,false)==0x8000);
+    assert(SampleForeground(rgba.data(),2,0,y0,true)==0xfbef);
+    assert(SampleForeground(rgba.data(),2,256,y0,false)==0x0000);
+    assert(SampleForeground(rgba.data(),2,256,y0,true)==0xffff);
+    for(bool white:{false,true}) {
+        const uint16_t bg=white ? 0xffff : 0;
+        std::vector<uint16_t> front(320*480,bg), back(PurpleBackPixels(2),bg);
+        const auto original=front;
+        const auto top=PurpleTop(2);
+        // Simulate completed private strips with two unrelated sprites.
+        for(int y=top;y<PurpleBottom(2);y+=8) {
+            ComposePurpleBand(original.data(),rgba.data(),back.data(),2,{}, {0,y,320,8},white);
+            assert(front==original);
+        }
+        back[81]=0x1234;
+        back[(top+9-top)*320+264]=0xabcd;
+        PurpleDamage damage;
+        damage.Build(back.data(),front.data(),2);
+        assert(damage.Different()==2 && damage.Count()==2 && damage.SentPixels()==2);
+        assert(front==original);
+        damage.Commit(back.data(),front.data(),[&](Rect){
+            assert(front[top*320+81]==0x1234);
+            assert(front[(top+9)*320+264]==0xabcd);
+        });
+        assert(front[320*44+100]==bg);
+        std::fill(back.begin(),back.end(),bg);
+        damage.Build(back.data(),front.data(),2);
+        damage.Commit(back.data(),front.data(),[](Rect){});
+        assert(front==original);
+    }
+    // The converter can reuse its strip only after mocked DMA completion.
+    for(int width:{17,160,320}) {
+        bool owns=false;
+        int row=13;
+        TransferRows(13,width,91,[&](int first,int rows){
+            assert(!owns && row==first+13 && width*rows<=kDmaPixels);
+        },[&](int y,int rows){
+            owns=true;
+            assert(row==y);
+            row+=rows;
+            owns=false;
+        });
+        assert(!owns && row==104);
+    }
     for (int mode : {0, 1}) {
         MotionConfig cfg{3600, 3, 4000, 4500, 3};
         for (int t = 0; t < 18000; t += 40) {

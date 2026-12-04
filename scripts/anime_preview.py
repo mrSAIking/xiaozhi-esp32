@@ -26,7 +26,9 @@ def generate(exe, bank, target, mode, scenario="default", still=None):
                 if still and len(frames) == 46:
                     im.save(still)
                 if not frames:
-                    palette = im.quantize(colors=256)
+                    palette = im.quantize(colors=254)
+                    neutral = (0, 0, 0) if im.getpixel((0, 0))[0] < 128 else (255, 255, 255)
+                    palette.putpalette(palette.getpalette()[:762] + list(neutral) + list(neutral))
                 frames.append(im.quantize(palette=palette, dither=Image.Dither.NONE))
         frames[0].save(target, save_all=True, append_images=frames[1:],
                        duration=40, loop=0, optimize=False, disposal=1)
@@ -112,7 +114,7 @@ if __name__ == "__main__":
     purple = args.output/"purple-motion"
     purple.mkdir(exist_ok=True)
     for mode, view in enumerate(("full_body","half_body"), start=2):
-        for scenario in ("blink","mouth","breathing","hands","hair","dress","idle","speech"):
+        for scenario in ("blink","mouth","breathing","hands","hair","dress","idle","speech","disabled"):
             still = purple/f"{view}-black.png" if scenario == "idle" else None
             generate(exe, root/"purple"/"black"/view, purple/f"{view}-{scenario}.gif", mode, scenario, still)
         generate(exe, root/"purple"/"white"/view, purple/f"{view}-white-idle.gif", mode, "idle",

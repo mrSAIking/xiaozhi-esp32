@@ -1,7 +1,10 @@
 // Desktop driver for the same compositing, mesh, sampler and dirty regions used on the board.
 #include <array>
 #include <chrono>
-#include "avatar_pose.h"
+#include "purple_compositor.h"
+#include "lcd_strips.h"
+#include <cassert>
+#include <filesystem>
 #include "purple_baseline_pose.h"
 #include <fstream>
 #include <iostream>
@@ -76,7 +79,21 @@ int main(int argc, char** argv) {
     enhanced.dress.on=combined || scenario=="dress";
     LiveMotion motion;
     PurpleMotion purple;
-    int64_t pixels = 0, render_us=0;
+    int64_t pixels=0, changed=0, render_us=0, commands=0;
+    std::vector<uint8_t> foreground;
+    std::vector<uint16_t> back;
+    const bool clean_body=mode>=2 && !legacy;
+    const auto path=std::filesystem::path(dir);
+    const bool white=path.parent_path().filename()=="white";
+    PurpleDamage damage;
+    if(clean_body) {
+        std::ifstream rgba(path.parent_path().parent_path()/"black"/path.filename()/"body.rgba",std::ios::binary);
+        foreground.resize(PurpleSourceBytes(mode));
+        if(!rgba.read(reinterpret_cast<char*>(foreground.data()),foreground.size()))
+            throw std::runtime_error("Could not open foreground");
+        back.resize(PurpleBackPixels(mode));
+        assert(eyes.y+eyes.h <= PurpleTop(mode) && mouth.y+mouth.h <= PurpleTop(mode));
+    }
     const auto offset=legacy ? &BaselinePurpleOffset : &Offset;
     for (int i = 0; i < 225; ++i) {
         int t = i * 40;
@@ -103,27 +120,64 @@ int main(int argc, char** argv) {
         if (mode>=2 && !legacy)
             pose.purple=purple.Step(t,enhanced);
         const auto now=std::chrono::steady_clock::now();
-        PoseRegions(mode, [&](Rect r) {
-            auto dirty = RenderRegion(src.data(), frame.data(), mode, pose, r,offset);
-            if (dirty.w > 0)
-                pixels += dirty.w * dirty.h;
-        });
+        if(clean_body) {
+            const auto untouched=frame;
+            for(int y=PurpleTop(mode);y<PurpleBottom(mode);y+=8) {
+                ComposePurpleBand(src.data(),foreground.data(),back.data(),mode,pose,{0,y,320,8},white);
+                if (i%17==0) assert(frame==untouched);  // Simulated refresh between strips.
+            }
+            damage.Build(back.data(),frame.data(),mode);
+            changed+=damage.Different();
+            pixels+=damage.SentPixels();
+            damage.Commit(back.data(),frame.data(),[&](Rect r) {
+                bool dma_busy=false;
+                int last_y=r.y;
+                TransferRows(r.y,r.w,r.h,[&](int first,int rows){
+                    assert(!dma_busy && first+r.y==last_y);
+                    assert(r.w*rows<=kDmaPixels);
+                },[&](int y,int rows){
+                    assert(!dma_busy && y==last_y);
+                    dma_busy=true; ++commands;
+                    last_y+=rows; dma_busy=false;  // Completion event.
+                });
+                assert(!dma_busy && last_y==r.y+r.h);
+            });
+            if (i%17==0) {
+                auto expected=untouched;
+                std::copy(back.begin(),back.end(),expected.begin()+PurpleTop(mode)*320);
+                assert(frame==expected);
+                damage.Build(back.data(),frame.data(),mode);
+                assert(damage.Count()==0);
+            }
+            if (scenario=="disabled")
+                assert(frame==src);
+        } else {
+            PoseRegions(mode,[&](Rect r) {
+                auto dirty=RenderRegion(src.data(),frame.data(),mode,pose,r,offset);
+                if(dirty.w>0) pixels+=dirty.w*dirty.h;
+            });
+            if(i%17==0) {
+                auto reference=src;
+                RenderRegion(src.data(),reference.data(),mode,pose,{0,0,320,480},offset);
+                Composite(reference.data(),eyes,
+                          Read(dir+"/eyes/eyes_"+eye_name+".rgb565",eyes.w*eyes.h).data());
+                Composite(reference.data(),mouth,
+                          Read(dir+"/mouth/mouth_"+mouth_name+".rgb565",mouth.w*mouth.h).data());
+                assert(reference==frame);
+            }
+        }
         render_us+=std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now()-now).count();
-        if (i % 17 == 0) {
-            auto reference = src;
-            RenderRegion(src.data(), reference.data(), mode, pose, {0, 0, 320, 480},offset);
-            Composite(reference.data(), eyes,
-                      Read(dir + "/eyes/eyes_" + eye_name + ".rgb565", eyes.w * eyes.h).data());
-            Composite(
-                reference.data(), mouth,
-                Read(dir + "/mouth/mouth_" + mouth_name + ".rgb565", mouth.w * mouth.h).data());
-            if (reference != frame)
-                throw std::runtime_error("Dirty region coverage mismatch");
-        }
         output.write(reinterpret_cast<const char*>(frame.data()), frame.size() * 2);
     }
     std::cout<<"Mode "<<mode<<" "<<scenario<<": "<<pixels/225
-             <<" dirty pixels/pose, "<<render_us/225<<" us/pose (host)\n";
+             <<" planned pixels/pose, "<<changed/225<<" changed pixels, "
+             <<render_us/225<<" us/pose (host)\n";
+    if(clean_body && scenario=="idle") {
+        const double payload=(3*pixels+11*commands)/225.0;
+        std::cout<<"Mode "<<mode<<" simulated SPI payload "<<payload<<" bytes/pose";
+        for(int rate:{10,20,27,40}) std::cout<<", "<<rate<<" MHz "<<payload*8/rate/1000<<" ms";
+        std::cout<<"\n";
+    }
     return output ? 0 : 1;
 }

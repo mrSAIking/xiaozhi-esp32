@@ -65,7 +65,15 @@ AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
             auto* avatar = static_cast<AvatarDisplay*>(lv_display_get_user_data(display));
             const auto* buffer = lv_display_get_buf_active(display);
             ESP_ERROR_CHECK(buffer && buffer->data == pixels ? ESP_OK : ESP_ERR_INVALID_STATE);
+            const auto began=esp_timer_get_time();
             avatar->panel_driver_.Flush(*area, pixels, buffer->header.stride, buffer->data_size);
+            if (avatar->purple_published_) {
+                auto& perf=avatar->purple_perf_;
+                perf.flushed+=lv_area_get_width(area)*lv_area_get_height(area);
+                perf.flush+=esp_timer_get_time()-began;
+                perf.spi+=avatar->panel_driver_.LastSpiUs();
+                perf.convert+=avatar->panel_driver_.LastConvertUs();
+            }
             avatar->transfer_bytes_ += 3u * lv_area_get_width(area) * lv_area_get_height(area);
             lv_display_flush_ready(display);
         });
@@ -284,7 +292,21 @@ void AvatarDisplay::Patch(const avatar::Rect& rect, int offset) {
     Invalidate(rect);
 }
 
+void AvatarDisplay::ReleasePurpleBody() {
+    if (purple_body_) heap_caps_free(purple_body_);
+    if (purple_back_) heap_caps_free(purple_back_);
+    if (purple_damage_) heap_caps_free(purple_damage_);
+    purple_damage_=nullptr;
+    purple_body_=nullptr;
+    purple_back_=nullptr;
+    purple_published_=0;
+    purple_perf_={};
+    region_=0;
+}
+
 void AvatarDisplay::LoadMode(int selected, int64_t ms) {
+    const bool body_changed=selected!=current_mode_ || !purple_body_;
+    if(body_changed) ReleasePurpleBody();
     white_ = requested_white_.load();
     if (selected >= 2) {
         const int start = avatar::modes[selected].base;
@@ -301,6 +323,24 @@ void AvatarDisplay::LoadMode(int selected, int64_t ms) {
             retry_bank_ms_ = ms + 30000;
         }
     }
+    if (selected >= 2 && body_changed) {
+        const auto bytes=avatar::PurpleSourceBytes(selected);
+        purple_body_=static_cast<uint8_t*>(heap_caps_malloc(bytes,MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        purple_back_=static_cast<uint16_t*>(heap_caps_malloc(2*avatar::PurpleBackPixels(selected),
+                                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        auto* damage=heap_caps_malloc(sizeof(avatar::PurpleDamage),MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if(damage) purple_damage_=new (damage) avatar::PurpleDamage;
+        if (!purple_body_ || !purple_back_ || !purple_damage_ || !Assets::GetInstance().CopyAssetRange(
+            avatar::purple_body_file,avatar::PurpleSourceBytes(2)+avatar::PurpleSourceBytes(3),
+            selected==3 ? avatar::PurpleSourceBytes(2) : 0,purple_body_,bytes)) {
+            ReleasePurpleBody();
+            ESP_LOGW("Avatar","Purple foreground unavailable; showing stable body and active facial animation");
+        }
+    }
+    if (selected < 2) ReleasePurpleBody();
+    else if (body_changed && purple_body_)
+        ESP_LOGI("Avatar","Purple buffers %zu bytes PSRAM (foreground, private pose and dirty planner)",
+                 avatar::PurpleSourceBytes(selected)+2*avatar::PurpleBackPixels(selected)+sizeof(avatar::PurpleDamage));
     if (selected < 2 && purple_pixels_) {
         heap_caps_free(purple_pixels_);
         purple_pixels_ = nullptr;
@@ -312,10 +352,12 @@ void AvatarDisplay::LoadMode(int selected, int64_t ms) {
     blink_at_ = NextBlink(ms, mode);
     mouth_at_ = due_ms_ = ms;
     region_ = 0;
+    purple_published_=0;
+    purple_perf_={};
+    purple_transfer_us_=0;
     pose_start_us_ = stats_start_us_ = 0;
     pose_ = {};
     completed_ = transfer_bytes_ = frame_cost_ms_ = 0;
-    body_dirty_pixels_ = body_render_us_ = 0;
 }
 
 int AvatarDisplay::Render(avatar::Rect area) {
@@ -325,6 +367,34 @@ int AvatarDisplay::Render(avatar::Rect area) {
 }
 
 void AvatarDisplay::RefreshComplete() {
+    if (purple_published_) {
+        const auto now=esp_timer_get_time();
+        const int cost=now-purple_published_;
+        purple_transfer_us_=purple_transfer_us_ ? (3*purple_transfer_us_+cost)/4 : cost;
+        purple_published_=0;
+        auto& stats=purple_perf_;
+        ++stats.poses;
+        stats.pixels+=purple_pose_pixels_;
+        if (stats.last) {
+            const unsigned interval=(now-stats.last)/1000;
+            stats.min_ms=stats.min_ms ? std::min(stats.min_ms,interval) : interval;
+            stats.max_ms=std::max(stats.max_ms,interval);
+        }
+        stats.last=now;
+        if (now-stats.start>=5000000) {
+            const auto n=stats.poses;
+            ESP_LOGI("Avatar","Purple body %.2f fps, interval %u..%u ms, CPU %" PRId64
+                     " us, changed %u px, sent %u px / %u RGB666 bytes, flush %" PRId64
+                     " us (convert %" PRId64 ", SPI %" PRId64 "), heap %u, PSRAM %u free",
+                     n*1e6/(now-stats.start),stats.min_ms,stats.max_ms,stats.cpu/n,
+                     stats.pixels/n,stats.flushed/n,3*stats.flushed/n,stats.flush/n,
+                     stats.convert/n,stats.spi/n,
+                     unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                     unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+            stats={};
+            stats.start=stats.last=now;
+        }
+    }
     if(player_start_us_){
         player_cost_=int((esp_timer_get_time()-player_start_us_)/1000);
         player_start_us_=0;
@@ -353,14 +423,9 @@ void AvatarDisplay::RefreshComplete() {
         ESP_LOGI("Avatar", "%s: %.1f completed poses/s, %.0f RGB666 bytes/s, recent frame %d ms",
                  (current_mode_ & 1) ? "half" : "full", completed_ * 1e6 / window,
                  transfer_bytes_ * 1e6 / window, frame_cost_ms_);
-        if (current_mode_ >= 2 && completed_ > 0) {
-            ESP_LOGI("Avatar","Purple body: %" PRId64 " us CPU/pose, %u dirty pixels/pose",
-                     body_render_us_/completed_,body_dirty_pixels_/completed_);
-        }
         stats_start_us_ = now;
         completed_ = transfer_bytes_ = 0;
-        body_dirty_pixels_ = body_render_us_ = 0;
-    }
+        }
 }
 
 void AvatarDisplay::SetTextMode(bool enabled) {
@@ -499,7 +564,12 @@ void AvatarDisplay::Tick() {
         lv_obj_add_flag(notice_, LV_OBJ_FLAG_HIDDEN);
         notice_until_ = 0;
     }
-    if(music::active){LeaveOrb();PlayerTick(ms);return;}
+    if(music::active){
+        LeaveOrb();
+        if (purple_body_) {ReleasePurpleBody();current_mode_=-1;}
+        PlayerTick(ms);
+        return;
+    }
     if(player_){
         if(lv_screen_active()==player_)lv_screen_load(avatar_screen_?avatar_screen_:setup_screen_);
         lv_obj_delete(player_);player_=nullptr;player_next_=player_start_us_=0;
@@ -515,6 +585,7 @@ void AvatarDisplay::Tick() {
         preview_until_ = 0;
     if ((!show || recovery_) && ms >= preview_until_) {
         LeaveOrb();
+        if (purple_body_) {ReleasePurpleBody();current_mode_=-1;}
         if ((state == kDeviceStateStarting || state == kDeviceStateActivating) && !recovery_ &&
             !activation_prompt_ && boot_screen_) {
             if (lv_screen_active() != boot_screen_)
@@ -546,6 +617,7 @@ void AvatarDisplay::Tick() {
     const bool speaking =
         (state == kDeviceStateSpeaking && !app.IsSpeechAborted()) || state == kDeviceStateNotifying;
     if (visual == orb::Visual::Orb) {
+        if (purple_body_) {ReleasePurpleBody();current_mode_=-1;}
         const uint32_t wake = app.OrbWakeTime();
         const uint32_t transcript = app.OrbTranscriptTime();
         const uint32_t age = uint32_t(ms)-wake;
@@ -601,24 +673,19 @@ void AvatarDisplay::Tick() {
         completed_ = transfer_bytes_ = 0;
     }
     UpdateOverlays(ms, listening, !audio.IsPlaybackIdle());
+    if (current_mode_>=2) {
+        PurpleTick(now_us,speaking || listening);
+        return;
+    }
     if (ms < due_ms_ || pose_start_us_)
         return;
     if (!region_) {
-        if (current_mode_ >= 2) {
-            avatar::PurpleSettings settings;
-            {
-                std::lock_guard lock(purple_motion_mutex_);
-                settings = purple_settings_;
-            }
-            pose_.purple = purple_motion_.Step(ms, settings);
-        } else {
-            pose_ = motion_.Step(ms, avatar::AnimationSettings::Decode(motion_word_.load()),
-                                 CONFIG_ANIME_BREATH_AMPLITUDE_PX,
-                                 (current_mode_ & 1) ? CONFIG_ANIME_ARM_HALF_PX : CONFIG_ANIME_ARM_FULL_PX);
-        }
+        pose_ = motion_.Step(ms, avatar::AnimationSettings::Decode(motion_word_.load()),
+                             CONFIG_ANIME_BREATH_AMPLITUDE_PX,
+                             (current_mode_ & 1) ? CONFIG_ANIME_ARM_HALF_PX : CONFIG_ANIME_ARM_FULL_PX);
         sweep_start_us_ = now_us;
     }
-    aura::BodyBudget budget(CONFIG_ANIME_SPI_MHZ, speaking || (current_mode_>=2 && listening));
+    aura::BodyBudget budget(CONFIG_ANIME_SPI_MHZ, speaking);
     int changed = 0;
     while (budget.Available() && changed < 8) {
         const auto band = avatar::BodyRegion(current_mode_, region_);
@@ -638,11 +705,58 @@ void AvatarDisplay::Tick() {
         changed += pixels != 0;
         const auto cost=esp_timer_get_time()-before;
         budget.Charge(pixels,cost);
-        if (current_mode_>=2) {
-            body_dirty_pixels_+=pixels;
-            body_render_us_+=cost;
-        }
         ++region_;
+    }
+}
+
+void AvatarDisplay::PurpleTick(int64_t now,bool audio_busy) {
+    if (!purple_body_ || purple_published_ || now/1000<due_ms_)
+        return;
+    {
+        std::lock_guard lock(purple_motion_mutex_);
+        // A settings change discards the unpublished body and starts fresh.
+        if (region_ && rendered_version_!=purple_version_) region_=0;
+        if (!region_) {
+            rendered_version_=purple_version_;
+            pose_.purple=purple_motion_.Step(now/1000,purple_settings_);
+            // Keep the strongest secondary motion for a panel with more bandwidth.
+            const float gain=CONFIG_ANIME_SPI_MHZ<=10 ?
+                std::clamp(.90f-purple_transfer_us_/600000.f,.56f,.80f) : 1.f;
+            for (auto& hair:pose_.purple.hair) hair*=gain;
+            for (auto& arm:pose_.purple.arms) arm*=gain;
+            pose_.purple.dress*=gain;
+            if (!purple_perf_.start) purple_perf_.start=now;
+        }
+    }
+    auto& perf=purple_perf_;
+    const int mode=current_mode_;
+    const auto* neutral=Pixels(avatar::modes[mode].base);
+    const int64_t cutoff=now+(audio_busy ? 3500 : 6000);
+    const auto total=(avatar::PurpleBottom(mode)-avatar::PurpleTop(mode))/8;
+    do {
+        // Fabric/skin mask boundaries are shared by both backgrounds.
+        const int y=avatar::PurpleTop(mode)+region_*8;
+        avatar::ComposePurpleBand(neutral,purple_body_,purple_back_,mode,
+                                 pose_,{0,y,320,8},white_);
+        ++region_;
+    } while(region_<total && esp_timer_get_time()<cutoff);
+    if(region_<total) {
+        perf.cpu+=esp_timer_get_time()-now;
+        return;
+    }
+    purple_damage_->Build(purple_back_,frame_,mode);
+    region_=0;
+    // Never start another pose while this one is waiting for its refresh.
+    const int pause=std::clamp(purple_transfer_us_/8000,10,35);
+    due_ms_=now/1000+pause;
+    if (purple_damage_->Count()) {
+        purple_pose_pixels_=purple_damage_->Different();
+        purple_published_=esp_timer_get_time();
+        purple_damage_->Commit(purple_back_,frame_,[this](avatar::Rect r){Invalidate(r);});
+        perf.cpu+=esp_timer_get_time()-now;
+    } else if (!perf.poses) {
+        perf.start=now;
+        perf.cpu=0;
     }
 }
 

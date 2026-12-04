@@ -10,7 +10,7 @@ const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
 const orbDefaults={density:6,rotation:5,glow:6,breathing:5,response:6,size:9,quality:1,pulse:true,rings:true};
 const classicDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
-const purpleDefaults={...classicDefaults,breath_ds:45,hair_on:true,hair_ds:60,hair_pct:30,dress_on:true,dress_ds:55,dress_pct:25};
+const purpleDefaults={...classicDefaults,breath_ds:45,breath_pct:50,hand_ds:60,hand_pct:30,hair_on:true,hair_ds:60,hair_pct:25,dress_on:true,dress_ds:55,dress_pct:20};
 const motion={classic:{...classicDefaults},purple:{...purpleDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
@@ -249,6 +249,9 @@ try {
   {
   await evaluate("page('animation');$('breath_ds').value=24;$('hair_ds').value=80;$('dress_on').checked=false;$('hair_ds').oninput()");
   await until("state.animation.hair_ds===80 && !state.animation.dress_on");
+  assert.equal(await evaluate("$('dress_ds').disabled && $('dress_pct').disabled && !$('hair_ds').disabled"),true);
+  const ids=await evaluate("Array.from(document.querySelectorAll('[id]'),e=>e.id)");
+  assert.equal(new Set(ids).size,ids.length);
   assert.equal(await evaluate("$('hair_dsOut').textContent"),"8.0 s");
   await until("state.animation.breath_ds===24 && !state.animation_saved");
   assert.equal(saves,0);
@@ -362,7 +365,7 @@ try {
   await until("!state.tavily.key_saved && $('testSearch').disabled");
   await evaluate("page('animation')");
   assert.equal(await evaluate("Number($('breath_ds').value)"),24);
-  assert.equal(await evaluate("Number($('hand_pct').value)"),100);
+  assert.equal(await evaluate("Number($('hand_pct').value)"),30);
   assert.equal(await evaluate("Number($('hair_ds').value)===80 && !$('dress_on').checked"),true);
   await evaluate("page('advanced')");
   assert.equal(

@@ -60,6 +60,16 @@ def bank(source):
     return pixels, modes
 
 
+def foreground(purple):
+    chunks = []
+    for view, rows in (("full_body",208),("half_body",336)):
+        body = (purple/"black"/view/"body.rgba").read_bytes()
+        if len(body) != 320*rows*4:
+            raise ValueError(f"Invalid Purple foreground size in {view}")
+        chunks.append(body)
+    return b"".join(chunks)
+
+
 def pack(source, output):
     pixels, modes = bank(source)
     white, white_modes = bank(source.parent)
@@ -78,16 +88,20 @@ def pack(source, output):
     filename = "purple-" + hashlib.sha256(payload).hexdigest()[:12] + ".bin"
     extra = output / "extra"
     extra.mkdir(exist_ok=True)
-    for old in extra.glob("purple-*.bin"):
-        if old.name != filename:
-            old.unlink()
     (extra / filename).write_bytes(payload)
+    body = foreground(purple)
+    body_file = "purple-body-" + hashlib.sha256(body).hexdigest()[:12] + ".bin"
+    (extra / body_file).write_bytes(body)
+    for old in extra.glob("purple-*.bin"):
+        if old.name not in (filename,body_file):
+            old.unlink()
     modes.extend(purple_modes)
     (output / "companion_index.h").write_text(
         '#pragma once\n#include "avatar_math.h"\nnamespace avatar {\n'
         + f'inline constexpr int background_stride = {stride};\n'
         + f'inline constexpr int purple_stride = {len(black)};\n'
         + f'inline constexpr char purple_file[] = "{filename}";\n'
+        + f'inline constexpr char purple_body_file[] = "{body_file}";\n'
         + 'inline constexpr Mode modes[] = {\n' + ',\n'.join(modes) + '\n};\n}\n'
     )
 

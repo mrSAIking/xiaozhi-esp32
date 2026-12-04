@@ -18,8 +18,8 @@ struct MotionControl {
 };
 
 struct PurpleSettings {
-    MotionControl breath{true,45,100}, hands{true,40,100},
-                  hair{true,60,30}, dress{true,55,25};
+    MotionControl breath{true,45,50}, hands{true,60,30},
+                  hair{true,60,25}, dress{true,55,20};
     using Record = std::array<uint8_t,13>;
     bool Valid() const {
         return breath.Valid(80) && hands.Valid(100) && hair.Valid(120) && dress.Valid(120);
@@ -111,19 +111,19 @@ inline PurpleWeights PurpleGeometry(bool half, int x, int y) {
     };
 
     const float neck=smooth((v-325.f)/65.f);
-    const float shoulder=neck*span(inward,204,37,74)*(1-smooth((v-433.f)/155.f));
+    const float shoulder=neck*span(inward,207,30,53)*(1-smooth((v-425.f)/117.f));
     // Uniform lift and no horizontal expansion inside the embroidered A.
-    const float chest=neck*(1-smooth((v-449.f)/170.f))*span(across,0,68,108);
+    const float chest=neck*(1-smooth((v-449.f)/115.f))*span(across,0,60,79);
     const float ribs=chest*smooth((across-48.f)/48.f);
     const float reach=smooth((v-443.f)/525.f);
     const float cuff_center=180.f-78.f*reach;
-    const float arm=reach*span(inward,cuff_center,46,43)*(1-smooth((v-1118.f)/48.f));
+    const float arm=reach*span(inward,cuff_center,35,36)*(1-smooth((v-1118.f)/48.f));
     const float tips=smooth((v-430.f)/309.f)*(1-smooth((v-768.f)/56.f));
-    const float outer_hair=span(inward,163.f-98.f*smooth((v-450.f)/270.f),34,49);
-    const float front_locks=span(inward,251.f-9.f*smooth((v-480.f)/195.f),12,31);
+    const float outer_hair=span(inward,163.f-98.f*smooth((v-450.f)/270.f),28,38);
+    const float front_locks=span(inward,251.f-9.f*smooth((v-480.f)/195.f),10,24);
     // Constrain the hair contribution on overlapping sleeves and bodice.
     const float hair=tips*std::max(outer_hair,.57f*front_locks);
-    const float skirt_reach=smooth((v-696.f)/319.f);
+    const float skirt_reach=smooth((v-736.f)/279.f);
     const float skirt_width=92.f+126.f*smooth((v-690.f)/325.f);
     const float hem=1026.f-25.f*smooth((across-42.f)/183.f);
     const float dress=skirt_reach*(1-smooth((v-hem+6.f)/24.f))*

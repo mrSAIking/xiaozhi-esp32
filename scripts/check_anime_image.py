@@ -69,6 +69,12 @@ def check(build, table):
     filename = "purple-" + hashlib.sha256(purple).hexdigest()[:12] + ".bin"
     if classic not in (build/"xiaozhi.bin").read_bytes() or entries[filename][0] != purple:
         raise ValueError("Missing or mismatched character bank")
+    from pack_anime_assets import foreground
+    body = foreground(root/"purple")
+    body_name = "purple-body-" + hashlib.sha256(body).hexdigest()[:12] + ".bin"
+    if entries[body_name][0] != body:
+        raise ValueError("Missing or mismatched Purple foreground textures")
+    print(f"- Verified Purple foreground textures: {len(body):,} bytes")
     print(f"- Verified Classic {len(classic):,} and Purple {len(purple):,} bytes")
     app = by_offset[slots["ota_0"][0]]
     assets = by_offset[slots["assets"][0]]

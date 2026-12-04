@@ -96,10 +96,10 @@ inline Delta Offset(const Pose& p, int mode, int x, int y) {
         const int side=weights.side>0;
         // Shoulder lift follows breathing even with secondary arm sway off.
         // Blend overlapping material influences in the same inverse field.
-        const float arm=weights.arm*(1-.34f*weights.hair);
-        const float skirt=weights.dress*(1-.39f*weights.arm);
+        const float arm=weights.arm*(1-.60f*weights.hair);
+        const float skirt=weights.dress*(1-.57f*weights.arm);
         const float swing=motion.arms[side]*arm*(half ? 2.45f : 1.65f);
-        const float hair=motion.hair[side]*weights.hair*(half ? 4.4f : 3.7f);
+        const float hair=motion.hair[side]*weights.hair*(half ? 3.65f : 3.35f);
         const float dress=motion.dress*skirt*(half ? 3.7f : 3.2f);
         const float chest=-weights.side*motion.breath*weights.ribcage*(half ? 1.2f : .65f);
         const float lift=motion.breath*(weights.shoulder+.18f*arm)*(half ? 3.55f : 1.8f);
