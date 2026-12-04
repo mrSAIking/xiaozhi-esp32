@@ -306,6 +306,10 @@ void WifiConfigurationAp::SetAdvancedGroups(const std::vector<wifi_config::Group
 }
 
 void WifiConfigurationAp::BuildAdvancedGroups() {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    // Network provisioning is a dedicated page on the Aura dashboard.
+    return;
+#endif
     std::erase_if(advanced_groups_, [](const auto& group) { return group.id == "wifi"; });
     using namespace wifi_config;
     Field power{.id = "max_tx_power", .type = FieldType::Integer, .widget = Widget::Select,

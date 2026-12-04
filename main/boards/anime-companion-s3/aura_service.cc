@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <memory>
@@ -43,19 +44,9 @@ struct Zone {
     const char* name;
     const char* rule;
 };
-constexpr Zone zones[] = {{"Asia/Kolkata", "IST-5:30"},
-                          {"UTC", "UTC0"},
-                          {"Asia/Kathmandu", "NPT-5:45"},
-                          {"Asia/Dubai", "GST-4"},
-                          {"Asia/Tokyo", "JST-9"},
-                          {"Asia/Singapore", "SGT-8"},
-                          {"Europe/London", "GMT0BST,M3.5.0/1,M10.5.0/2"},
-                          {"Europe/Berlin", "CET-1CEST,M3.5.0,M10.5.0/3"},
-                          {"America/New_York", "EST5EDT,M3.2.0,M11.1.0"},
-                          {"America/Chicago", "CST6CDT,M3.2.0,M11.1.0"},
-                          {"America/Denver", "MST7MDT,M3.2.0,M11.1.0"},
-                          {"America/Los_Angeles", "PST8PDT,M3.2.0,M11.1.0"},
-                          {"Australia/Sydney", "AEST-10AEDT,M10.1.0,M4.1.0/3"}};
+constexpr Zone zones[] = {
+#include "aura_zones.inc"
+};
 const char* rule(const string& name) {
     for (auto z : zones)
         if (name == z.name)
@@ -89,9 +80,12 @@ struct Request {
     Job type = Job::None;
     Config settings;
     unsigned version = 0;
+    unsigned lookup = 0;
 };
 Request pending;
-bool working = false;
+unsigned lookup_id = 0;
+string lookup_status;
+string lookup_results = "[]";
 TaskHandle_t worker = nullptr;
 int64_t now() { return esp_timer_get_time() / 1000000; }
 bool coord(double lat, double lon) {
@@ -156,8 +150,8 @@ void load() {
                 cfg.zone = str(j.get(), "zone");
                 if (!rule(cfg.zone))
                     cfg.zone = "Asia/Kolkata";
-                cfg.lat = num(j.get(), "lat");
-                cfg.lon = num(j.get(), "lon");
+                cfg.lat = cJSON_GetNumberValue(field(j.get(), "lat"));
+                cfg.lon = cJSON_GetNumberValue(field(j.get(), "lon"));
                 cfg.enabled = flag(j.get(), "enabled");
                 cfg.automatic = flag(j.get(), "automatic");
                 cfg.h24 = flag(j.get(), "h24");
@@ -185,6 +179,9 @@ void sync(bool start, bool force = false) {
         ntp_running = esp_netif_sntp_init(&c) == ESP_OK;
     }
 }
+bool has_location(const Config& c) {
+    return coord(c.lat, c.lon) || !c.city.empty();
+}
 cJSON* clock_locked() {
     auto* j = cJSON_CreateObject();
     add(j, "zone", cfg.zone);
@@ -200,11 +197,20 @@ cJSON* clock_locked() {
     char value[64];
     for (auto pair : {std::pair{"time", cfg.h24 ? "%H:%M:%S" : "%I:%M:%S %p"},
                       {"date", "%Y-%m-%d"},
-                      {"weekday", "%A"},
-                      {"offset", "%z"}}) {
+                      {"weekday", "%A"}}) {
         if (strftime(value, sizeof(value), pair.second, &local))
             add(j, pair.first, value);
     }
+    tm utc{};
+    gmtime_r(&t, &utc);
+    int days = local.tm_year == utc.tm_year ? local.tm_yday - utc.tm_yday
+                                          : local.tm_year > utc.tm_year ? 1 : -1;
+    int minutes = 1440 * days + 60 * (local.tm_hour - utc.tm_hour) + local.tm_min - utc.tm_min;
+    number(j, "offset_minutes", minutes);
+    int magnitude = std::abs(minutes);
+    snprintf(value, sizeof(value), "UTC%c%02d:%02d", minutes < 0 ? '-' : '+', magnitude / 60,
+             magnitude % 60);
+    add(j, "offset", value);
     return j;
 }
 string escape(const string& in) {
@@ -225,9 +231,10 @@ string escape(const string& in) {
 Json fetch(const string& url, string& error, int& code) {
     string body;
     if (!ProviderRequest(url, body, code)) {
-        error = code == 401   ? "Invalid OpenWeather key"
+        error = code == 401   ? "OpenWeather HTTP 401: invalid key or activation pending"
                 : code == 429 ? "OpenWeather rate limit"
                 : code == 404 ? "Location unavailable"
+                : code == -2  ? "OpenWeather request timed out"
                 : code <= 0   ? "Internet or TLS connection unavailable"
                               : "OpenWeather service error";
         return parse("");
@@ -247,6 +254,8 @@ string lookup(Request r, string& results, string& weather, int& code) {
                                error, code);
         if (!locations)
             return error;
+        if (!cJSON_IsArray(locations.get()))
+            return "Invalid OpenWeather location list";
         Json list(cJSON_CreateArray(), cJSON_Delete);
         for (auto* p = locations->child; p; p = p->next) {
             double a = num(p, "lat"), b = num(p, "lon");
@@ -318,21 +327,29 @@ void process_weather() {
         if (pending.type != Job::None) {
             r = std::move(pending);
             pending = {};
-        } else if (cfg.enabled && !cfg.key.empty() && !cfg.city.empty() && now() >= next_fetch) {
+        } else if (cfg.enabled && !cfg.key.empty() && has_location(cfg) && now() >= next_fetch) {
             r = {Job::Fetch, cfg, generation};
         } else
             return;
-        working = true;
-        status = r.type == Job::Search ? "Searching" : "Updating";
+        if (r.type == Job::Search && r.lookup == lookup_id)
+            lookup_status = "Searching";
+        else if (r.type != Job::Search)
+            status = "Updating";
     }
     string results, weather;
     int code = 0;
     const auto started = timestamp();
     auto msg = lookup(r, results, weather, code);
     std::lock_guard lock(mu);
-    working = false;
     if (r.version != generation)
         return;
+    if (r.type == Job::Search) {
+        if (r.lookup == lookup_id) {
+            lookup_results = results.empty() ? "[]" : std::move(results);
+            lookup_status = msg;
+        }
+        return;
+    }
     status = msg;
     attempted = started;
     weather_http = code;
@@ -372,7 +389,7 @@ void Init() {
     load();
     if (cfg.enabled)
         status = cfg.key.empty()    ? "API key required"
-                 : cfg.city.empty() ? "City required"
+                 : !has_location(cfg) ? "City or coordinates required"
                                     : "Waiting for home Wi-Fi";
     setenv("TZ", rule(cfg.zone), 1);
     tzset();
@@ -389,6 +406,8 @@ void Online(bool connected) {
         if (changed) {
             ++generation;
             pending = {};
+            if (lookup_id && !connected)
+                lookup_status = "Home Wi-Fi disconnected. Search again once Aura reconnects.";
             next_fetch = 0;
             cached.clear();
         }
@@ -434,7 +453,7 @@ cJSON* Snapshot(bool home) {
     add(j, "weather_status",
         !cfg.enabled       ? "Disabled"
         : cfg.key.empty()  ? "API key required"
-        : cfg.city.empty() ? "City required"
+        : !has_location(cfg) ? "City or coordinates required"
         : !online          ? "Waiting for home Wi-Fi"
                            : status);
 
@@ -450,9 +469,12 @@ cJSON* Snapshot(bool home) {
         number(j, "weather_call_at", weather_call_at);
         add(j, "weather_error", weather_error);
     }
-    auto* list = cJSON_AddArrayToObject(j, "zones");
-    for (auto z : zones)
-        cJSON_AddItemToArray(list, cJSON_CreateString(z.name));
+    if (lookup_id) {
+        auto* result = cJSON_AddObjectToObject(j, "city_lookup");
+        number(result, "id", lookup_id);
+        add(result, "status", lookup_status);
+        cJSON_AddItemToObject(result, "results", parse(lookup_results).release());
+    }
     cJSON_AddItemToObject(j, "clock", clock_locked());
     cJSON_AddItemToObject(j, "cities", parse(choices).release());
     if (!cached.empty())
@@ -466,7 +488,7 @@ cJSON* Snapshot(bool home) {
     }
     return j;
 }
-const char* Command(const cJSON* j, bool home) {
+const char* Command(const cJSON* j, bool) {
     const auto action = str(j, "action");
     std::unique_lock lock(mu);
     auto c = cfg;
@@ -508,17 +530,29 @@ const char* Command(const cJSON* j, bool home) {
             return "Invalid location or units";
         c.lat = num(j, "lat");
         c.lon = num(j, "lon");
-        if ((field(j, "lat") || field(j, "lon")) && !coord(c.lat, c.lon))
+        if ((field(j, "lat") || field(j, "lon")) &&
+            (!cJSON_IsNumber(field(j, "lat")) || !cJSON_IsNumber(field(j, "lon")) ||
+             !coord(c.lat, c.lon)))
             return "Invalid coordinates";
         if (action != "weather") {
             if (!online)
                 return "Offline. Save settings and validate on home Wi-Fi.";
-            if (!worker || working || pending.type != Job::None)
-                return "Weather service busy";
+            if (!worker)
+                return "Weather service unavailable";
             if (c.key.empty() || c.city.empty())
                 return "Enter a key and city first";
-            pending = {action == "search" ? Job::Search : Job::Test, c, generation};
-            status = "Queued";
+            if (action == "search") {
+                const auto id = num(j, "lookup_id");
+                if (!std::isfinite(id) || id < 1 || id > 2147483647 || std::floor(id) != id)
+                    return "Invalid city lookup";
+                lookup_id = static_cast<unsigned>(id);
+                lookup_status = "Queued";
+                lookup_results = "[]";
+                pending = {Job::Search, c, generation, lookup_id};
+            } else {
+                pending = {Job::Test, c, generation};
+                status = "Queued";
+            }
             xTaskNotifyGive(worker);
             return nullptr;
         }
@@ -540,14 +574,15 @@ const char* Command(const cJSON* j, bool home) {
         ++generation;
         pending = {};
         cached.clear();
-        choices = "[]";
+        choices = lookup_results = "[]";
+        lookup_id = 0;
         next_fetch = last_update = provider_success = 0;
         weather_error.clear();
         weather_http = 0;
         attempted = 0;
         status = !c.enabled       ? "Disabled"
                  : c.key.empty()  ? "API key required"
-                 : c.city.empty() ? "City required"
+                 : !has_location(c) ? "City or coordinates required"
                  : online         ? "Waiting for update"
                                   : "Waiting for home Wi-Fi";
         if (worker)

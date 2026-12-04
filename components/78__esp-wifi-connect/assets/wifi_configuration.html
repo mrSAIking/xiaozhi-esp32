@@ -577,9 +577,10 @@ if (location.pathname === '/network' && window.parent !== window) {
         }
     </style>
 <style>
-html.aura,html.aura body{background:#161619;color-scheme:dark}
-html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;--accent-soft:#2a1d3e;--surface:#161619;--surface-muted:#1b1922;--border:#29292e;--border-strong:#39353f;--text:#fff;--text-muted:#a1a1aa;--danger:#ef4444;--success:#22c55e}
-.aura .page{max-width:none;padding:0}.aura .card{box-shadow:none;border:0;padding:12px}.aura .logo,.aura .tabs{display:none}.aura .app-header{justify-content:flex-end;margin:0}.aura body{padding:12px}
+html.aura,html.aura body{background:#1a1525;color-scheme:dark}
+html.aura{--radius:16px;--radius-sm:9px;--accent:#8b5cf6;--accent-hover:#7850cc;--accent-soft:#35244e;--surface:#1a1525;--surface-muted:#251d32;--border:#352b45;--border-strong:#524165;--text:#f4edff;--text-muted:#a9a0ba;--danger:#ef4444;--success:#22c55e}
+.aura .page{max-width:none;padding:0}.aura .card{box-shadow:none;border:0;padding:12px}.aura .logo,.aura .tabs{display:none}.aura .app-header{justify-content:flex-end;margin:0}.aura body{padding:8px}
+.aura .passwordWrap{position:relative}.aura .passwordWrap input{padding-inline-end:46px}.aura .passwordEye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--text-muted);width:38px;height:38px;padding:8px;display:grid;place-items:center;box-shadow:none}.aura .passwordEye:hover{color:var(--text);background:var(--accent-soft)}.aura .passwordEye svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7}
 </style><script>if(new URLSearchParams(location.search).has('panel'))document.documentElement.classList.add('aura')</script></head>
 <body>
     <!-- Loading overlay -->
@@ -2069,10 +2070,24 @@ html.aura{--radius:6px;--radius-sm:4px;--accent:#8b5cf6;--accent-hover:#7c3aed;-
             else {loadSavedList(); loadAPList();}
             if (urlParams.has('panel')) {
                 const field = document.getElementById('password');
-                const toggle = document.createElement('button');
-                toggle.type = 'button'; toggle.textContent = 'Show password';
-                toggle.onclick = () => {field.type = field.type === 'password' ? 'text' : 'password';toggle.textContent = field.type === 'password' ? 'Show password':'Hide password';};
-                field.after(toggle);
+                const wrap = document.createElement('div');
+                wrap.className = 'passwordWrap';
+                field.before(wrap);
+                wrap.append(field);
+                const eye = document.createElement('button');
+                eye.className = 'passwordEye';
+                eye.type = 'button';
+                eye.setAttribute('aria-label', 'Show entered password');
+                eye.setAttribute('aria-controls', field.id);
+                eye.setAttribute('aria-pressed', 'false');
+                eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>';
+                eye.onclick = () => {
+                    const show = field.type === 'password';
+                    field.type = show ? 'text' : 'password';
+                    eye.setAttribute('aria-label', show ? 'Hide entered password' : 'Show entered password');
+                    eye.setAttribute('aria-pressed', String(show));
+                };
+                wrap.append(eye);
             }
         });
 

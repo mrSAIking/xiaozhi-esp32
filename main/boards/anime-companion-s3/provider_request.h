@@ -11,7 +11,9 @@ struct Body {
 };
 inline bool ProviderRequest(const std::string& url, std::string& response, int& code,
                             const std::string& key = {}, const char* payload = nullptr) {
-    Body body{payload ? size_t(16384) : size_t(12288), {}, false};
+    // Direct geocoding includes large per-city local_names dictionaries.
+    const size_t limit = url.find("/geo/1.0/direct?") != std::string::npos ? 49152 : 16384;
+    Body body{limit, {}, false};
     esp_http_client_config_t c{};
     c.url = url.c_str();
     c.timeout_ms = 4500;
@@ -45,6 +47,10 @@ inline bool ProviderRequest(const std::string& url, std::string& response, int& 
     if (err == ESP_OK)
         err = esp_http_client_perform(client);
     code = client ? esp_http_client_get_status_code(client) : 0;
+#ifdef ESP_ERR_HTTP_EAGAIN
+    if (err == ESP_ERR_TIMEOUT || err == ESP_ERR_HTTP_EAGAIN)
+        code = -2;
+#endif
     if (client)
         esp_http_client_cleanup(client);
     if (err != ESP_OK || body.overflow || code != 200)

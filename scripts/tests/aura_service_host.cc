@@ -2,6 +2,7 @@
 #include <cassert>
 #include <iostream>
 #include <thread>
+#include <tuple>
 #include "aura_search.h"
 #include "music_catalog.h"
 #include "aura_service.cc"
@@ -69,7 +70,7 @@ int main() {
     mock_us += 721000000;
     reply_code = 401;
     process_weather();
-    assert(status == "Invalid OpenWeather key" && cached.empty());
+    assert(status.starts_with("OpenWeather HTTP 401") && cached.empty());
     reply_code = 429;
     mock_us += 91000000;
     process_weather();
@@ -97,6 +98,21 @@ int main() {
         strftime(buf, sizeof(buf), "%z", &t);
         assert(std::string(buf) == offset);
     }
+    for (auto [name, stamp, offset] : {
+             std::tuple<const char*, time_t, const char*>{"Asia/Kolkata", 1704067200, "+0530"},
+             {"Asia/Kathmandu", 1719792000, "+0545"},
+             {"America/St_Johns", 1704067200, "-0330"},
+             {"Australia/Sydney", 1704067200, "+1100"},
+             {"Australia/Sydney", 1719792000, "+1000"},
+             {"Europe/London", 1719792000, "+0100"}}) {
+        assert(!cmd(std::string(R"({"action":"time","h24":true,"automatic":false,"zone":")") +
+                    name + "\"}"));
+        tm local{};
+        localtime_r(&stamp, &local);
+        char value[16]{};
+        strftime(value, sizeof(value), "%z", &local);
+        assert(std::string(value) == offset);
+    }
     assert(!ntp_running);
     assert(!cmd(R"({"action":"sync"})"));
     assert(ntp_running);
@@ -107,6 +123,27 @@ int main() {
     assert(!cmd(
         R"({"action":"weather","enabled":false,"clear_key":true,"city":"","country":"","units":"imperial"})"));
     assert(cfg.key.empty());
+    const std::string draft(32, 'b');
+    const auto request_city = [&](int id) {
+        return cmd(R"({"action":"search","city":"London","country":"GB","units":"metric","lookup_id":)" +
+                   std::to_string(id) + R"(,"key":")" + draft + "\"}");
+    };
+    assert(!request_city(42));
+    geocode = R"([{"name":"London","country":"GB","lat":51.5,"lon":-0.12},{"name":"Bad","lon":0}])";
+    process_weather();
+    auto result = parse(snap());
+    const auto lookup = field(result.get(), "city_lookup");
+    assert(num(lookup, "id") == 42 && cJSON_GetArraySize(field(lookup, "results")) == 1);
+    assert(cfg.key.empty() && snap().find(draft) == std::string::npos);
+    assert(urls.back().find("London%2CGB") != std::string::npos);
+    assert(!request_city(43));
+    geocode = "[]";
+    process_weather();
+    result = parse(snap());
+    assert(cJSON_GetArraySize(field(field(result.get(), "city_lookup"), "results")) == 0);
+    assert(cmd(R"({"action":"weather","enabled":true,"city":"","country":"","lat":51.5,"units":"metric"})"));
+    assert(!cmd(R"({"action":"weather","enabled":true,"city":"","country":"","lat":51.5,"lon":-0.12,"units":"metric"})"));
+    assert(coord(cfg.lat, cfg.lon));
     // Leave HTTPS blocked, then change configuration on another task. The client
     // must remain responsive and the old HTTP response must never enter the cache.
     assert(

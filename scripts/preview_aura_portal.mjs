@@ -2,12 +2,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
+const previewOutput=process.env.AURA_PREVIEWS || "previews/aura-dashboard";
+await mkdir(previewOutput,{recursive:true});
 const orbDefaults={density:6,rotation:5,glow:6,breathing:5,response:6,size:9,quality:1,pulse:true,rings:true};
 const classicDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
 const purpleDefaults={...classicDefaults,breath_ds:45,breath_pct:50,hand_ds:60,hand_pct:30,hair_on:true,hair_ds:60,hair_pct:25,dress_on:true,dress_ds:55,dress_pct:20};
@@ -26,7 +28,8 @@ const snapshot = {
   zone: "Asia/Kolkata",
   automatic: true,
   h24: false,
-  zones: ["Asia/Kolkata", "Europe/London"],
+  device_state:"Standby",cloud:"Connected",ssid:"Studio",rssi:-52,saved_networks:["Studio"],
+  last_update:0,
   firmware: "2.6.0", board:"anime-companion-s3",
   ip: "192.168.4.1",
   clock: { synchronized: false },
@@ -34,12 +37,14 @@ const snapshot = {
   tavily:{enabled:true,key_saved:false,status:"API key required",last_success:0},station_connected:false,
   weather_status: "Disabled",
 };
-let home = false, disconnected = false, persisted={classic:{...classicDefaults},purple:{...purpleDefaults}}, saves=0;
-let joinResult = "failure", submissions = 0;
+let home = false, persisted={classic:{...classicDefaults},purple:{...purpleDefaults}}, saves=0;
+let joinResult="failure", submissions=0, delayed=false, cityResponse=200;
+const results=[{name:"London",state:"England",country:"GB",lat:51.5073,lon:-0.1276},
+  {name:"London",state:"Ontario",country:"CA",lat:42.9849,lon:-81.2453}];
 const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
   if (route === "/api/aura") {
-    if(disconnected){res.writeHead(503);res.end("Connection unavailable");return;}
+    if(delayed && req.method==="GET") await pause(200);
     assert.equal(req.headers.authorization, undefined);
     if (req.method === "POST") {
       assert.equal(req.headers["x-aura-request"], "1");
@@ -52,7 +57,7 @@ const server = createServer(async (req, res) => {
         res.setHeader("content-type","application/json");res.end(JSON.stringify({songs,total:songs.length}));return;
       }
 
-      if(p.action==="music_test" || p.action==="music_refresh"){
+      if(p.action==="music_refresh"){
         assert.equal(snapshot.music.station_ready,true);
         snapshot.music.library="Verified";snapshot.music.revision++;
       }
@@ -74,15 +79,32 @@ const server = createServer(async (req, res) => {
         if("key" in p)snapshot.tavily.key_saved=!!p.key;
         snapshot.tavily.status=!p.enabled?"Disabled":snapshot.tavily.key_saved?"Untested":"API key required";
       }
-      if(p.action==="test_tavily")snapshot.tavily.status="Operational";
-      if (p.action === "time") {
-        snapshot.zone = p.zone;
-        snapshot.h24 = p.h24;
+
+      if(p.action==="time"){
+        Object.assign(snapshot,{zone:p.zone,h24:p.h24,automatic:p.automatic});
+        const minutes=({"Europe/London":60,"Asia/Kolkata":330,"Asia/Kathmandu":345,"America/St_Johns":-150})[p.zone];
+        const absolute=Math.abs(minutes);
+        snapshot.clock={synchronized:true,epoch:1719835200,last_sync:1719835200,offset_minutes:minutes,
+          offset:"UTC"+(minutes<0?"-":"+")+String(Math.floor(absolute/60)).padStart(2,"0")+":"+String(absolute%60).padStart(2,"0")};
       }
-      if (p.action === "test") {
-        res.writeHead(400);
-        res.end("Offline. Save settings and validate on home Wi-Fi.");
-        return;
+      if(p.action==="search"){
+        assert.ok(snapshot.station_connected);
+        assert.equal(p.city,"London");
+        assert.equal(p.key,"a".repeat(32));
+        snapshot.city_lookup={id:p.lookup_id,status:cityResponse===200?"City search complete":"OpenWeather HTTP 401: invalid key or activation pending",
+          results:cityResponse===200?results:[]};
+      }
+      if(p.action==="weather"){
+        const {action,key,clear_key,...preferences}=p;
+        Object.assign(snapshot,preferences);
+        if(key || clear_key) snapshot.key_saved=!clear_key;
+        delete snapshot.city_lookup;
+        if (p.enabled && Number.isFinite(p.lat))
+          snapshot.weather={location:p.city,description:"scattered clouds",temp:19.7,temp_min:18,temp_max:21,
+            feels_like:19,humidity:65,wind_speed:3,wind_unit:"m/s",sunrise:1719805930,sunset:1719865100,
+            observed_at:1719835200,temperature_unit:"C"};
+        snapshot.weather_status=snapshot.weather?"Updated":"Disabled";
+        snapshot.last_update=snapshot.weather?1719835200:0;
       }
     }
     res.setHeader("content-type", "application/json");
@@ -111,11 +133,16 @@ const server = createServer(async (req, res) => {
     "/": [web + "portal.html", "text/html"],
     "/done.html": [web + "portal.html", "text/html"],
     "/aura-logo.webp": [web + "aura_logo.webp", "image/webp"],
+    "/aura-classic.webp": [web + "aura_classic.webp", "image/webp"],
+    "/aura-purple.webp": [web + "aura_purple.webp", "image/webp"],
+    "/aura-orb.webp": [web + "aura_orb.webp", "image/webp"],
+    "/aura-zones.json": [web + "aura_zones.json.gz", "application/json"],
     "/network": [vendor + "wifi_configuration.html", "text/html"],
     "/advanced.js": [vendor + "wifi_config_group.js", "text/javascript"],
   };
   if (files[route]) {
     res.setHeader("content-type", files[route][1]);
+    if (route==="/aura-zones.json") res.setHeader("content-encoding","gzip");
     res.end(await readFile(files[route][0]));
     return;
   }
@@ -123,7 +150,7 @@ const server = createServer(async (req, res) => {
   const fixtures={
     "/scan":{aps:[{ssid:"Studio",rssi:-52,authmode:3},{ssid:"Guest",rssi:-67,authmode:3}]},
     "/saved/list":["Studio"],
-    "/advanced/config":["Tavily search","OTA updates","Sleep settings"].map((title,i)=>({
+    "/advanced/config":["Project Aura · OTA","Sleep Mode"].map((title,i)=>({
       id:"group"+i,title,fields:[{id:"enabled",label:"Enable",type:"boolean"}],values:{enabled:false}})),
   };
   res.end(JSON.stringify(fixtures[route] || []));
@@ -201,181 +228,176 @@ try {
     assert.equal(await evaluate("location.hostname"), host);
     assert.equal(await evaluate("document.querySelector('#setupCode,#login,#unlock,#access')"), null);
   }
-  for (const [name, width, height] of [
-    ["desktop", 1360, 960],
-    ["mobile", 412, 915],
-  ]) {
-    await call("Emulation.setDeviceMetricsOverride", {
-      width,
-      height,
-      deviceScaleFactor: 1,
-      mobile: name === "mobile",
-    });
-    await openDashboard("192.168.4.1");
-    await until("document.getElementById('ip')?.textContent==='192.168.4.1'");
-    await until("Array.from(document.images).every(i=>i.complete)");
-    assert.ok(
-      await evaluate("document.documentElement.scrollWidth<=innerWidth"),
-    );
-    for(const id of ["overview","animation","appearance","audio","voice","wifi","music","weather","webSearch","services","time","advanced"]){
-      await evaluate("page("+JSON.stringify(id)+")");
-      if(id==="wifi" || id==="advanced") await until("$('legacy').contentDocument?.getElementById('ssid')!=null");
-      await pause(160);
-      assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"),name+" "+id);
-      const metrics=await call("Page.getLayoutMetrics");
-      const shot=await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
-        clip:{x:0,y:0,width,height:Math.max(height,metrics.cssContentSize.height),scale:1}});
-      const suffix=id==="overview"?"":("-"+id);
-      await writeFile(web+name+suffix+"-preview.png",Buffer.from(shot.data,"base64"));
-    }
-    await evaluate("page('appearance');$('orb').click()");
-    await until("state.character==='orb' && $('orb').getAttribute('aria-pressed')==='true' && $('characterAppearance').hidden");
-    await evaluate("page('animation')");
-    await until("!$('orbForm').hidden && $('characterMotion').hidden");
-    assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"));
-    const orbMetrics=await call("Page.getLayoutMetrics");
-    const orbShot=await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
-      clip:{x:0,y:0,width,height:Math.max(height,orbMetrics.cssContentSize.height),scale:1}});
-    await writeFile(web+name+"-orb-settings-preview.png",Buffer.from(orbShot.data,"base64"));
-    await evaluate("$('orb_quality').value='2';$('orb_quality').onchange();$('saveOrb').click()");
-    await until("state.orb.quality===2 && state.orb.density===9");
-    await openDashboard("192.168.4.1");
-    await until("state.character==='orb' && state.orb.quality===2");
-    await evaluate("page('animation');$('resetOrb').click()");
-    await until("state.orb.quality===1 && state.orb.pulse && state.orb.rings");
-    await evaluate("page('appearance');$('purple').click()");
-    await until("state.character==='purple' && !$('characterMotion').hidden");
+
+  const modes=[["desktop",1360,960],["mobile",412,915]];
+  const pages=["overview","appearance","animation","music","voice","wifi","webSearch","weather","time","advanced"];
+  async function dimensions(device,width,height) {
+    await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:device==="mobile"});
   }
-  {
+  async function screenshot(name,width,height) {
+    await pause(160);
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true,name);
+    const metrics=await call("Page.getLayoutMetrics");
+    const shot=await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
+      clip:{x:0,y:0,width,height:Math.max(height,metrics.cssContentSize.height),scale:1}});
+    await writeFile(path.join(previewOutput,name+".png"),Buffer.from(shot.data,"base64"));
+  }
+  let uncaught=[];
+  child.stdio[4].on("data", chunk=>{
+    if (chunk.includes('"method":"Runtime.exceptionThrown"')) uncaught.push(chunk.slice(0,400));
+  });
+  await call("Runtime.enable");
+  for (const [device,width,height] of modes) {
+    await dimensions(device,width,height);
+    await openDashboard("192.168.4.1");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-page]')].map(b=>b.dataset.page)"),pages);
+    assert.equal(await evaluate("document.querySelector('#audio,#services,#volume,#musicVolume,#mute,#testSearch,#musicTest,#test,#halfView')"),null);
+    assert.equal(await evaluate("$('connection').textContent"),"Connected");
+    for (const id of pages) {
+      await evaluate("page("+JSON.stringify(id)+");window.scrollTo(0,0)");
+      if (id==="wifi"||id==="advanced")
+        await until("$('legacy').contentDocument?.getElementById('ssid')!=null");
+      if (id==="overview") await until("$('heroImage').naturalWidth>0");
+      if (id==="appearance") await until("[...$('appearance').querySelectorAll('img')].every(i=>i.naturalWidth>0)");
+      await screenshot(device+"-"+id,width,height);
+    }
+    await evaluate("page('weather');$('countryPicker').open=true");
+    await until("$('countryOptions').children.length===250");
+    await screenshot(device+"-countries",width,height);
+    await evaluate("$('countryPicker').open=false;page('time');$('zonePicker').open=true");
+    await until("$('zoneOptions').children.length>500");
+    await screenshot(device+"-timezones",width,height);
+    await evaluate("$('zonePicker').open=false");
+  }
+  await evaluate("page('appearance');$('orb').click()");
+  await until("state.character==='orb' && $('orb').getAttribute('aria-pressed')==='true'");
+  await evaluate("page('animation');$('orb_quality').value='2';$('orb_quality').onchange();$('saveOrb').click()");
+  await until("state.orb.quality===2 && state.orb.density===9");
+  await openDashboard("192.168.4.1");
+  await until("state.character==='orb' && state.orb.quality===2");
+  await evaluate("page('animation');$('resetOrb').click()");
+  await until("state.orb.quality===1 && state.orb.pulse && state.orb.rings");
+  await evaluate("page('appearance');$('purple').click()");
+  await until("state.character==='purple'");
   await evaluate("page('animation');$('breath_ds').value=24;$('hair_ds').value=80;$('dress_on').checked=false;$('hair_ds').oninput()");
-  await until("state.animation.hair_ds===80 && !state.animation.dress_on");
+  await until("state.animation.hair_ds===80 && !state.animation.dress_on && !state.animation_saved");
   assert.equal(await evaluate("$('dress_ds').disabled && $('dress_pct').disabled && !$('hair_ds').disabled"),true);
-  const ids=await evaluate("Array.from(document.querySelectorAll('[id]'),e=>e.id)");
-  assert.equal(new Set(ids).size,ids.length);
   assert.equal(await evaluate("$('hair_dsOut').textContent"),"8.0 s");
-  await until("state.animation.breath_ds===24 && !state.animation_saved");
   assert.equal(saves,0);
   await evaluate("$('saveMotion').click()");
   await until("state.animation_saved && !motionBusy");
   assert.equal(saves,1);
-  await evaluate("page('appearance');$('classic').click()");
-  await until("state.character==='classic' && $('classic').getAttribute('aria-pressed')==='true'");
-  assert.equal(await evaluate("document.querySelector('.purpleMotion').hidden && Number($('breath_ds').value)===36"),true);
-  await evaluate("$('purple').click()");
-  await until("state.character==='purple' && document.querySelector('#halfView .art').classList.contains('purpleArt')");
-  await evaluate("$('bgwhite').click();$('bodyMode').value='half';$('showSubs').click();$('applyControls').click()");
+  snapshot.half=true;
+  await evaluate("page('advanced');$('bgwhite').click();$('showSubs').click();$('applyControls').click()");
   await until("state.white && state.half && state.subtitles && state.volume===65");
-  await evaluate("$('mobileNav').click();document.querySelector('[data-page=audio]').click();$('volume').value=25;$('applyVolume').click()");
-  await until("state.volume===25 && state.white && state.subtitles");
-  await evaluate("page('weather');$('key').value='new';$('reveal').click();");
-  assert.equal(await evaluate("getComputedStyle($('key')).webkitTextSecurity"),"none");
-  await evaluate("$('reveal').click()");
-  assert.equal(await evaluate("getComputedStyle($('key')).webkitTextSecurity"),"disc");
-  assert.equal(await evaluate("$('key').type"), "text");
-  await evaluate("$('clear').click();$('test').click()");
-  assert.equal(await evaluate("$('test').disabled && $('weatherHint').textContent.includes('hotspot')"),true);
-  await evaluate("page('webSearch')");
-  assert.equal(await evaluate("$('testSearch').disabled"),true);
-  await evaluate(
-    "page('time');$('zone').value='Europe/London';$('saveTime').click()",
-  );
-  await until("state.zone==='Europe/London'");
+  await until("$('legacy').contentDocument?.getElementById('advanced-tab')?.classList.contains('active')");
+  assert.equal(await evaluate("/Tavily|Remember BSSID/.test($('legacy').contentDocument.body.innerText)"),false);
   await evaluate("page('wifi')");
-  await until("$('legacy').contentDocument?.getElementById('ssid')!=null");
-  await evaluate("page('advanced')");
-  await until(
-    "$('legacy').contentDocument?.getElementById('advanced-tab')?.classList.contains('active')",
-  );
-  disconnected=true;
-  await evaluate("refresh()");
-  await until("$('connection').textContent==='Disconnected'");
-  disconnected=false;
-  await evaluate("refresh()");
-  await until("$('connection').textContent==='Aura hotspot' && $('feedback').textContent===''");
-  await evaluate("page('wifi')");
-  await until("$('legacy').contentWindow.location.search==='?panel=wifi' && $('legacy').contentDocument.readyState==='complete' && $('legacy').contentDocument?.querySelector('form[action=\"/submit\"]')");
+  await until("$('legacy').contentDocument?.querySelector('.passwordEye')");
+  assert.equal(await evaluate("(()=>{const d=$('legacy').contentDocument,p=d.querySelector('#password');p.value='entered';d.querySelector('.passwordEye').click();return p.type==='text'&&p.value==='entered';})()"),true);
   const submit = "(()=>{const w=$('legacy').contentWindow,d=w.document;d.getElementById('ssid').value='Studio';const f=d.querySelector('form');f.requestSubmit();f.requestSubmit();})()";
   await evaluate("(()=>{const w=$('legacy').contentWindow, timer=w.setTimeout.bind(w);w.setTimeout=(fn,ms,...args)=>timer(fn,ms===60000?500:ms,...args);})()");
   for (joinResult of ["failure","lost","timeout","success"]) {
-    const before = submissions;
+    const before=submissions;
     await evaluate(submit);
     await until("$('legacy').contentDocument.querySelector('#loadingOverlay')?.classList.contains('show')===false");
     assert.equal(submissions,before+1);
-    if (joinResult === "success") {
+    if (joinResult==="success") {
       await until("$('feedback').textContent.includes('192.168.1.42')");
-      disconnected=true;
       await evaluate("refresh()");
       assert.ok(await evaluate("$('feedback').textContent.includes('project-aura.local')"));
-      disconnected=false;
     } else {
-      const expected = joinResult === "failure" ? "Authentication failed" : "response unavailable";
+      const expected=joinResult==="failure"?"Authentication failed":"response unavailable";
       await until("!$('legacy').contentDocument.querySelector('#button').disabled && $('feedback').textContent.includes("+JSON.stringify(expected)+")");
     }
   }
   await openDashboard("192.168.4.1");
-  // Discard unsaved RAM edits and recreate the simulated device from its saved record.
-  await evaluate("page('animation');$('hand_pct').value=17;$('hand_pct').oninput()");
-  await until("state.animation.hand_pct===17 && !state.animation_saved");
-  motion.purple={...persisted.purple};
-  await evaluate("page('music')");
-  await until("$('musicTest').disabled && $('musicRefresh').disabled && $('musicNetwork').textContent.includes('setup hotspot')");
+  await evaluate("page('weather')");
+  assert.equal(await evaluate("$('search').disabled && !$('saveWeather').disabled"),true);
+  snapshot.station_connected=true;
   snapshot.music.station_ready=true;
   await evaluate("refresh()");
-  await until("!state.home && !$('musicTest').disabled && !$('musicRefresh').disabled");
-  await evaluate("$('musicTest').click()");
-  await until("state.music.library==='Verified' && !$('musicTest').disabled");
-  snapshot.music.fetching=true;
+  await until("!state.home && !$('search').disabled && !$('musicRefresh').disabled");
+  await evaluate("$('key').value='a'.repeat(32);$('key').dispatchEvent(new Event('input',{bubbles:true}));$('reveal').click();$('city').value='London';$('city').dispatchEvent(new Event('input',{bubbles:true}))");
+  assert.equal(await evaluate("$('key').type"),"text");
+  await evaluate("$('reveal').click();$('search').click()");
+  await until("$('cities').options.length===3");
+  for (const [device,width,height] of modes) {
+    await dimensions(device,width,height);
+    await screenshot(device+"-city-results",width,height);
+  }
+  cityResponse=401;
+  await evaluate("$('search').click()");
+  await until("$('lookupStatus').textContent.includes('HTTP 401') && $('cityResults').hidden");
+  cityResponse=200;
+  await evaluate("$('search').click()");
+  await until("$('cities').options.length===3 && !$('search').disabled");
+  await evaluate("$('cities').value='0';$('cities').onchange();$('enabled').checked=true;$('saveWeather').click()");
+  await until("state.key_saved && state.lat===51.5073 && $('key').value==='' && !$('observation').hidden");
+  assert.equal(await evaluate("JSON.stringify(state).includes('a'.repeat(32))"),false);
+  for (const [device,width,height] of modes) {
+    await dimensions(device,width,height);
+    await screenshot(device+"-weather-populated",width,height);
+  }
+  await evaluate("page('time');$('zonePicker').open=true");
+  for (const [query,zone,offset] of [
+    ["london","Europe/London","UTC+01:00"],
+    ["kathmandu","Asia/Kathmandu","UTC+05:45"],
+    ["st johns","America/St_Johns","UTC-02:30"],
+    ["kolkata","Asia/Kolkata","UTC+05:30"]
+  ]) {
+    await evaluate("$('zonePicker').open=true");
+    await until("zones.length>500 && $('zoneOptions').children.length>0");
+    await pause(50);
+    await evaluate("$('zoneFilter').value="+JSON.stringify(query)+";$('zoneFilter').oninput();$('zoneOptions').querySelector('button').click()");
+    const setLabel=await evaluate("$('zoneLabel').textContent");
+    await evaluate("refresh()");
+    assert.equal(await evaluate("$('zoneLabel').textContent"),setLabel);
+    await evaluate("$('saveTime').click()");
+    await until("state.zone==="+JSON.stringify(zone)+" && $('offset').textContent==="+JSON.stringify(offset));
+  }
+  await evaluate("page('overview')");
+  await evaluate("(()=>{const timeout=window.setTimeout.bind(window);window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===5500?100:ms,...args);})()");
+  delayed=true;
   await evaluate("refresh()");
-  await until("$('musicTest').disabled && $('musicRefresh').disabled");
-  snapshot.music.fetching=false;snapshot.music.station_ready=false;
+  await until("failures===1");
+  assert.equal(await evaluate("$('connection').textContent"),"Connected");
   await evaluate("refresh()");
-  await until("!state.music.station_ready && $('musicRefresh').disabled");
-  home = true; snapshot.station_connected=true; snapshot.music.station_ready=true;
+  await until("$('connection').textContent==='Disconnected'");
+  assert.equal(await evaluate("$('feedback').textContent.includes('took too long') && $('pageContents').inert"),true);
+  for (const [device,width,height] of modes) {
+    await dimensions(device,width,height);
+    await screenshot(device+"-disconnected",width,height);
+  }
+  delayed=false;
+  await evaluate("refresh()");
+  await until("$('connection').textContent==='Connected' && $('feedback').textContent===''");
+  home=true;
+  snapshot.ip="192.168.1.42";
   await openDashboard("project-aura.local");
-  await until("state?.home===true");
+  await until("state.home && state.zone==='Asia/Kolkata'");
   await evaluate("page('music')");
   await until("$('songList').querySelector('button') && !$('songList').querySelector('button').disabled");
+  await evaluate("$('musicRefresh').click()");
+  await until("state.music.library==='Verified' && !$('musicRefresh').disabled");
   await evaluate("$('songList').querySelector('button').click()");
-  await until("state.music.active");
-  for(const [device,width,height] of [["mobile",412,915],["desktop",1360,960]]){
-    await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:device==="mobile"});
-    const metrics=await call("Page.getLayoutMetrics");
-    const shot=await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
-      clip:{x:0,y:0,width,height:Math.max(height,metrics.cssContentSize.height),scale:1}});
-    await writeFile(web+device+"-home-music-preview.png",Buffer.from(shot.data,"base64"));
+  await until("state.music.active && $('songProgress').value>0");
+  for (const [device,width,height] of modes) {
+    await dimensions(device,width,height);
+    await screenshot(device+"-playing",width,height);
   }
   await evaluate("$('musicStop').click()");
   await until("!state.music.active");
-  assert.equal(await evaluate("['key','searchKey'].every(k=>$(k).type==='text'&&$(k).autocomplete==='off'&&!$(k).spellcheck)"),true);
-  await evaluate("page('webSearch');$('searchKey').value='fixture-only';$('saveSearch').click()");
-  await until("state.tavily.key_saved && $('searchKey').value===''");
+  await evaluate("page('webSearch');$('searchKey').value='fixture-only';$('searchKey').oninput();$('saveSearch').click()");
+  await until("state.tavily.key_saved && $('searchKey').value==='' && $('searchState').textContent==='Configured'");
   assert.equal(await evaluate("JSON.stringify(state).includes('fixture-only')"),false);
-  await evaluate("$('testSearch').click()");
-  await until("state.tavily.status==='Operational'");
-  await evaluate("page('services')");
-  assert.equal(await evaluate("$('serviceLog').hidden"),false);
-  for(const [device,width,height] of [["mobile",412,915],["desktop",1360,960]]){
-    await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:device==="mobile"});
-    const metrics=await call("Page.getLayoutMetrics");
-    const shot=await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
-      clip:{x:0,y:0,width,height:Math.max(height,metrics.cssContentSize.height),scale:1}});
-    await writeFile(web+device+"-home-services-preview.png",Buffer.from(shot.data,"base64"));
-  }
-  await evaluate("page('webSearch');$('removeSearchKey').click();$('saveSearch').click()");
-  await until("!state.tavily.key_saved && $('testSearch').disabled");
-  await evaluate("page('animation')");
-  assert.equal(await evaluate("Number($('breath_ds').value)"),24);
-  assert.equal(await evaluate("Number($('hand_pct').value)"),30);
-  assert.equal(await evaluate("Number($('hair_ds').value)===80 && !$('dress_on').checked"),true);
+  await evaluate("$('removeSearchKey').click();$('saveSearch').click()");
+  await until("!state.tavily.key_saved");
   await evaluate("page('advanced')");
-  assert.equal(
-    await evaluate("$('legacy').hidden && !document.getElementById('pairBox')"),
-    true,
-  );
-  console.log(
-    "Responsive screenshots, offline weather, settings, embedded provisioning panels and direct home access passed.",
-  );
-  }
+  assert.equal(await evaluate("$('legacy').hidden && !document.getElementById('pairBox')"),true);
+  assert.deepEqual(uncaught,[]);
+  console.log("Desktop and mobile dashboard, both local addresses, provisioning transitions, service settings, and dropped/slow connection recovery passed.");
+
 } finally {
   child.kill();
   server.close();

@@ -1,4 +1,6 @@
 import gzip
+import json
+import re
 import unittest
 from pathlib import Path
 from PIL import Image
@@ -9,6 +11,28 @@ WEB = Path(__file__).resolve().parents[2] / 'main/boards/anime-companion-s3/web'
 class AuraPortalAssets(unittest.TestCase):
     def test_embedded_page_matches_source(self):
         self.assertEqual(gzip.decompress((WEB/'aura_portal.html.gz').read_bytes()), (WEB/'portal.html').read_text(encoding='utf-8').encode())
+
+    def test_web_previews_use_separate_transparent_assets(self):
+        for character in ("classic", "purple", "orb"):
+            with Image.open(WEB / f"aura_{character}.webp") as art:
+                self.assertEqual(art.format, "WEBP")
+                self.assertGreaterEqual(art.width, 260)
+                self.assertGreaterEqual(art.height, 260)
+                self.assertEqual(art.mode, "RGBA")
+                minimum, maximum = art.getchannel("A").getextrema()
+                self.assertEqual(minimum, 0)
+                self.assertGreaterEqual(maximum, 250)
+
+    def test_zone_options_match_firmware_and_country_list_is_complete(self):
+        identifiers = json.loads(gzip.decompress((WEB / "aura_zones.json.gz").read_bytes()))
+        rules = (WEB.parent / "aura_zones.inc").read_text(encoding="ascii")
+        self.assertEqual(identifiers, re.findall(r'\{"([^"]+)", "', rules))
+        self.assertGreater(len(identifiers), 500)
+        self.assertIn("Asia/Kolkata", identifiers)
+        html = (WEB / "portal.html").read_text(encoding="utf-8")
+        codes = re.search(r'const isoCodes="([A-Z ]+)"', html)[1].split()
+        self.assertEqual(len(set(codes)), 249)
+        self.assertTrue({"AU", "GB", "IN", "JP", "US"} <= set(codes))
 
     def test_boot_pixels_and_preview_match(self):
         image = np.asarray(Image.open(WEB/'boot-preview.png'), dtype=np.uint16)

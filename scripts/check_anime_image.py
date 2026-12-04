@@ -67,7 +67,8 @@ def check(build, table):
     classic = character_bank(root/"aura")[0] + character_bank(root)[0]
     purple = character_bank(root/"purple/black")[0] + character_bank(root/"purple/white")[0]
     filename = "purple-" + hashlib.sha256(purple).hexdigest()[:12] + ".bin"
-    if classic not in (build/"xiaozhi.bin").read_bytes() or entries[filename][0] != purple:
+    executable = (build / "xiaozhi.bin").read_bytes()
+    if classic not in executable or entries[filename][0] != purple:
         raise ValueError("Missing or mismatched character bank")
     from pack_anime_assets import foreground
     body = foreground(root/"purple")
@@ -76,6 +77,13 @@ def check(build, table):
         raise ValueError("Missing or mismatched Purple foreground textures")
     print(f"- Verified Purple foreground textures: {len(body):,} bytes")
     print(f"- Verified Classic {len(classic):,} and Purple {len(purple):,} bytes")
+    web = root.parent / "main/boards/anime-companion-s3/web"
+    for name in ("aura_portal.html.gz", "aura_zones.json.gz", "aura_classic.webp",
+                 "aura_purple.webp", "aura_orb.webp"):
+        data = (web / name).read_bytes()
+        if data not in executable:
+            raise ValueError(f"Missing or stale embedded web asset {name}")
+        print(f"- Embedded {name}: {len(data):,} bytes")
     app = by_offset[slots["ota_0"][0]]
     assets = by_offset[slots["assets"][0]]
     for name, used in (("ota_0", app), ("ota_1", app), ("assets", assets)):

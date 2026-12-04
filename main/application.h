@@ -76,6 +76,8 @@ public:
     bool IsSpeechAborted() const { return aborted_.load(); }
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    enum class CloudLink { Waiting, Disconnected, OnDemand, Connected };
+    CloudLink GetCloudLink() const { return cloud_link_.load(); }
     uint32_t OrbWakeTime() const { return orb_wake_ms_.load(); }
     uint32_t OrbTranscriptTime() const { return orb_transcript_ms_.load(); }
 #endif
@@ -172,6 +174,7 @@ private:
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     void EndAuraConversation();
     std::atomic<bool> local_ack_{false};
+    std::atomic<CloudLink> cloud_link_{CloudLink::Waiting};
     std::atomic<uint32_t> orb_wake_ms_{0}, orb_transcript_ms_{0};
     bool finish_voice_turn_ = false;  // Main loop owns conversation transitions.
 #endif

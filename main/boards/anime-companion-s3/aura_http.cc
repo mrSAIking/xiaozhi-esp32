@@ -15,11 +15,20 @@
 #include "mcp_tools.h"
 #include "mdns.h"
 #include "wifi_manager.h"
+#include "ssid_manager.h"
 
 extern const uint8_t aura_html[] asm("_binary_aura_portal_html_gz_start");
 extern const uint8_t aura_html_end[] asm("_binary_aura_portal_html_gz_end");
 extern const uint8_t aura_logo[] asm("_binary_aura_logo_webp_start");
 extern const uint8_t aura_logo_end[] asm("_binary_aura_logo_webp_end");
+extern const uint8_t zones[] asm("_binary_aura_zones_json_gz_start");
+extern const uint8_t zones_end[] asm("_binary_aura_zones_json_gz_end");
+extern const uint8_t orb[] asm("_binary_aura_orb_webp_start");
+extern const uint8_t orb_end[] asm("_binary_aura_orb_webp_end");
+extern const uint8_t purple[] asm("_binary_aura_purple_webp_start");
+extern const uint8_t purple_end[] asm("_binary_aura_purple_webp_end");
+extern const uint8_t classic[] asm("_binary_aura_classic_webp_start");
+extern const uint8_t classic_end[] asm("_binary_aura_classic_webp_end");
 namespace {
 std::mutex server_mu;
 httpd_handle_t lan = nullptr;
@@ -59,6 +68,53 @@ esp_err_t Page(httpd_req_t* r) {
 esp_err_t Logo(httpd_req_t* r) {
     httpd_resp_set_type(r, "image/webp");
     return httpd_resp_send(r, (const char*)aura_logo, aura_logo_end - aura_logo);
+}
+struct StaticFile {
+    const char* url;
+    const uint8_t* start;
+    const uint8_t* end;
+};
+const StaticFile images[] = {{"/aura-classic.webp", classic, classic_end},
+                             {"/aura-purple.webp", purple, purple_end},
+                             {"/aura-orb.webp", orb, orb_end}};
+esp_err_t Preview(httpd_req_t* r) {
+    for (const auto& file : images) {
+        if (strcmp(r->uri, file.url) == 0) {
+            httpd_resp_set_type(r, "image/webp");
+            httpd_resp_set_hdr(r, "Cache-Control", "no-cache");
+            return httpd_resp_send(r, reinterpret_cast<const char*>(file.start), file.end - file.start);
+        }
+    }
+    return httpd_resp_send_404(r);
+}
+esp_err_t Zones(httpd_req_t* r) {
+    httpd_resp_set_type(r, "application/json");
+    httpd_resp_set_hdr(r, "Content-Encoding", "gzip");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-cache");
+    return httpd_resp_send(r, reinterpret_cast<const char*>(zones), zones_end - zones);
+}
+void AddNetworkState(cJSON* state) {
+    auto& app = Application::GetInstance();
+    switch (app.GetCloudLink()) {
+        case Application::CloudLink::Connected: cJSON_AddStringToObject(state, "cloud", "Connected"); break;
+        case Application::CloudLink::OnDemand: cJSON_AddStringToObject(state, "cloud", "Connects on demand"); break;
+        case Application::CloudLink::Disconnected: cJSON_AddStringToObject(state, "cloud", "Disconnected"); break;
+        default: cJSON_AddStringToObject(state, "cloud", "Awaiting activation"); break;
+    }
+    const char* modes[] = {"Starting", "Starting", "Wi-Fi setup", "Standby", "Connecting",
+                           "Listening", "Speaking", "Notification", "Updating", "Activating",
+                           "Audio test", "Device error"};
+    auto index = static_cast<unsigned>(app.GetDeviceState());
+    if (index < sizeof(modes) / sizeof(modes[0]))
+        cJSON_AddStringToObject(state, "device_state", modes[index]);
+    if (aura::IsOnline()) {
+        auto& wifi = WifiManager::GetInstance();
+        cJSON_AddStringToObject(state, "ssid", wifi.GetSsid().c_str());
+        cJSON_AddNumberToObject(state, "rssi", wifi.GetRssi());
+    }
+    auto* saved = cJSON_AddArrayToObject(state, "saved_networks");
+    for (const auto& network : SsidManager::GetInstance().GetSsidList())
+        cJSON_AddItemToArray(saved, cJSON_CreateString(network.ssid.c_str()));
 }
 esp_err_t Api(httpd_req_t* r) {
     bool home = Home(r);
@@ -123,7 +179,8 @@ esp_err_t Api(httpd_req_t* r) {
 
     voice::Snapshot(state);
     aura::AddAppearance(state);
-    aura::SearchSnapshot(state, home);
+    aura::SearchSnapshot(state, false);
+    AddNetworkState(state);
     }
     char* raw = cJSON_PrintUnformatted(state);
     cJSON_Delete(state);
@@ -147,6 +204,22 @@ esp_err_t Routes(httpd_handle_t s, bool home) {
         if (e != ESP_OK)
             return e;
     }
+    for (const auto& file : images) {
+        httpd_uri_t route{};
+        route.uri = file.url;
+        route.method = HTTP_GET;
+        route.handler = Preview;
+        auto result = httpd_register_uri_handler(s, &route);
+        if (result != ESP_OK)
+            return result;
+    }
+    httpd_uri_t zone_route{};
+    zone_route.uri = "/aura-zones.json";
+    zone_route.method = HTTP_GET;
+    zone_route.handler = Zones;
+    auto result = httpd_register_uri_handler(s, &zone_route);
+    if (result != ESP_OK)
+        return result;
     httpd_uri_t u{};
     u.uri = "/api/aura";
     u.method = HTTP_POST;
@@ -187,6 +260,7 @@ void Manage(void*) {
             if (ready && desired.load() && !lan) {
                 httpd_config_t c = HTTPD_DEFAULT_CONFIG();
                 c.stack_size = 7168;
+                c.max_uri_handlers = 10;
                 c.open_fn=localSocket;
                 c.max_open_sockets = 3;
                 c.lru_purge_enable = true;

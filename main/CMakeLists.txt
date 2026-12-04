@@ -1249,7 +1249,8 @@ idf_component_register(SRCS ${SOURCES}
 if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
     target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/boards/anime-companion-s3/wake/ack.ogg" BINARY)
     set(aura_web "${PROJECT_DIR}/main/boards/anime-companion-s3/web")
-    foreach(asset aura_boot.rgb565 aura_logo.webp aura_portal.html.gz)
+    foreach(asset aura_boot.rgb565 aura_logo.webp aura_portal.html.gz aura_zones.json.gz
+                  aura_classic.webp aura_purple.webp aura_orb.webp)
         target_add_binary_data(${COMPONENT_LIB} "${aura_web}/${asset}" BINARY)
     endforeach()
     set(avatar_root "${PROJECT_DIR}/character/aura")

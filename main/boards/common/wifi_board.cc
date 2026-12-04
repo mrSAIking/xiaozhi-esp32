@@ -16,6 +16,7 @@
 #include <esp_log.h>
 #include <esp_mac.h>
 #include <utility>
+#include <algorithm>
 
 #include <material_symbols.h>
 #include <wifi_manager.h>
@@ -67,6 +68,7 @@ void WifiBoard::StartNetwork() {
     config.advanced_groups = MakeXiaozhiPortalSettings();
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    std::erase_if(config.advanced_groups, [](const auto& group) { return group.id == "tavily"; });
     for (auto& group : config.advanced_groups) {
         if (group.id == "ota") group.title = "Project Aura · OTA";
     }

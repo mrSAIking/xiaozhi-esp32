@@ -610,7 +610,17 @@ void Application::InitializeProtocol() {
         protocol_ = std::make_unique<MqttProtocol>();
     }
 
-    protocol_->OnConnected([this]() { DismissAlert(); });
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    cloud_link_ = !ota_->HasMqttConfig() && ota_->HasWebsocketConfig()
+                      ? CloudLink::OnDemand : CloudLink::Disconnected;
+    protocol_->OnDisconnected([this]() { cloud_link_ = CloudLink::Disconnected; });
+#endif
+    protocol_->OnConnected([this]() {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        cloud_link_ = CloudLink::Connected;
+#endif
+        DismissAlert();
+    });
 
     protocol_->OnNetworkError([this](const std::string& message) {
         last_error_message_ = message;
