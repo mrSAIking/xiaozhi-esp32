@@ -234,6 +234,7 @@ const portalAdvanced = (() => {
             async save(values) {
                 try {
                     const response = await fetch('/advanced/submit', {
+                        signal: AbortSignal.timeout(8000),
                         method: 'POST',
                         headers: {'Content-Type': 'application/json', 'X-Aura-Request':'1'},
                         body: JSON.stringify({id: group.id, values})
@@ -278,15 +279,14 @@ const portalAdvanced = (() => {
                 updateButton();
             });
         });
-        form.addEventListener('submit', async event => {
-            event.preventDefault();
-            if (saving) return;
+        const saveSettings = async () => {
+            if (saving) return false;
             const edits = sections.map(section => ({section, values: section.changes()}))
                 .filter(({values}) => Object.keys(values).length);
-            if (!edits.length) return;
+            if (!edits.length) return true;
             feedback = '';
             showFeedback();
-            if (!edits.every(({section}) => section.validate())) return;
+            if (!edits.every(({section}) => section.validate())) return false;
 
             saving = true;
             updateButton();
@@ -300,7 +300,14 @@ const portalAdvanced = (() => {
             else if (!hasChanges()) feedback = 'settings_saved';
             showFeedback();
             updateButton();
+            return success && !hasChanges();
+        };
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            void saveSettings();
         });
+        if (new URLSearchParams(location.search).get('panel') === 'advanced')
+            window.auraSaveDeviceSettings = saveSettings;
         updateButton();
         form.hidden = false;
     }

@@ -78,12 +78,18 @@ def check(build, table):
     print(f"- Verified Purple foreground textures: {len(body):,} bytes")
     print(f"- Verified Classic {len(classic):,} and Purple {len(purple):,} bytes")
     web = root.parent / "main/boards/anime-companion-s3/web"
-    for name in ("aura_portal.html.gz", "aura_zones.json.gz", "aura_classic.webp",
-                 "aura_purple.webp", "aura_orb.webp"):
+    for name in ("aura_portal.html.gz", "aura_zones.json.gz"):
         data = (web / name).read_bytes()
         if data not in executable:
             raise ValueError(f"Missing or stale embedded web asset {name}")
         print(f"- Embedded {name}: {len(data):,} bytes")
+    for name in ("aura_classic.webp", "aura_purple.webp", "aura_orb.webp", "project-aura-logo.png"):
+        path = web / name
+        data = path.read_bytes()
+        key = f"web-{hashlib.sha256(data).hexdigest()[:16]}{path.suffix}"
+        if key not in entries or entries[key][0] != data or key.encode() not in executable:
+            raise ValueError(f"Missing or stale web image in assets partition: {name}")
+        print(f"- Assets partition {name}: {len(data):,} bytes")
     app = by_offset[slots["ota_0"][0]]
     assets = by_offset[slots["assets"][0]]
     for name, used in (("ota_0", app), ("ota_1", app), ("assets", assets)):

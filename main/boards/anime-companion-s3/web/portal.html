@@ -3,36 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0d0b14">
+  <meta name="theme-color" content="#171322">
   <title>Project Aura · Device settings</title>
 <style>
-:root{color-scheme:dark;--bg:#0d0b14;--sidebar:#211631;--panel:#1a1525;--surface:#251d32;--accent:#8b5cf6;--hi:#c084fc;--fg:#f4edff;--muted:#a9a0ba;--line:#352b45;--ok:#22c55e;--error:#ef4444;--radius:16px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
+:root{color-scheme:dark;--bg:#171322;--sidebar:#15111f;--panel:#241d32;--surface:#2d233d;--accent:#9333ea;--hi:#d8a4f5;--fg:#ffffff;--muted:#beb4cd;--line:#453651;--ok:#22c55e;--error:#ef4444;--radius:16px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
 *{box-sizing:border-box}body{margin:0}button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.48;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--hi);outline-offset:3px}[hidden]{display:none!important}img{display:block;max-width:100%}
 .layout{min-height:100vh;display:grid;grid-template-columns:244px minmax(0,1fr);max-width:1580px;margin:auto}.nav{display:grid;gap:4px}aside{display:flex;flex-direction:column;position:sticky;top:0;height:100dvh;overflow:auto;padding:32px 18px 20px;background:linear-gradient(150deg,var(--sidebar),#181124);border-right:1px solid var(--line)}.brand{width:160px;margin:0 auto 33px;border-radius:10px}.nav button{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;border:1px solid transparent;background:none;color:var(--muted);text-align:left;font-weight:560}.nav button:hover{background:#2d2041;color:var(--fg)}.nav button.active{background:linear-gradient(100deg,#4c2e76,#36234c);border-color:#674692;color:var(--fg)}svg.icon{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.nav button.active svg{color:#dfb8ff}.status{display:flex;align-items:center;gap:8px;padding:14px 10px 0;color:var(--muted);font-weight:600;font-size:13px;margin-top:auto;border-top:1px solid var(--line)}.status:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--error)}.status.online:before{background:var(--ok)}.status.pending:before{background:var(--muted)}.menuButton{display:none!important}.pane{min-width:0;padding:28px clamp(24px,4vw,54px) 44px}
 .top{font-size:13px;color:var(--muted);padding:0 0 14px;border-bottom:1px solid var(--line)}h1{font-size:clamp(26px,3vw,36px);line-height:1.12;letter-spacing:-.04em;margin:27px 0 20px}h2,legend{font-size:17px;font-weight:640;letter-spacing:-.025em;margin:0 0 8px}p{margin:6px 0 13px;color:var(--muted)}small{color:var(--muted)}.box,iframe{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 9px 28px #07040e40}.box{padding:20px;margin:0 0 14px}.box>*:last-child{margin-bottom:0}.grid,.motionGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.grid>*{min-width:0}.big{font-size:clamp(20px,2.3vw,27px);line-height:1.2;font-weight:650;letter-spacing:-.035em}.telemetry{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}.telemetry .box{margin:0}.telemetry h2{font-size:13px;color:#d0bedf;letter-spacing:0}.telemetry p{font-size:13px;overflow-wrap:anywhere}.eyebrow{font-weight:650;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
 .hero{min-height:270px;position:relative;display:flex;align-items:center;overflow:hidden;border:1px solid #7756ab;border-radius:20px;color:#fff;background:radial-gradient(ellipse at 76% 40%,#b37cea62,transparent 53%),linear-gradient(116deg,#392052,#60369b 57%,#8752ca);box-shadow:0 14px 34px #08051191}.hero:after{content:"";position:absolute;width:350px;height:350px;right:0;top:-27px;border-radius:100%;border:1px solid #ebd3ff46;box-shadow:0 0 0 30px #e1bcff0e,0 0 0 62px #e1bcff0c;pointer-events:none}.heroCopy{padding:28px clamp(20px,4vw,42px);position:relative;z-index:2;max-width:67%}.heroCopy h2{font-size:clamp(28px,5vw,55px);line-height:1.03;letter-spacing:-.055em;margin:10px 0 9px}.heroCopy p{color:#f5e3ff}.hero .art{position:absolute;width:43%;height:100%;right:1%;top:0;z-index:1;overflow:hidden}.hero .art img{width:100%;height:220%;object-fit:contain;object-position:center top;filter:drop-shadow(0 10px 16px #17072570);transform:translateY(3%)}.hero .art.orbArt img{height:100%;padding:12px;transform:none}.hero .stateBadge{display:inline-block;background:#231836a0;border:1px solid #d4a8ff55;border-radius:100px;padding:4px 11px;font-size:13px;color:#fff}
 dl{margin:0;overflow-wrap:anywhere}dl div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}dt{color:var(--muted)}dd{margin:0;text-align:right}.datum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 22px}.datum div{display:grid;gap:3px}.datum dd{text-align:left;font-weight:570}.link{padding:2px 0;background:none;border:0;color:#d9b9ff;text-align:left;text-decoration:underline;text-underline-offset:3px}
 label{display:block;font-size:14px;margin:12px 0 5px}input,select{width:100%;min-width:0;background:#150f20;border:1px solid #49395c;border-radius:9px;padding:9px 11px}input[type=checkbox],input[type=radio]{width:auto;accent-color:var(--accent);margin:0 5px 0 0}input[type=checkbox]{cursor:pointer}input[type=range]{display:block;padding:0;margin:10px 0 14px;accent-color:var(--accent);background:transparent;cursor:pointer}fieldset{border:0;min-width:0;margin:0;padding:0}.row,.actions{display:flex;align-items:center;gap:8px}.actions{margin-top:15px;flex-wrap:wrap}.row input{flex:1}.btn{padding:8px 13px;border:1px solid #534265;border-radius:9px;background:var(--surface);font-size:14px;font-weight:590;transition:background .14s,border-color .14s;color:var(--fg)}.btn:hover:not(:disabled){background:#37294a;border-color:#825da5}.primary{color:white;background:#6942bc;border-color:#a37aed}.primary:hover:not(:disabled){background:#794fcd}.feedback{padding:9px 13px;border:1px solid #664585;border-radius:10px;background:#291d3b;color:#ecdbff;font-size:14px}.feedback:empty{display:none}.feedback.error{border-color:#7c3f57;color:#ffb0bc}iframe{width:100%;min-height:180px;border:1px solid var(--line)}.stateBadge{font-weight:600}.switch{appearance:none!important;width:35px!important;height:21px;padding:0!important;position:relative;background:#312640!important;border:1px solid #5d4774;vertical-align:middle;border-radius:30px!important}.switch:after{content:"";position:absolute;width:13px;height:13px;top:3px;left:3px;border-radius:50%;background:#e6d5fc;transition:transform .14s}.switch:checked{background:#714bbf!important;border-color:#a37aed}.switch:checked:after{transform:translateX(14px)}.settingRow, .motionGrid header{display:flex;align-items:center;gap:9px}.motionGrid header h2{flex:1;margin:0}.motionGrid header svg{color:var(--hi)}.motionGrid label,#orbSliders label{display:flex;justify-content:space-between;gap:8px}.motionGrid small{display:block;margin:0 0 12px}output{font-variant-numeric:tabular-nums;color:#d9b5ff}.swatches{display:flex;gap:8px}.swatch{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:8px 10px}.swatch:has(:checked){border-color:var(--hi)}
-.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.look{display:grid;text-align:left;padding:0;border:1px solid #563e71;border-radius:var(--radius);background:radial-gradient(ellipse at 50% 38%,#694991 0,#422c5b 45%,#22172f 92%);color:var(--fg);overflow:hidden;transition:border-color .14s,background .14s}.look:hover,.look[aria-pressed=true]{border-color:#c084fc}.look[aria-pressed=true]{outline:1px solid #c084fc}.look .art{height:clamp(158px,26vw,315px);overflow:hidden;width:100%;position:relative}.look img{width:100%;height:155%;object-fit:contain;object-position:center top;transform:translateY(6%)}.look .orbArt img{height:100%;transform:none;padding:6%}.lookName{display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--panel);border-top:1px solid var(--line);padding:12px 14px;font-weight:650}.look[aria-pressed=true] .lookName:after{content:"Selected";color:#e5c4ff;font-size:12px}
-.player{background:radial-gradient(ellipse at 85% 0,#63419745,transparent 75%),var(--panel)}progress{display:block;width:100%;height:9px;appearance:none;border:0;border-radius:10px;background:#3d2e53;overflow:hidden}progress::-webkit-progress-bar{background:#3d2e53}progress::-webkit-progress-value{background:linear-gradient(90deg,#8b5cf6,#c084fc);border-radius:10px}progress::-moz-progress-bar{background:linear-gradient(90deg,#8b5cf6,#c084fc);border-radius:10px}.trackTime{display:flex;justify-content:space-between;margin:6px 0 0;color:var(--muted);font-variant-numeric:tabular-nums}.picker{position:relative}.picker summary{list-style:none;color:var(--fg);background:#150f20;border:1px solid #49395c;border-radius:9px;padding:9px 12px;cursor:pointer;overflow-wrap:anywhere}.picker summary:after{content:"⌄";float:right;color:var(--hi)}.picker[open] summary:after{content:"⌃"}.pickerPanel{position:absolute;z-index:4;inset-inline:0;top:100%;background:#211631;border:1px solid #634886;padding:8px;border-radius:10px;box-shadow:0 12px 34px #06040bc9}.choices{max-height:218px;overflow:auto;margin-top:5px}.choices button{display:block;width:100%;text-align:left;padding:7px 8px;border:0;border-radius:6px;background:transparent}.choices button:hover,.choices button[aria-pressed=true]{background:#452b64}.keyRow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}.resultText{margin:6px 0;font-size:13px}
+.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.look{display:grid;text-align:left;padding:0;border:1px solid #563e71;border-radius:var(--radius);background:radial-gradient(ellipse at 50% 38%,#694991 0,#422c5b 45%,#22172f 92%);color:var(--fg);overflow:hidden;transition:border-color .14s,background .14s}.look:hover,.look[aria-pressed=true]{border-color:#d8a4f5}.look[aria-pressed=true]{outline:1px solid #d8a4f5}.look .art{height:clamp(158px,26vw,315px);overflow:hidden;width:100%;position:relative}.look img{width:100%;height:155%;object-fit:contain;object-position:center top;transform:translateY(6%)}.look .orbArt img{height:100%;transform:none;padding:6%}.lookName{display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--panel);border-top:1px solid var(--line);padding:12px 14px;font-weight:650}.look[aria-pressed=true] .lookName:after{content:"Selected";color:#e5c4ff;font-size:12px}
+.picker{position:relative}.picker summary{list-style:none;color:var(--fg);background:#150f20;border:1px solid #49395c;border-radius:9px;padding:9px 12px;cursor:pointer;overflow-wrap:anywhere}.picker summary:after{content:"⌄";float:right;color:var(--hi)}.picker[open] summary:after{content:"⌃"}.pickerPanel{position:absolute;z-index:4;inset-inline:0;top:100%;background:#15111f;border:1px solid #634886;padding:8px;border-radius:10px;box-shadow:0 12px 34px #06040bc9}.choices{max-height:218px;overflow:auto;margin-top:5px}.choices button{display:block;width:100%;text-align:left;padding:7px 8px;border:0;border-radius:6px;background:transparent}.choices button:hover,.choices button[aria-pressed=true]{background:#452b64}.keyRow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}.resultText{margin:6px 0;font-size:13px}
 @media(max-width:1100px){.telemetry{grid-template-columns:repeat(2,minmax(0,1fr))}.datum{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){.layout{grid-template-columns:190px minmax(0,1fr)}aside{padding:24px 12px}.brand{width:142px}.pane{padding:22px}.lookName{font-size:13px}.look[aria-pressed=true] .lookName:after{content:"✓"}.hero{min-height:240px}}
 @media(max-width:620px){.layout{display:block}aside{height:auto;z-index:7;display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:11px 15px;border-right:0;border-bottom:1px solid var(--line);overflow:visible}.brand{width:115px;margin:0}.menuButton{display:flex!important;align-items:center;gap:5px}.nav{display:none;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));padding:4px 1px}.nav.open{display:grid}.status{grid-column:1/-1;border-top:0;padding:1px 0;margin:0}.pane{padding:14px 15px 35px}.top{display:none}.hero{min-height:205px}.hero .art img{height:173%;width:auto;min-width:100%;max-width:none;object-fit:cover}.hero .art.orbArt img{width:100%;height:100%;object-fit:contain}.heroCopy{padding:17px;max-width:65%}.heroCopy h2{font-size:32px}.telemetry{gap:9px;margin:11px 0}.box{padding:14px}.grid,.motionGrid{gap:10px}.gallery{gap:8px}.lookName{padding:8px 6px}.look .art{height:132px}.motionGrid{grid-template-columns:1fr}}
 @media(max-width:390px){.keyRow{grid-template-columns:1fr 1fr}.keyRow input{grid-column:1/-1}.lookName{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*:after{transition:none!important}}
+
+:root{--deep:#581c87;--neon:#c026f5;--input:#1e182a;--edge:#564366;--focus:#e5bdff;--active-start:#472661;--active-end:#731491;--hero-dark:#251a35;--hero-mid:#3e215c;--shadow:#0b071760;--glow:#c026f55e;--hero-copy:#f4ddfb;--ring:#e9a5ff;--fog:#42186060}
+html,body{overflow-x:clip}.layout{max-width:none;grid-template-columns:clamp(220px,17.15vw,287px) minmax(0,1fr)}
+aside{padding:26px clamp(14px,1.65vw,28px) 24px;background:var(--sidebar)}
+.brand{width:166px;height:auto;margin:0 auto 27px;border-radius:0}
+.nav{gap:4px}.nav button{font-size:clamp(15px,1.35vw,20px);gap:clamp(11px,1.4vw,24px);padding:clamp(10px,1.05vw,16px) 14px;color:var(--fg);border-radius:14px;font-weight:520}
+.nav button .icon{width:24px;height:24px;color:var(--hi)}.nav button:not(.active):hover{color:var(--hi);background:transparent}
+.nav button.active{background:radial-gradient(ellipse at 100% 115%,var(--neon),transparent 48%),linear-gradient(142deg,var(--active-start),var(--active-end));border-color:var(--edge);color:var(--fg);font-weight:650}
+.nav button.active .icon{color:var(--fg)}.status{align-self:stretch;justify-content:center;padding:10px 12px;border:1px solid var(--line);border-radius:18px;background:var(--panel);font-size:14px;color:var(--fg)}
+.status:before{width:11px;height:11px}.pane{padding:18px clamp(18px,2.05vw,38px) 32px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 0 12px;color:var(--muted);border-color:var(--line);font-size:clamp(14px,1.2vw,18px)}
+.topBrand,.topTools{display:flex;align-items:center;gap:14px}.topBrand strong{font-weight:650;color:var(--fg)}.hostLabel{padding-left:14px;border-left:1px solid var(--line)}
+.topTools .icon{width:23px;height:23px;color:var(--hi)}#topNetwork[data-connected=false]{color:var(--muted)}#topTime{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--fg);font-weight:640}.iconButton{border:1px solid transparent;border-radius:8px;padding:4px;background:transparent;display:grid;place-items:center}.iconButton:hover{background:var(--surface)}
+h1{font-size:clamp(31px,3.1vw,48px);margin:17px 0 9px;overflow-wrap:break-word}.pageIntro{font-size:clamp(15px,1.3vw,20px);margin:0 0 20px}
+.hero{height:clamp(226px,16.2vw,305px);min-height:0;isolation:isolate;border-color:var(--active-end);border-radius:19px;background:radial-gradient(ellipse at 66% 92%,var(--deep),transparent 51%),linear-gradient(118deg,var(--hero-mid),var(--hero-dark) 37%,var(--hero-dark));box-shadow:0 10px 24px var(--shadow)}
+.hero:after{content:none}.heroCopy{padding:20px clamp(23px,4.3vw,75px);max-width:70%;z-index:3}
+.heroCopy h2{font-size:clamp(35px,4.2vw,67px);line-height:1.02;margin:9px 0 13px}.heroCopy .eyebrow{color:var(--hi);font-size:clamp(13px,1.18vw,18px);letter-spacing:.13em}
+.heroCopy p{font-size:clamp(15px,1.35vw,23px);color:var(--hero-copy);margin:0 0 14px}.hero .stateBadge{display:inline-flex;align-items:center;gap:8px;background:var(--fog);border:1px solid var(--edge);padding:5px 12px}.stateBadge .icon{color:var(--hi);width:18px;height:18px}
+.hero .art{height:100%;width:41%;right:14%;overflow:visible;display:grid;justify-items:center;align-items:start;z-index:2}
+.hero .art img{height:auto;width:clamp(230px,20vw,338px);max-width:100%;object-fit:contain;position:absolute;top:2%;transform:none;filter:drop-shadow(0 0 16px var(--glow))}
+.hero .art.orbArt img{height:94%;width:100%;object-fit:contain;padding:0;top:3%;filter:drop-shadow(0 0 12px var(--glow))}
+.heroRing{position:absolute;width:clamp(254px,28vw,490px);aspect-ratio:1;left:65.5%;top:15%;transform:translateX(-50%);border:2px solid var(--ring);border-radius:50%;box-shadow:0 0 18px var(--neon),inset 0 0 15px var(--glow);opacity:.82}
+.heroWaves{position:absolute;bottom:-1px;left:0;width:100%;height:51%;z-index:1;filter:drop-shadow(0 0 7px var(--glow));pointer-events:none}
+.telemetry{gap:clamp(9px,1.25vw,23px);margin:17px 0 20px}.telemetry .box{display:flex;min-width:0;align-items:center;gap:clamp(9px,1.25vw,19px);text-align:left;padding:clamp(12px,1.3vw,22px);color:var(--fg);overflow-wrap:anywhere;transition:border-color .15s}.telemetry .box:hover{border-color:var(--hi)}
+.cardIcon{width:clamp(40px,4.4vw,73px);aspect-ratio:1;flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:linear-gradient(155deg,var(--surface),var(--panel));color:var(--hi)}.cardIcon .icon{width:58%;height:58%;stroke-width:1.8}
+.metricLabel,.metricDetail{display:block;color:var(--muted);line-height:1.3}.metricDetail{margin-top:4px;font-size:13px}#networkCard{font-size:clamp(16px,1.5vw,25px)}.telemetry .big{display:block;margin-top:4px;font-size:clamp(17px,1.7vw,27px)}
+.devicePanel h2,.sectionTitle{display:flex;align-items:center;gap:9px;font-size:clamp(17px,1.5vw,24px);font-weight:660}.devicePanel > h2 .icon,.sectionTitle>.icon{color:var(--hi);width:23px;height:23px}
+.devicePanel dl div{padding:10px 0;font-size:clamp(14px,1.18vw,19px)}.devicePanel dd{font-weight:590}.devicePanel dl div:last-child{padding-bottom:0}
+input,select,.picker summary{background:var(--input);border-color:var(--edge)}.btn{border-color:var(--edge)}.primary{background:linear-gradient(125deg,var(--deep),var(--accent));border-color:var(--accent)}.primary:hover:not(:disabled){background:var(--accent)}
+.box,iframe{border-radius:18px}.serviceStatus{display:inline-flex;align-items:center;gap:9px;padding:7px 11px;border:1px solid var(--line);border-radius:30px;background:var(--surface);font-weight:620}.serviceStatus:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--error)}.serviceStatus.online:before{background:var(--ok)}#libraryNote{margin:8px 0 0}
+#deviceSettingsFrame{display:block;width:100%;min-height:150px;border:0;border-radius:0;box-shadow:none;background:var(--panel)}
+@media(max-width:1080px){.layout{grid-template-columns:204px minmax(0,1fr)}.telemetry{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:730px){.layout{grid-template-columns:174px minmax(0,1fr)}.hero .art{right:7%;width:50%}.heroRing{left:68%}}
+@media(max-width:620px){
+ .layout{display:block}.pane{padding:12px 14px 26px}aside{padding:9px 14px;background:var(--sidebar)}.brand{width:112px;margin:0}.nav{gap:3px}.nav button{font-size:14px;padding:7px 10px}.nav button .icon{width:18px;height:18px}.status{justify-self:start;padding:3px 8px;border-radius:10px;font-size:11px}.status:before{width:7px;height:7px}
+ .top{font-size:12px;padding-bottom:8px;gap:5px}.topBrand,.topTools{gap:6px}.hostLabel{padding-left:6px}.topTools .icon{width:17px;height:17px}h1{margin-top:13px}.pageIntro{margin-bottom:12px}.hero{height:201px}.heroCopy{padding:14px;max-width:70%}.heroCopy h2{font-size:32px;max-width:200px;position:relative}.heroCopy p{font-size:13px;margin:0 0 9px}.hero .art{width:48%;right:0}.hero .art img{width:100%;height:auto;min-width:0;top:10%;object-fit:contain}.hero .art.orbArt img{top:3%;padding:6px}.heroRing{left:76%;width:220px;top:19%}.heroWaves{height:46%}
+ .telemetry{margin:10px 0 12px;gap:8px}.telemetry .box{gap:8px;padding:10px}.cardIcon{width:34px}.metricLabel,.metricDetail{font-size:11px}.telemetry .big,#networkCard{font-size:16px}.devicePanel dl div{padding:8px 0}
+}
+
 </style>
 </head>
 <body>
 <div class="layout">
 <aside>
-  <img class="brand" width="160" src="/aura-logo.webp" alt="Project Aura">
+  <img class="brand" width="166" src="/project-aura-logo.png" alt="Project Aura">
   <button id="mobileNav" class="btn menuButton" aria-expanded="false" aria-controls="nav"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18 M3 12h18 M3 18h18"/></svg> Menu</button>
   <nav class="nav" id="nav" aria-label="Device settings"><button data-page="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg>Overview</button><button data-page="appearance"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.1"/></svg>Appearance</button><button data-page="animation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Animation</button><button data-page="music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12 M9 17c-1-2-6-1-6 2s6 2 6-1 M20 14c-1-2-6-1-6 2s6 2 6-1"/></svg>Music</button><button data-page="voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg>Voice Control</button><button data-page="wifi"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1"/></svg>Wi-Fi</button><button data-page="webSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg>Web Search</button><button data-page="weather"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 0 9z"/></svg>Weather</button><button data-page="time"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2"/></svg>Date &amp; Time</button><button data-page="advanced"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8 M3 17h10m4 0h4 M9 4h4v6H9z M13 14h4v6h-4z"/></svg>Advanced</button></nav>
   <span class="status pending" id="connection" role="status">Connecting</span>
 </aside>
 <main class="pane">
-  <div class="top">Project Aura / Device settings</div>
-  <h1 id="heading">Overview</h1>
+  <header class="top">
+    <div class="topBrand"><strong>Project Aura</strong><span class="hostLabel">Local Host</span></div>
+    <div class="topTools"><span id="topNetwork" role="img" aria-label="Home Wi-Fi status"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8.2a16 16 0 0 1 20 0M5.4 12a11 11 0 0 1 13.2 0m-9.8 3.7a5.5 5.5 0 0 1 6.4 0"/><circle cx="12" cy="20" r="1"/></svg></span><span id="topTime">—</span>
+      <button class="iconButton" type="button" data-go="advanced" aria-label="Open Advanced settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9.7 3h4.6l.6 2.7 2 .9 2.4-1.2 2.3 4-1.8 1.8v2l1.8 1.8-2.3 4-2.4-1.1-2 .9-.6 2.7H9.7l-.6-2.7-2-.9-2.4 1.1-2.3-4 1.8-1.8v-2L2.4 9.4l2.3-4 2.4 1.2 2-.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  </header>
+  <h1 id="heading">Dashboard</h1>
+  <p id="pageIntro" class="pageIntro">Control and customize your Project Aura local host.</p>
   <p id="feedback" class="feedback" role="status"></p>
   <div id="pageContents" inert>
   <section id="done" hidden class="box">
@@ -43,18 +87,27 @@ label{display:block;font-size:14px;margin:12px 0 5px}input,select{width:100%;min
 
 <section id="overview" hidden>
   <article class="hero">
-    <div class="heroCopy"><span class="eyebrow">Project Aura</span><h2 id="viewMode">Your companion</h2><p id="deviceMode">Waiting for the device</p><span id="deviceState" class="stateBadge">Awaiting status</span></div>
+    <div class="heroCopy"><span class="eyebrow">PROJECT AURA</span><h2 id="viewMode">Your companion</h2><p>Local Host Control Center</p><span class="stateBadge"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg><span id="deviceState">Awaiting status</span></span></div>
+    <span class="heroRing" aria-hidden="true"></span>
+    <svg class="heroWaves" viewBox="0 0 1100 118" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="waveFill" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#9333EA" stop-opacity=".62"/><stop offset="1" stop-color="#581C87" stop-opacity=".2"/></linearGradient>
+    <linearGradient id="waveEdge"><stop stop-color="#C026F5" stop-opacity="0"/><stop offset=".36" stop-color="#DB86FF"/><stop offset=".61" stop-color="#9333EA" stop-opacity=".13"/><stop offset=".87" stop-color="#C026F5"/><stop offset="1" stop-color="#C026F5" stop-opacity=".15"/></linearGradient></defs>
+    <path d="M0 112 C124 114 209 107 307 115 S416 32 506 55 S626 138 732 110 S818 80 892 93 S1006 11 1100 41 V118 H0Z" fill="url(#waveFill)"/>
+    <path d="M0 112 C124 114 209 107 307 115 S416 32 506 55 S626 138 732 110 S818 80 892 93 S1006 11 1100 41" fill="none" stroke="url(#waveEdge)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <path d="M34 116 C214 107 302 140 394 95 S509 79 584 104 S694 116 762 97 S868 65 924 110 S1009 44 1100 65 V118H34Z" fill="url(#waveFill)" opacity=".48"/>
+  </svg>
     <div class="art" id="portrait"><img id="heroImage" width="294" height="920" alt=""></div>
   </article>
   <div class="telemetry">
-    <article class="box"><h2>Local time</h2><div class="big" id="clockCard">—</div><p id="zoneCard">—</p><button class="link" data-go="time">Date &amp; Time</button></article>
-    <article class="box"><h2>Weather</h2><div class="big" id="weatherCard">—</div><p id="weatherCity">—</p><button class="link" data-go="weather">Weather settings</button></article>
-    <article class="box"><h2>Wake phrase</h2><div class="big" id="wakeCard">—</div><p id="wakeStatus">—</p><button class="link" data-go="voice">Voice Control</button></article>
-    <article class="box"><h2>Home Wi-Fi</h2><div class="big" id="networkCard">—</div><p id="networkName"></p><button class="link" data-go="wifi">Wi-Fi settings</button></article>
+    <button type="button" class="box" data-go="time"><span class="cardIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v5.7l3.7 2.3"/></svg></span><span><span class="metricLabel">Local Time</span><span class="big" id="clockCard">—</span><span class="metricDetail" id="zoneCard"></span></span></button>
+    <button type="button" class="box" data-go="weather"><span class="cardIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.1 18h12.2a4 4 0 0 0 .4-8 5.9 5.9 0 0 0-11.4-1.2A4.7 4.7 0 0 0 6.1 18Z"/></svg></span><span><span class="metricLabel">Weather</span><span class="big" id="weatherCard">—</span><span class="metricDetail" id="weatherCity"></span></span></button>
+    <button type="button" class="box" data-go="voice"><span class="cardIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg></span><span><span class="metricLabel">Wake Phrase</span><span class="big" id="wakeCard">—</span><span class="metricDetail" id="wakeStatus"></span></span></button>
+    <button type="button" class="box" data-go="wifi"><span class="cardIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8.2a16 16 0 0 1 20 0M5.4 12a11 11 0 0 1 13.2 0m-9.8 3.7a5.5 5.5 0 0 1 6.4 0"/><circle cx="12" cy="20" r="1"/></svg></span><span><span class="metricLabel">Home Wi-Fi</span><span class="big" id="networkCard">—</span><span class="metricDetail" id="networkName"></span></span></button>
   </div>
-  <article class="box"><h2>Device information</h2><dl class="datum">
-    <div><dt>Local IP</dt><dd id="ip">—</dd></div><div><dt>Internal RAM available</dt><dd id="internalFree">—</dd></div><div><dt>PSRAM available</dt><dd id="psramFree">—</dd></div>
-    <div><dt>Firmware</dt><dd id="ver">—</dd></div><div><dt>Xiaozhi cloud</dt><dd id="cloud">—</dd></div><div><dt>Internet reachability</dt><dd id="internet">—</dd></div>
+  <article class="box devicePanel"><h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/></svg>Device Information</h2><dl>
+    <div><dt>Local IP address</dt><dd id="ip">—</dd></div>
+    <div><dt>Firmware and build ID</dt><dd id="ver">—</dd></div>
+    <div><dt>Free internal RAM / PSRAM</dt><dd><span id="internalFree">—</span> / <span id="psramFree">—</span></dd></div>
   </dl></article>
 </section>
 <section id="appearance" hidden><div class="gallery"><button id="classic" class="look" aria-pressed="false"><span class="art "><img src="/aura-classic.webp" alt="" loading="lazy"></span><span class="lookName">Aura Classic</span></button><button id="purple" class="look" aria-pressed="false"><span class="art "><img src="/aura-purple.webp" alt="" loading="lazy"></span><span class="lookName">Aura Purple</span></button><button id="orb" class="look" aria-pressed="false"><span class="art orbArt"><img src="/aura-orb.webp" alt="" loading="lazy"></span><span class="lookName">Aura Orb</span></button></div></section>
@@ -76,16 +129,15 @@ label{display:block;font-size:14px;margin:12px 0 5px}input,select{width:100%;min
           </article></section>
 
 <section id="music" hidden>
-  <article class="box player"><p class="eyebrow">Now playing</p><h2 id="trackName">No track playing</h2><p id="playStatus"></p>
-    <progress id="songProgress" max="100" value="0" aria-label="Playback progress"></progress>
-    <div class="trackTime"><span id="songElapsed">0:00</span><span id="songDuration">—</span></div>
-    <div class="actions"><button class="btn" id="musicStop">Stop playback</button></div></article>
-  <article class="box"><h2>Music library</h2><label for="filterSongs">Search by title or artist</label><input id="filterSongs" type="search" maxlength="128">
-    <dl id="songList"></dl><div class="actions"><button class="btn" id="prevSongs">Previous</button><span id="songPage"></span><button class="btn" id="nextSongs">Next</button></div></article>
-  <article class="box"><h2>GitHub catalog</h2><label><input type="checkbox" class="switch" id="musicOn"> Enable GitHub music</label>
-    <label for="libraryURL">Manifest URL</label><input id="libraryURL" type="url" maxlength="550" spellcheck="false" placeholder="https://raw.githubusercontent.com/owner/repo/main/songs.json">
-    <div class="actions"><button class="btn primary" id="musicSave">Save settings</button><button class="btn" id="musicRefresh">Refresh library</button></div>
-    <p id="musicNetwork"></p><p id="libraryStatus" aria-live="polite"></p></article>
+  <article class="box">
+    <h2>GitHub Catalog</h2>
+    <p><span id="catalogStatus" class="serviceStatus" role="status">Not Connected</span></p>
+    <label><input type="checkbox" class="switch" id="musicOn"> GitHub Music</label>
+    <label for="libraryURL">Manifest URL</label>
+    <input id="libraryURL" type="url" maxlength="550" spellcheck="false" placeholder="https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json">
+    <div class="actions"><button class="btn primary" id="musicSave">Save settings</button><button class="btn" id="musicRefresh">Refresh catalog</button></div>
+    <p id="libraryNote"></p>
+  </article>
 </section>
 <section id="voice" hidden>
 
@@ -124,10 +176,9 @@ label{display:block;font-size:14px;margin:12px 0 5px}input,select{width:100%;min
       <div><label for="countryPicker">Country</label><details class="picker" id="countryPicker"><summary id="countryLabel">All countries</summary><div class="pickerPanel"><input id="countryFilter" type="search" placeholder="Search countries" aria-label="Search countries"><div id="countryOptions" class="choices"></div></div></details></div>
       <div><label for="city">City</label><input id="city" maxlength="80" autocomplete="off" placeholder="Search by city name"></div>
     </div>
-    <div class="actions"><button id="search" class="btn">Find cities</button><button id="locate" class="btn">Use my location</button></div>
+    <div class="actions"><button id="search" class="btn">Find cities</button></div>
     <p id="lookupStatus" class="resultText" role="status"></p>
     <div id="cityResults" hidden><label for="cities">Matching locations</label><select id="cities"></select></div>
-    <div class="grid"><div><label for="lat">Latitude</label><input id="lat" type="number" step="any" min="-90" max="90" placeholder="Optional"></div><div><label for="lon">Longitude</label><input id="lon" type="number" step="any" min="-180" max="180" placeholder="Optional"></div></div>
     <label for="units">Temperature units</label><select id="units"><option value="metric">Celsius</option><option value="imperial">Fahrenheit</option></select>
     <div class="actions"><button id="saveWeather" class="btn primary">Save settings</button></div>
     <dl><div><dt>Service status</dt><dd id="service">—</dd></div><div><dt>Last update</dt><dd id="lastWeather">—</dd></div></dl>
@@ -149,8 +200,16 @@ label{display:block;font-size:14px;margin:12px 0 5px}input,select{width:100%;min
     <fieldset><legend>Character background</legend><div class="swatches"><label class="swatch"><input type="radio" name="bg" id="bgblack">Black</label><label class="swatch"><input type="radio" name="bg" id="bgwhite">White</label></div></fieldset>
     <label><input class="switch" id="showSubs" type="checkbox"> Show subtitles</label>
     <div class="actions"><button class="btn primary" id="applyControls">Save display preferences</button></div></article>
-  <p id="advancedHome" hidden>Open the setup hotspot using the device’s Settings button to manage OTA, language and sleep settings.</p>
-  <button class="btn primary actions" id="returnAura" hidden>Save &amp; Return to Aura</button>
+  <article class="box" id="deviceSettings">
+    <h2 class="sectionTitle">Device Settings</h2>
+    <p id="advancedHome" hidden>Press the Settings button and join Aura’s temporary hotspot to edit OTA, Sleep Mode, and language.</p>
+    <iframe id="deviceSettingsFrame" title="Device settings" hidden></iframe>
+  </article>
+  <article class="box" id="settingsMode" hidden>
+    <h2>Settings Mode</h2>
+    <p>Finish configuration and return to your AI companion.</p>
+    <button class="btn primary" id="returnAura">Save &amp; Return to Aura</button>
+  </article>
 </section>
   <iframe id="legacy" title="Network and system configuration" hidden></iframe>
   </div>
@@ -164,7 +223,7 @@ const pages = ["overview","appearance","animation","music","voice","wifi","webSe
 const names = {classic:"Aura Classic",purple:"Aura Purple",orb:"Aura Orb"};
 const edited = new Map();
 const mark = group => edited.set(group,(edited.get(group) || 0)+1);
-let state, section="overview", connected=false, failures=0, inFlight=false, writing=0, writes=0;
+let state, section="overview", connected=false, returning=false, failures=0, inFlight=false, writing=0, writes=0;
 let pollTimer, provisioning="", clockAnchor;
 function message(text="",error=false) {
   $("feedback").textContent=text;
@@ -173,7 +232,7 @@ function message(text="",error=false) {
 function link(up) {
   if (up) failures=0;
   connected=up;
-  $("connection").textContent=up?"Connected":"Disconnected";
+  $("connection").textContent=up?"Connected":"Not Connected";
   $("connection").classList.toggle("online",up);
   $("connection").classList.remove("pending");
   $("pageContents").inert=!up;
@@ -198,8 +257,8 @@ async function request(path, init={}, millis=5500) {
     clearTimeout(timer);
   }
 }
-async function api(payload, readOnly=false) {
-  const write=payload && !readOnly;
+async function api(payload) {
+  const write=Boolean(payload);
   if (write) {++writes;++writing;}
   try {
     return await request("/api/aura", {
@@ -217,15 +276,13 @@ window.auraNetworkRequest=(path, opts={})=>{
   return fetch(url,{...opts,redirect:"error",headers:{...opts.headers,"X-Aura-Request":"1"}});
 };
 function showFrame() {
-  const id=section;
-  const frame=$("legacy");
-  const show=state && !state.home && (id==="wifi" || id==="advanced");
-  frame.hidden=!show;
-  if (show) {
-    const src="/network?panel="+id;
-    if (frame.getAttribute("src")!==src) {
-      $(id).append(frame);
-      frame.src=src;
+  for (const [pageId,frameId] of [["wifi","legacy"],["advanced","deviceSettingsFrame"]]) {
+    const frame=$(frameId);
+    const show=state && !state.home && section===pageId;
+    frame.hidden=!show;
+    if (show && !frame.getAttribute("src")) {
+      if (pageId==="wifi") $("wifi").append(frame);
+      frame.src="/network?panel="+pageId;
     }
   }
 }
@@ -240,25 +297,30 @@ function page(id) {
     else button.removeAttribute("aria-current");
   }
   const button=document.querySelector('[data-page="'+id+'"]');
-  $("heading").textContent=button?button.textContent.trim():"Connection complete";
+  $("heading").textContent=id==="overview"?"Dashboard":button?button.textContent.trim():"Connection complete";
+  $("pageIntro").hidden=id!=="overview";
   $("nav").classList.remove("open");
   $("mobileNav").setAttribute("aria-expanded","false");
   showFrame();
-  if (id==="music" && connected) showSongs();
   if (id==="time" && connected) loadZones();
 }
 $("mobileNav").onclick=()=> $("mobileNav").setAttribute("aria-expanded", $("nav").classList.toggle("open"));
 for (const button of document.querySelectorAll("[data-page],[data-go]")) {
   button.onclick=()=>{message();page(button.dataset.page||button.dataset.go);window.scrollTo(0,0);};
 }
-let frameObserver;
-$("legacy").onload=()=>{
-  frameObserver?.disconnect();
-  const content=$("legacy").contentDocument?.querySelector(".page");
-  if (!content) return;
-  frameObserver=new ResizeObserver(()=>{$("legacy").style.height=Math.ceil(content.getBoundingClientRect().height+28)+"px";});
-  frameObserver.observe(content);
-};
+for (const id of ["legacy","deviceSettingsFrame"]) {
+  const frame=$(id);
+  let observer;
+  frame.onload=()=>{
+    observer?.disconnect();
+    const content=frame.contentDocument?.querySelector(".page");
+    if (!content) return;
+    observer=new ResizeObserver(()=>{
+      frame.style.height=Math.ceil(content.getBoundingClientRect().height+(id==="legacy"?28:14))+"px";
+    });
+    observer.observe(content);
+  };
+}
 function stamp(epoch) {
   if (!epoch) return "—";
   const date=new Date(epoch*1000);
@@ -267,7 +329,7 @@ function stamp(epoch) {
   catch {style.timeZone="UTC";return new Intl.DateTimeFormat(undefined,style).format(date)+" UTC";}
 }
 async function act(btn,payload,fill=false) {
-  if (!connected || writing || btn.classList.contains("busy")) return;
+  if (!connected || writing || returning || btn.classList.contains("busy")) return;
   const initialEdit=edited.get(payload.action);
   btn.disabled=true;
   btn.classList.add("busy");
@@ -278,9 +340,7 @@ async function act(btn,payload,fill=false) {
     const detail={
       search:"City lookup requested.",
       sync:"Time synchronization requested.",
-      music_refresh:"Library refresh requested.",
-      music_play:"Playback requested.",
-      music_stop:"Playback stop requested."
+      music_refresh:"Catalog refresh requested."
     }[payload.action];
     message(detail || (payload.action==="weather" && saved.enabled && !saved.station_connected
       ?"Settings saved. Weather will update when Aura joins home Wi-Fi.":"Settings saved."));
@@ -299,7 +359,7 @@ function schedule(ms) {
 }
 async function refresh() {
   if (section==="done") return;
-  if (document.hidden || provisioning || writing || inFlight) {schedule(1200);return;}
+  if (document.hidden || provisioning || writing || returning || inFlight) {schedule(1200);return;}
   inFlight=true;
   try {
     const version=writes;
@@ -310,7 +370,6 @@ async function refresh() {
     render(saved);
     if (recovered) {
       message();
-      if (section==="music") showSongs();
       if (section==="time") loadZones();
       if (pendingMotion || queuedSave) sendMotion();
     }
@@ -404,51 +463,23 @@ document.addEventListener("visibilitychange",()=>{if (!document.hidden) schedule
         pulse:$("orb_pulse").checked,rings:$("orb_rings").checked
       },true);
       $("resetOrb").onclick=()=>act($("resetOrb"),{action:"orb",defaults:true},true);
-      let songOffset=0, songRevision=-1, songReady=false, listRequest=0,songTimer;
-      const mmss=(s=0)=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
-      async function showSongs(){
-        const req=++listRequest;
-        try{const data=await api({action:"music_list",offset:songOffset,query:$("filterSongs").value.trim()},true);
-          if(req!==listRequest || !data.songs)return;
-          $("songList").replaceChildren(...data.songs.map(t=>{
-            const row=document.createElement("div"),name=document.createElement("dt"),action=document.createElement("dd"),btn=document.createElement("button");
-            name.textContent=t.title+" · "+t.artist;btn.textContent="Play";btn.className="btn";
-            btn.disabled=!state.music?.station_ready || !state.music?.enabled;btn.onclick=()=>act(btn,{action:"music_play",song:t.id});
-            action.append((t.duration?mmss(t.duration):"—")+"  ",btn);row.append(name,action);return row;}));
-          $("prevSongs").disabled=!songOffset;$("nextSongs").disabled=data.next_offset===undefined;
-          $("songPage").textContent=data.total?(songOffset+1)+"–"+(songOffset+data.songs.length)+" of "+data.total:"No songs";
-        }catch(e){if(req===listRequest)message(e.message,true);}
-      }
-      $("prevSongs").onclick=()=>{songOffset=Math.max(0,songOffset-6);showSongs();};
-      $("nextSongs").onclick=()=>{songOffset+=6;showSongs();};
-      $("filterSongs").oninput=()=>{++listRequest;songOffset=0;clearTimeout(songTimer);songTimer=setTimeout(showSongs,220);};
-      for(const id of ["musicOn","libraryURL"])$(id).oninput=()=>mark("music_save");
-      $("musicSave").onclick=()=>act($("musicSave"),{action:"music_save",enabled:$("musicOn").checked,url:$("libraryURL").value.trim()},true);
-      for(const [id,action] of [["musicStop","music_stop"],["musicRefresh","music_refresh"]])
-        $(id).onclick=()=>act($(id),{action});
-      function musicStatus(s){
-        const m=s.music;if(!m)return;
-        if(!edited.has("music_save")){$("musicOn").checked=m.enabled;$("libraryURL").value=m.url;}
-        const ready=Boolean(m.enabled && m.station_ready);
-        $("musicNetwork").textContent=m.station_ready
-          ? "Aura has a home Wi-Fi address. Library status shows whether GitHub is reachable."
-          : "Aura is waiting for a home Wi-Fi address. You can save the library settings from the setup hotspot.";
-        $("musicStop").disabled=!m.active;
-        for (const id of ["musicRefresh"])
-          $(id).disabled=!ready || m.fetching || $(id).classList.contains("busy");
-        $("libraryStatus").textContent=m.library+" · "+m.count+(m.count===1?" song":" songs")+
-          (m.retry_pending?" · Retrying automatically":"")+(m.synced?" · Last sync "+stamp(m.synced):"");
-        $("trackName").textContent=m.title||"No track playing";
-        $("playStatus").textContent=[m.artist,m.state,m.error].filter(Boolean).join(" · ");
-        $("songElapsed").textContent=mmss(Math.floor((m.ms || 0)/1000));
-        $("songDuration").textContent=m.duration?mmss(m.duration):"—";
-        $("songProgress").value=m.duration?Math.min(100,100*m.ms/(1000*m.duration)):0;
-        if(songRevision!==m.revision || songReady!==ready){
-          songRevision=m.revision;songReady=ready;songOffset=0;
-          for(const btn of $("songList").querySelectorAll("button")) btn.disabled=!ready;
-          if(section==="music")showSongs();
-        }
-      }
+for (const id of ["musicOn","libraryURL"]) $(id).oninput=()=>mark("music_save");
+$("musicSave").onclick=()=>act($("musicSave"),{action:"music_save",enabled:$("musicOn").checked,url:$("libraryURL").value.trim()},true);
+$("musicRefresh").onclick=()=>act($("musicRefresh"),{action:"music_refresh"});
+function musicStatus(s) {
+  const music=s.music;
+  if (!music) return;
+  if (!edited.has("music_save")) {
+    $("musicOn").checked=music.enabled;
+    $("libraryURL").value=music.url;
+  }
+  const verified=music.verified===true;
+  $("catalogStatus").textContent=verified?"Connected":"Not Connected";
+  $("catalogStatus").classList.toggle("online",verified);
+  $("libraryNote").textContent=!music.enabled?"GitHub Music is off.":
+    !music.station_ready?"Waiting for home Wi-Fi. The catalog refreshes when Aura connects.":
+    verified?"":music.library||"Waiting for a validated catalog.";
+}
       ["voiceWake","voiceSingle","voiceAck","voiceInterrupt","nativeThreshold"].forEach(id =>
         $(id).oninput = () => mark("voice"));
       $("voiceSave").onclick = () => act($("voiceSave"), {action:"voice",
@@ -464,18 +495,23 @@ for (const id of ["bgwhite","bgblack","showSubs"]) $(id).oninput=()=>mark("appea
 $("applyControls").onclick=()=>act($("applyControls"),displaySettings(),true);
 $("returnAura").onclick=async()=>{
   const button=$("returnAura");
-  if (writing) return;
+  if (writing || returning) return;
+  returning=true;
   button.disabled=true;
   try {
+    const saveDeviceSettings=$("deviceSettingsFrame").contentWindow?.auraSaveDeviceSettings;
+    if (!saveDeviceSettings) throw new Error("Device settings are loading. Try again shortly.");
+    if (!await saveDeviceSettings()) throw new Error("Review the device settings before returning to Aura.");
     if (edited.has("appearance")) {
       const revision=edited.get("appearance");
       const saved=await api(displaySettings());
       if (edited.get("appearance")===revision) edited.delete("appearance");
       render(saved);
+      if (edited.has("appearance")) throw new Error("Display preferences changed during the save. Select Save & Return again.");
     }
     await leave();
   } catch(error) {message(error.message,true);}
-  finally {button.disabled=false;}
+  finally {returning=false;button.disabled=false;}
 };
 function reveal(btn,field) {
   $(btn).onclick=()=>{
@@ -553,6 +589,7 @@ function menu(prefix,items,selected,choose) {
 }
 menu("country",()=>countries,()=>country,value=>{
   country=value;
+  locationCoordinates=null;
   $("countryLabel").textContent=countryName(value);
   invalidateLookup();
   mark("weather");
@@ -571,19 +608,9 @@ async function loadZones() {
   } catch (error) {message(error.message,true);}
   finally {fetchingZones=false;}
 }
-function validCoordinates(lat,lon) {
-  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180;
-}
-function coords() {
-  const a=$("lat"), b=$("lon");
-  if (!a.value && !b.value) return {};
-  const lat=a.valueAsNumber,lon=b.valueAsNumber;
-  if (!validCoordinates(lat,lon)) throw new Error("Enter both coordinates within ±90° latitude and ±180° longitude.");
-  return {lat,lon};
-}
+let locationCoordinates=null;
 function setCoordinates(lat,lon) {
-  $("lat").value=lat??"";
-  $("lon").value=lon??"";
+  locationCoordinates=Number.isFinite(lat) && Number.isFinite(lon)?{lat,lon}:null;
 }
 function invalidateLookup() {
   cityLookup=0;
@@ -623,32 +650,15 @@ $("cities").onchange=()=>{
   $("city").value=city.name;
   setCoordinates(city.lat,city.lon);
 };
-$("locate").onclick=()=>{
-  if (!window.isSecureContext || !navigator.geolocation) {
-    message("This browser requires a secure address for location access. Use city search or enter coordinates.",true);
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(position=>{
-    mark("weather");
-    invalidateLookup();
-    $("city").value="";
-    setCoordinates(position.coords.latitude.toFixed(6),position.coords.longitude.toFixed(6));
-    message("Location entered. Save settings to use these coordinates.");
-  },()=>message("Location is unavailable or permission was denied. Use city search or enter coordinates.",true),
-  {timeout:7000,maximumAge:0});
-};
-$("saveWeather").onclick=()=>{
-  try {
-    act($("saveWeather"),{action:"weather",enabled:$("enabled").checked,
-      key:$("key").value.trim(),clear_key:clearKey,city:$("city").value.trim(),country,
-      units:$("units").value,...coords()},true);
-  } catch(error) {message(error.message,true);}
-};
+$("saveWeather").onclick=()=>act($("saveWeather"),{
+  action:"weather",enabled:$("enabled").checked,key:$("key").value.trim(),clear_key:clearKey,
+  city:$("city").value.trim(),country,units:$("units").value,...locationCoordinates
+},true);
 $("saveTime").onclick=()=>act($("saveTime"),{action:"time",zone,automatic:$("automatic").checked,h24:$("format").value==="24"},true);
 $("sync").onclick=()=>act($("sync"),{action:"sync"});
 function updateActionAvailability(s) {
   for (const [id,ready] of [["search",s.station_connected],["sync",s.station_connected],
-      ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching],["musicStop",s.music?.active]]) {
+      ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching]]) {
     $(id).disabled=!ready || $(id).classList.contains("busy");
   }
 }
@@ -656,7 +666,7 @@ function tickClock() {
   if (!clockAnchor || document.hidden) return;
   const {epoch,start,format,dateFormat,shift}=clockAnchor;
   const date=new Date((epoch+shift)*1000+performance.now()-start);
-  $("clockCard").textContent=$("clockNow").textContent=format.format(date);
+  $("topTime").textContent=$("clockCard").textContent=$("clockNow").textContent=format.format(date);
   $("dateNow").textContent=dateFormat.format(date);
 }
 setInterval(tickClock,500);
@@ -671,23 +681,24 @@ function render(s) {
   $("viewMode").textContent=names[visual];
   for (const id of visualChoices) $(id).setAttribute("aria-pressed",String(visual===id));
   $("deviceState").textContent=s.device_state||"Status unavailable";
-  $("deviceMode").textContent=s.home?"Home network dashboard":"Setup hotspot dashboard";
-  $("networkCard").textContent=s.station_connected?"Connected":"Not connected";
+  const wifiState=s.station_connected?"Connected":"Not Connected";
+  $("networkCard").textContent=wifiState;
+  $("topNetwork").dataset.connected=String(Boolean(s.station_connected));
+  $("topNetwork").setAttribute("aria-label","Home Wi-Fi: "+wifiState);
+  $("topNetwork").title="Home Wi-Fi: "+wifiState;
   $("networkName").textContent=s.station_connected?s.ssid||"":"";
-  $("cloud").textContent=s.station_connected?(s.cloud||"Status unavailable"):"Wi-Fi unavailable";
-  $("internet").textContent=!s.station_connected?"Home Wi-Fi required":s.cloud==="Connected"?"Xiaozhi reachable":s.weather?"OpenWeather reachable":"Awaiting service response";
   $("ip").textContent=$("wifiIP").textContent=s.ip||"—";
   $("ver").textContent=[s.firmware,s.build].filter(Boolean).join(" · ")||"—";
   $("internalFree").textContent=Number.isFinite(s.internal_free)?(s.internal_free/1024).toFixed(1)+" KiB":"—";
   $("psramFree").textContent=Number.isFinite(s.psram_free)?(s.psram_free/1048576).toFixed(2)+" MiB":"—";
-  $("wifiCurrent").textContent=s.ssid||(!s.station_connected?"Not connected":"Connected");
-  $("wifiSignal").textContent=Number.isFinite(s.rssi)&&s.rssi<0
+  $("wifiCurrent").textContent=s.station_connected?s.ssid||wifiState:wifiState;
+  $("wifiSignal").textContent=s.station_connected&&Number.isFinite(s.rssi)&&s.rssi<0
     ?(s.rssi>=-60?"Strong":s.rssi>=-75?"Fair":"Weak")+" · "+s.rssi+" dBm":"—";
   const saved=(s.saved_networks||[]).map(name=>{const li=document.createElement("li");li.textContent=name;return li;});
   $("savedNetworks").replaceChildren(...saved);
   if(!saved.length) $("savedNetworks").textContent="No saved networks reported";
   $("wifiHome").hidden=s.home===false;
-  $("returnAura").hidden=s.home;
+  $("settingsMode").hidden=s.home || (!s.station_connected && !saved.length);
   $("advancedHome").hidden=!s.home;
   showFrame();
   if(s.voice) {
@@ -726,6 +737,7 @@ function render(s) {
   }
   const clock=s.clock||{};
   $("clockCard").textContent=$("clockNow").textContent=clock.synchronized?clock.time:"Awaiting sync";
+  $("topTime").textContent=clock.synchronized?clock.time:"Time unsynced";
   $("dateNow").textContent=clock.synchronized?clock.date:"Connect Aura to the internet to synchronize.";
   $("zoneCard").textContent=zoneName(s.zone);
   $("offset").textContent=clock.offset||"Awaiting sync";
@@ -747,7 +759,7 @@ function render(s) {
     $("format").value=s.h24?"24":"12";
   }
   $("weatherHint").textContent=s.station_connected?"Aura uses its home Wi-Fi connection for city search and weather."
-    :"Live city search needs home Wi-Fi. Save a city or coordinates now and Aura will fetch weather when it connects.";
+    :"Live city search needs home Wi-Fi. Save a city now and Aura will fetch weather when it connects.";
   $("weatherCard").textContent=s.weather?Math.round(s.weather.temp)+"°"+s.weather.temperature_unit:s.enabled?"Awaiting weather":"Disabled";
   $("weatherCity").textContent=s.weather?s.weather.location+" · "+s.weather.description:s.city||"No location set";
   $("service").textContent=s.weather_status;
@@ -803,23 +815,20 @@ function render(s) {
     seenCities=signature;
     results=matches||[];
     $("cities").replaceChildren(new Option("Select a location",""),...results.map((c,i)=>
-      new Option([c.name,c.state,c.country].filter(Boolean).join(", ")+" · "+c.lat.toFixed(3)+", "+c.lon.toFixed(3),i)));
+      new Option([c.name,c.state,countryName(c.country)].filter(Boolean).join(", "),i)));
     $("cityResults").hidden=!results.length;
   }
   updateActionAvailability(s);
 }
-      async function leave() {
-        try {
-          const r = await window.auraNetworkRequest("/exit", {
-            method: "POST",
-            headers: { "X-Aura-Request": "1" },
-          });
-          if (!r.ok) throw Error((await r.text()).slice(0,120));
-          message("Setup complete. Rejoin your home network.");
-        } catch (e) {
-          message(e.message || "Reconnect to Aura to check setup.", true);
-        }
-      };
+async function leave() {
+  try {
+    await request("/exit",{method:"POST",headers:{"X-Aura-Request":"1"}});
+    provisioning="saved";
+    message("Settings saved. Rejoin your home Wi-Fi and open project-aura.local.");
+  } catch (error) {
+    message(error.message,true);
+  }
+}
       $("finish").onclick=leave;
       window.addEventListener("message",e=>{
         if(e.origin!==location.origin || e.source!==$("legacy").contentWindow) return;

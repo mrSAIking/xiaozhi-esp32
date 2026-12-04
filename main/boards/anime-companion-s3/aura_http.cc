@@ -1,7 +1,9 @@
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
 #include "appearance.h"
+#include "assets.h"
 #include "aura_search.h"
 #include "aura_music.h"
 #include "aura_voice.h"
@@ -19,16 +21,8 @@
 
 extern const uint8_t aura_html[] asm("_binary_aura_portal_html_gz_start");
 extern const uint8_t aura_html_end[] asm("_binary_aura_portal_html_gz_end");
-extern const uint8_t aura_logo[] asm("_binary_aura_logo_webp_start");
-extern const uint8_t aura_logo_end[] asm("_binary_aura_logo_webp_end");
 extern const uint8_t zones[] asm("_binary_aura_zones_json_gz_start");
 extern const uint8_t zones_end[] asm("_binary_aura_zones_json_gz_end");
-extern const uint8_t orb[] asm("_binary_aura_orb_webp_start");
-extern const uint8_t orb_end[] asm("_binary_aura_orb_webp_end");
-extern const uint8_t purple[] asm("_binary_aura_purple_webp_start");
-extern const uint8_t purple_end[] asm("_binary_aura_purple_webp_end");
-extern const uint8_t classic[] asm("_binary_aura_classic_webp_start");
-extern const uint8_t classic_end[] asm("_binary_aura_classic_webp_end");
 namespace {
 std::mutex server_mu;
 httpd_handle_t lan = nullptr;
@@ -65,27 +59,30 @@ esp_err_t Page(httpd_req_t* r) {
     httpd_resp_set_type(r, "text/html; charset=utf-8");
     return httpd_resp_send(r, (const char*)aura_html, aura_html_end - aura_html);
 }
-esp_err_t Logo(httpd_req_t* r) {
-    httpd_resp_set_type(r, "image/webp");
-    return httpd_resp_send(r, (const char*)aura_logo, aura_logo_end - aura_logo);
-}
 struct StaticFile {
     const char* url;
-    const uint8_t* start;
-    const uint8_t* end;
+    const char* asset;
+    const char* content_type;
+    size_t size;
 };
-const StaticFile images[] = {{"/aura-classic.webp", classic, classic_end},
-                             {"/aura-purple.webp", purple, purple_end},
-                             {"/aura-orb.webp", orb, orb_end}};
+constexpr StaticFile images[] = {
+#include "aura_web_assets.inc"
+};
 esp_err_t Preview(httpd_req_t* r) {
-    for (const auto& file : images) {
-        if (strcmp(r->uri, file.url) == 0) {
-            httpd_resp_set_type(r, "image/webp");
-            httpd_resp_set_hdr(r, "Cache-Control", "no-cache");
-            return httpd_resp_send(r, reinterpret_cast<const char*>(file.start), file.end - file.start);
-        }
+    const auto& file = *static_cast<const StaticFile*>(r->user_ctx);
+    auto& assets = Assets::GetInstance();
+    char data[1024];
+    httpd_resp_set_type(r, file.content_type);
+    httpd_resp_set_hdr(r, "Cache-Control", "no-cache");
+    for (size_t offset = 0; offset < file.size;) {
+        const size_t size = std::min(sizeof(data), file.size - offset);
+        if (!assets.CopyAssetRange(file.asset, file.size, offset, data, size))
+            return offset ? ESP_FAIL : httpd_resp_send_404(r);
+        if (httpd_resp_send_chunk(r, data, size) != ESP_OK)
+            return ESP_FAIL;
+        offset += size;
     }
-    return httpd_resp_send_404(r);
+    return httpd_resp_send_chunk(r, nullptr, 0);
 }
 esp_err_t Zones(httpd_req_t* r) {
     httpd_resp_set_type(r, "application/json");
@@ -192,14 +189,12 @@ esp_err_t Api(httpd_req_t* r) {
     return e;
 }
 esp_err_t Routes(httpd_handle_t s, bool home) {
-    for (auto url : {"/", "/done.html", "/aura-logo.webp", "/api/aura"}) {
+    for (auto url : {"/", "/done.html", "/api/aura"}) {
         httpd_uri_t u{};
         u.uri = url;
         u.method = HTTP_GET;
         u.user_ctx = home ? &home_marker : nullptr;
-        u.handler = strcmp(url, "/api/aura") == 0         ? Api
-                    : strcmp(url, "/aura-logo.webp") == 0 ? Logo
-                                                          : Page;
+        u.handler = strcmp(url, "/api/aura") == 0 ? Api : Page;
         auto e = httpd_register_uri_handler(s, &u);
         if (e != ESP_OK)
             return e;
@@ -209,6 +204,7 @@ esp_err_t Routes(httpd_handle_t s, bool home) {
         route.uri = file.url;
         route.method = HTTP_GET;
         route.handler = Preview;
+        route.user_ctx = const_cast<StaticFile*>(&file);
         auto result = httpd_register_uri_handler(s, &route);
         if (result != ESP_OK)
             return result;

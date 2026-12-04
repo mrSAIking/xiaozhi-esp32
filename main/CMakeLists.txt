@@ -1249,8 +1249,7 @@ idf_component_register(SRCS ${SOURCES}
 if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
     target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/boards/anime-companion-s3/wake/ack.ogg" BINARY)
     set(aura_web "${PROJECT_DIR}/main/boards/anime-companion-s3/web")
-    foreach(asset aura_boot.rgb565 aura_logo.webp aura_portal.html.gz aura_zones.json.gz
-                  aura_classic.webp aura_purple.webp aura_orb.webp)
+    foreach(asset aura_boot.rgb565 aura_portal.html.gz aura_zones.json.gz)
         target_add_binary_data(${COMPONENT_LIB} "${aura_web}/${asset}" BINARY)
     endforeach()
     set(avatar_root "${PROJECT_DIR}/character/aura")
@@ -1261,9 +1260,11 @@ if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
         "${avatar_root}/../full_body/manifest.json" "${avatar_root}/../half_body/manifest.json"
         "${avatar_root}/../purple/*/*/*.rgba" "${avatar_root}/../purple/*/*/*.rgb565" "${avatar_root}/../purple/*/*/manifest.json"
         "${avatar_root}/*.rgb565" "${avatar_root}/*/manifest.json")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${avatar_inputs} "${packer}")
+    set(aura_web_images "${aura_web}/aura_classic.webp" "${aura_web}/aura_purple.webp"
+        "${aura_web}/aura_orb.webp" "${aura_web}/project-aura-logo.png")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${avatar_inputs} ${aura_web_images} "${packer}")
     idf_build_get_property(idf_python PYTHON)
-    execute_process(COMMAND "${idf_python}" "${packer}" "${avatar_root}" "${avatar_out}"
+    execute_process(COMMAND "${idf_python}" "${packer}" "${avatar_root}" "${avatar_out}" "${aura_web}"
         COMMAND_ERROR_IS_FATAL ANY)
     set(DEFAULT_ASSETS_EXTRA_FILES "${avatar_out}/extra")
     target_include_directories(${COMPONENT_LIB} PRIVATE "${avatar_out}" "boards/${BOARD_DIR}")

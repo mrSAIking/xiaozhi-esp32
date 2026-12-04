@@ -28,6 +28,7 @@ static void runWorker() {
 static void check(bool ready, std::string_view label, int count) {
     auto s = music::Status();
     assert(cJSON_IsTrue(cJSON_GetObjectItem(s,"station_ready")) == ready);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s,"verified")) == (ready && label == "Verified"));
     assert(std::string_view(music::stringField(s,"library")).find(label) != std::string_view::npos);
     assert(cJSON_GetNumberValue(cJSON_GetObjectItem(s,"count")) == count);
     cJSON_Delete(s);

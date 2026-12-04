@@ -105,6 +105,25 @@ def pack(source, output):
         + 'inline constexpr Mode modes[] = {\n' + ',\n'.join(modes) + '\n};\n}\n'
     )
 
+def pack_web(source, output):
+    extra = output / "extra"
+    files = {"aura_classic.webp": "image/webp", "aura_purple.webp": "image/webp",
+             "aura_orb.webp": "image/webp", "project-aura-logo.png": "image/png"}
+    for old in extra.glob("web-*"):
+        old.unlink()
+    rows = []
+    for filename, mime in files.items():
+        data = (source / filename).read_bytes()
+        digest = hashlib.sha256(data).hexdigest()[:16]
+        key = f"web-{digest}{Path(filename).suffix}"
+        (extra / key).write_bytes(data)
+        url = filename.replace("_", "-")
+        rows.append(f'    {{"/{url}", "{key}", "{mime}", {len(data)}}},')
+    (output / "aura_web_assets.inc").write_text("\n".join(rows) + "\n", encoding="ascii")
+
 
 if __name__ == "__main__":
-    pack(Path(sys.argv[1]), Path(sys.argv[2]))
+    output = Path(sys.argv[2])
+    pack(Path(sys.argv[1]), output)
+    if len(sys.argv) == 4:
+        pack_web(Path(sys.argv[3]), output)

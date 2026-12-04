@@ -35,6 +35,17 @@ class AuraPortalAssets(unittest.TestCase):
         self.assertEqual(len(set(codes)), 249)
         self.assertTrue({"AU", "GB", "IN", "JP", "US"} <= set(codes))
 
+    def test_project_aura_logo_has_black_matte_removed(self):
+        with Image.open(WEB / "project-aura-logo.png") as logo:
+            self.assertEqual((logo.format, logo.mode), ("PNG", "RGBA"))
+            self.assertGreaterEqual(logo.width, 500)
+            self.assertGreater(logo.width / logo.height, 2.8)
+            pixels = np.asarray(logo)
+            self.assertEqual(int(pixels[0, 0, 3]), 0)
+            self.assertGreater(np.sum((pixels[:, :, :3] > 243).all(axis=2) & (pixels[:, :, 3] > 240)), 1000)
+            self.assertGreater(np.sum((pixels[:, :, 0] > 170) & (pixels[:, :, 2] > 195) &
+                                      (pixels[:, :, 1] < 140) & (pixels[:, :, 3] > 170)), 1000)
+
     def test_boot_pixels_and_preview_match(self):
         image = np.asarray(Image.open(WEB/'boot-preview.png'), dtype=np.uint16)
         self.assertEqual(image.shape, (480,320,3))

@@ -270,6 +270,7 @@ cJSON* Status() {
     cJSON_AddBoolToObject(j, "enabled", enabled);
     cJSON_AddBoolToObject(j, "station_ready", network);
     cJSON_AddBoolToObject(j, "fetching", fetching);
+    cJSON_AddBoolToObject(j, "verified", enabled && network && library == "Verified");
     cJSON_AddBoolToObject(j, "retry_pending", refresh && refresh_due != 0);
     cJSON_AddBoolToObject(j, "active", active.load());
     cJSON_AddStringToObject(j, "url", url.c_str());

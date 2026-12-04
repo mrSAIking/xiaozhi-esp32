@@ -43,7 +43,7 @@ For a provisioning audio comparison, boot into the setup AP with BOOT released a
 
 During provisioning, open http://192.168.4.1 on the temporary setup hotspot. On the home LAN, open http://project-aura.local or the device’s station IP directly. Devices on that subnet can operate the controls. Saved credentials and API keys are masked.
 
-Enter an OpenWeather key, city and optional two-letter country. Save offline if necessary. On a connected device, Find cities returns matching localities and their coordinates. Select a result to resolve ambiguous names. A successful test requires an HTTPS current-weather response. Home observations refresh after about 12 minutes. Current minimum and maximum temperatures refer to the observation. No daily forecast is requested.
+Enter an OpenWeather key, choose an optional country, and search for a city. Save offline if necessary. On a connected device, select a matching locality to resolve ambiguous names and store its coordinates internally. Home observations refresh after about 12 minutes. Current minimum and maximum temperatures refer to the observation. No daily forecast is requested.
 
 Clock defaults are Asia/Kolkata, 12-hour display and automatic SNTP. Until SNTP confirms an update the control panel reports pending sync. Voice tools are `self.time.get_current` and `self.weather.get_current`.
 
@@ -87,7 +87,7 @@ The setup hotspot stops the normal station before starting provisioning. Its net
 
 Under **Web Search**, leave the password field empty to keep the stored key. **Clear key** marks it for removal on Save. Web Search saves the existing NVS key. Advanced contains display preferences and, in Settings Mode, OTA and Sleep Mode.
 
-The local dashboard reports connection to its own API separately from Aura’s station and Xiaozhi connections. Geolocation needs a secure browser context. On the usual HTTP addresses you can select an OpenWeather city result or enter latitude and longitude.
+The local dashboard reports its API connection separately from home Wi-Fi. The Music page configures and refreshes the GitHub catalog. Ask Aura to play music using voice. Save & Return saves pending Device Settings and Display Preferences before leaving Settings Mode.
 
 ### Xiaozhi cloud control
 
