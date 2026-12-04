@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <span>
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
@@ -48,10 +49,36 @@ constexpr Zone zones[] = {
 #include "aura_zones.inc"
 };
 const char* rule(const string& name) {
-    for (auto z : zones)
-        if (name == z.name)
-            return z.rule;
-    return nullptr;
+    const auto* match = std::lower_bound(std::begin(zones), std::end(zones), name,
+        [](const Zone& zone, const string& value) { return zone.name < value; });
+    return match != std::end(zones) && name == match->name ? match->rule : nullptr;
+}
+struct Transition {
+    uint32_t utc;
+    int16_t minutes;
+};
+struct ZoneTransitions {
+    const char* name;
+    std::span<const Transition> offsets;
+};
+#include "aura_zone_transitions.inc"
+void apply_zone(const string& name, time_t now) {
+    const char* next = rule(name);
+    char fixed[24];
+    for (const auto& zone : zone_transitions) {
+        if (name != zone.name || now < zone.offsets.front().utc || now >= zone.offsets.back().utc)
+            continue;
+        auto i = std::upper_bound(zone.offsets.begin(), zone.offsets.end(), now,
+            [](time_t t, const Transition& transition) { return t < transition.utc; });
+        int minutes = std::abs(int((i - 1)->minutes));
+        snprintf(fixed, sizeof(fixed), "LOC%c%d:%02d",
+                 (i - 1)->minutes > 0 ? '-' : '+', minutes / 60, minutes % 60);
+        next = fixed;
+        break;
+    }
+    auto current = getenv("TZ");
+    if (next && (!current || std::strcmp(current, next) != 0) && setenv("TZ", next, 1) == 0)
+        tzset();
 }
 struct Config {
     string key, city, country, units = "metric", zone = "Asia/Kolkata";
@@ -191,6 +218,7 @@ cJSON* clock_locked() {
     if (!stamp)
         return j;
     time_t t = time(nullptr);
+    apply_zone(cfg.zone, t);
     number(j, "epoch", t);
     tm local{};
     localtime_r(&t, &local);
@@ -378,6 +406,7 @@ void task(void*) {
         bool stop;
         {
             std::lock_guard lock(mu);
+            apply_zone(cfg.zone, time(nullptr));
             stop = !cfg.automatic && manual_complete.exchange(false);
         }
         if (stop)
@@ -391,8 +420,7 @@ void Init() {
         status = cfg.key.empty()    ? "API key required"
                  : !has_location(cfg) ? "City or coordinates required"
                                     : "Waiting for home Wi-Fi";
-    setenv("TZ", rule(cfg.zone), 1);
-    tzset();
+    apply_zone(cfg.zone, time(nullptr));
     if (xTaskCreate(task, "aura-weather", 8192, nullptr, 1, &worker) != pdPASS)
         worker = nullptr;
 }
@@ -565,8 +593,7 @@ const char* Command(const cJSON* j, bool) {
         return "Could not save settings";
     cfg = c;
     if (action == "time") {
-        setenv("TZ", rule(c.zone), 1);
-        tzset();
+        apply_zone(c.zone, time(nullptr));
         lock.unlock();
         sync(online && c.automatic);
     }

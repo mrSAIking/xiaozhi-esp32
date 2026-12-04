@@ -113,6 +113,14 @@ int main() {
         strftime(value, sizeof(value), "%z", &local);
         assert(std::string(value) == offset);
     }
+    // The 2026 Gaza DST transition predates the final recurring rule.
+    for (auto [stamp, expected] : {std::pair<time_t, int>{1774180800, 14}, {1776600000, 15}}) {
+        apply_zone("Asia/Gaza", stamp);
+        tm local{};
+        localtime_r(&stamp, &local);
+        assert(local.tm_hour == expected);
+    }
+    apply_zone(cfg.zone, time(nullptr));
     assert(!ntp_running);
     assert(!cmd(R"({"action":"sync"})"));
     assert(ntp_running);
@@ -138,6 +146,15 @@ int main() {
     assert(urls.back().find("London%2CGB") != std::string::npos);
     assert(!request_city(43));
     geocode = "[]";
+    pause_http = true;
+    std::thread old_lookup(process_weather);
+    http_entered.acquire();
+    assert(!request_city(44));
+    http_resume.release();
+    old_lookup.join();
+    result = parse(snap());
+    assert(num(field(result.get(), "city_lookup"), "id") == 44);
+    assert(str(field(result.get(), "city_lookup"), "status") == "Queued");
     process_weather();
     result = parse(snap());
     assert(cJSON_GetArraySize(field(field(result.get(), "city_lookup"), "results")) == 0);

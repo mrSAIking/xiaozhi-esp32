@@ -24,11 +24,12 @@ class AuraPortalAssets(unittest.TestCase):
                 self.assertGreaterEqual(maximum, 250)
 
     def test_zone_options_match_firmware_and_country_list_is_complete(self):
-        identifiers = json.loads(gzip.decompress((WEB / "aura_zones.json.gz").read_bytes()))
+        options = json.loads(gzip.decompress((WEB / "aura_zones.json.gz").read_bytes()))
+        identifiers = [zone for zone, _ in options]
         rules = (WEB.parent / "aura_zones.inc").read_text(encoding="ascii")
         self.assertEqual(identifiers, re.findall(r'\{"([^"]+)", "', rules))
         self.assertGreater(len(identifiers), 500)
-        self.assertIn("Asia/Kolkata", identifiers)
+        self.assertIn(["Asia/Kolkata", "IN"], options)
         html = (WEB / "portal.html").read_text(encoding="utf-8")
         codes = re.search(r'const isoCodes="([A-Z ]+)"', html)[1].split()
         self.assertEqual(len(set(codes)), 249)

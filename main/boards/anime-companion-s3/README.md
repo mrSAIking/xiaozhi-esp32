@@ -72,20 +72,22 @@ Open **Animation** on the setup hotspot or sign in on the home network. Moving a
 
 Breathing supports 2.0–8.0 seconds per cycle and defaults to 3.6 seconds. The hand control covers 2.0–10.0 seconds and shows the effective periods of both arms (4.0 and 4.5 seconds by default). Strength scales the board's safe displacement from zero to 100 percent. The renderer preserves phase on speed changes and eases disabled motion back to neutral.
 
-The preview artifact includes desktop and mobile screenshots taken with a browser fixture. The full-body and half-body GIFs show the default settings. Additional GIFs show each motion disabled, the two breathing speed extremes, and a speed change four seconds into playback.
+Run `node scripts/preview_aura_portal.mjs` with Chromium or Edge to capture the dashboard at desktop and mobile sizes using mocked device responses. Set `BROWSER` to the browser executable if needed. The full-body and half-body GIFs show the default settings. Additional GIFs show each motion disabled, the two breathing speed extremes, and a speed change four seconds into playback.
 
 ## External service policy and verification
 
-The setup hotspot stops the normal station before starting provisioning. Its network scan and credential checks do not provide a persistent internet route for applications. Save OpenWeather settings in the hotspot and use the test and geocoding controls once Aura joins home Wi-Fi. A station connection establishes local reachability. Only a successful provider response verifies a provider credential.
+The setup hotspot stops the normal station before starting provisioning. Its network scan and credential checks do not provide a persistent internet route for applications. Save OpenWeather settings in the hotspot. City lookup and live weather use the device’s station connection, independently of the address you opened in the browser. A station connection establishes local reachability. Only a successful provider response verifies a provider credential.
 
 | Device tool | Source and availability |
 | --- | --- |
-| `self.weather.get_current` | OpenWeather direct geocoding and current observations for the saved city. The worker fetches on connection, keeps a validated observation for up to 12 minutes and retries failed refreshes after 90 seconds. Station loss or changed configuration invalidates the observation. |
-| `self.tavily.web_search` | Tavily Search with the locally saved Bearer key. Both the portal test and MCP call use the same TLS client and response validator. Disabling or clearing search removes the local tool and its request-time authorization. |
-| `self.time.get_current` | The device clock reports its synchronization state. No wall-clock value is returned before an SNTP update. |
+| `self.weather.get_current` | OpenWeather direct geocoding and current observations by coordinates. A city lookup can use a newly entered key before Save. The worker fetches on connection, keeps a validated observation for up to 12 minutes and retries failed refreshes after 90 seconds. Station loss or changed configuration invalidates the observation. |
+| `self.tavily.web_search` | Tavily Search with the locally saved Bearer key. The status changes after an actual MCP request. Disabling or clearing search removes the local tool and its request-time authorization. |
+| `self.time.get_current` | The device clock reports its synchronization state. The clock uses IANA 2026c POSIX rules and explicit upcoming transitions for zones with irregular calendars. No wall-clock value is returned before an SNTP update. |
 | Music | GitHub MP3 library, disabled by default. The four local music tools report availability from the saved manifest. Conversation and synthesized audio still use Xiaozhi. See the [library setup guide](examples/aura-music/README.md). |
 
-Under **Web Search**, leave the password field empty to keep the stored key. **Clear key** marks it for removal on Save. Advanced and Web Search share the existing NVS key. Authenticated **External Services** diagnostics report tool invocations, HTTP status and request times. A missing wall-clock timestamp means the device had no synchronized time for that event. Counters and diagnostics restart on boot.
+Under **Web Search**, leave the password field empty to keep the stored key. **Clear key** marks it for removal on Save. Web Search saves the existing NVS key. Advanced contains display preferences and, in Settings Mode, OTA and Sleep Mode.
+
+The local dashboard reports connection to its own API separately from Aura’s station and Xiaozhi connections. Geolocation needs a secure browser context. On the usual HTTP addresses you can select an OpenWeather city result or enter latitude and longitude.
 
 ### Xiaozhi cloud control
 
