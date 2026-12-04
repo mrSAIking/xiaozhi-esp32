@@ -1,6 +1,7 @@
 #pragma once
 #include <cstring>
 #include "avatar_math.h"
+#include "purple_motion.h"
 
 namespace avatar {
 struct MotionConfig {
@@ -8,6 +9,7 @@ struct MotionConfig {
 };
 struct Pose {
     float breath{}, arm[2]{};
+    PurplePose purple{};
 };
 inline Pose MakePose(int64_t ms, MotionConfig c) {
     constexpr float tau = 6.283185307f;
@@ -42,6 +44,16 @@ struct AnimationSettings {
     int Left() const { return std::min(hand_ds, 99); }
     int Right() const { return std::min(100, (hand_ds * 9 + 4) / 8); }
 };
+inline PurpleSettings MigratePurpleSettings(uint32_t legacy) {
+    PurpleSettings settings;
+    const auto motion=AnimationSettings::Decode(legacy);
+    if (motion.Encode()==legacy) {
+        settings.breath={motion.breath_on,motion.breath_ds,motion.breath_pct};
+        settings.hands={motion.hand_on,motion.hand_ds,motion.hand_pct};
+    }
+    return settings;
+}
+
 class LiveMotion {
 public:
     Pose Step(int64_t now, AnimationSettings s, int breath_px, int arm_px) {
@@ -78,21 +90,21 @@ struct Delta {
 };
 inline Delta Offset(const Pose& p, int mode, int x, int y) {
     if (mode >= 2) {
-        // Transform the lattice point back to the portrait's original pixel space.
-        const float scale = mode == 2 ? 4.625f : 2.f;
-        const float u = x * scale + (mode == 2 ? -378.f : 42.f);
-        const float v = y * scale + (mode == 2 ? -24.f : -16.f);
-        const int side = u >= 362;
-        const float inward = side ? 724.f-u : u;
-        const float reach = SmoothStep((v-380.f)/670.f);
-        const float center = 200.f-105.f*reach;
-        const float sleeve = reach * (1.f-SmoothStep((v-1120.f)/62.f)) *
-            (1.f-SmoothStep((std::abs(inward-center)-34.f)/44.f));
-        // A broad constant displacement across the chest translates the logo intact.
-        const float chest = SmoothStep((v-320.f)/70.f) * (1.f-SmoothStep((v-495.f)/165.f)) *
-            (1.f-SmoothStep((std::abs(u-362.f)-60.f)/95.f));
-        return {int(std::round(256.f*p.arm[side]*sleeve)),
-                int(std::round(256.f*p.breath*chest))};
+        const bool half=(mode&1)!=0;
+        const auto weights=PurpleGeometry(half,x,y);
+        const auto& motion=p.purple;
+        const int side=weights.side>0;
+        // Shoulder lift follows breathing even with secondary arm sway off.
+        // Blend overlapping material influences in the same inverse field.
+        const float arm=weights.arm*(1-.34f*weights.hair);
+        const float skirt=weights.dress*(1-.39f*weights.arm);
+        const float swing=motion.arms[side]*arm*(half ? 2.45f : 1.65f);
+        const float hair=motion.hair[side]*weights.hair*(half ? 4.4f : 3.7f);
+        const float dress=motion.dress*skirt*(half ? 3.7f : 3.2f);
+        const float chest=-weights.side*motion.breath*weights.ribcage*(half ? 1.2f : .65f);
+        const float lift=motion.breath*(weights.shoulder+.18f*arm)*(half ? 3.55f : 1.8f);
+        return {int(std::round(256.f*(swing+hair+dress+chest))),
+                int(std::round(256.f*lift))};
     }
     const auto torso = kBreathingRegions[mode];
     const float weight = p.breath * BreathY(float(y - torso.y) / (torso.h - 1));
@@ -137,12 +149,14 @@ inline void Composite(uint16_t* src, Rect r, const uint16_t* patch) {
         std::memcpy(src + (r.y + y) * 320 + r.x, patch + y * r.w, r.w * sizeof(*src));
 }
 // Fixed 8-pixel lattice in canvas coordinates, including when rendering only a facial patch.
-inline Rect RenderRegion(const uint16_t* src, uint16_t* frame, int mode, const Pose& p, Rect r) {
+template<class OffsetFunction = decltype(&Offset)>
+inline Rect RenderRegion(const uint16_t* src, uint16_t* frame, int mode, const Pose& p, Rect r,
+                         OffsetFunction offset = &Offset) {
     int left = 320, top = 480, right = -1, bottom = -1;
     for (int ty = r.y & ~7; ty < r.y + r.h; ty += 8) {
-        Delta a = Offset(p, mode, r.x & ~7, ty), c = Offset(p, mode, r.x & ~7, ty + 8);
+        Delta a = offset(p, mode, r.x & ~7, ty), c = offset(p, mode, r.x & ~7, ty + 8);
         for (int tx = r.x & ~7; tx < r.x + r.w; tx += 8) {
-            const Delta b = Offset(p, mode, tx + 8, ty), d = Offset(p, mode, tx + 8, ty + 8);
+            const Delta b = offset(p, mode, tx + 8, ty), d = offset(p, mode, tx + 8, ty + 8);
             const bool stationary = !(a.x | a.y | b.x | b.y | c.x | c.y | d.x | d.y);
             for (int y = std::max(r.y, ty); y < std::min(ty + 8, r.y + r.h); ++y) {
                 const int j = y - ty;
@@ -177,7 +191,7 @@ inline Rect BodyRegion(int mode, int index) {
         const bool half = mode == 3;
         const int y = (half ? 152 : 72) + index * 8;
         if (y >= (half ? 480 : 264)) return {};
-        const int x = half ? 0 : 80;
+        const int x = half ? 0 : 72;
         return {x, y, 320-2*x, 8};
     }
     const int first = mode ? 208 : 72, split = mode ? 344 : 184, end = mode ? 480 : 280;

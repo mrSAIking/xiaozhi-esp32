@@ -9,6 +9,7 @@
 #include <esp_random.h>
 #include <esp_system.h>
 #include <cstring>
+#include <cinttypes>
 #include <new>
 
 #include "application.h"
@@ -314,6 +315,7 @@ void AvatarDisplay::LoadMode(int selected, int64_t ms) {
     pose_start_us_ = stats_start_us_ = 0;
     pose_ = {};
     completed_ = transfer_bytes_ = frame_cost_ms_ = 0;
+    body_dirty_pixels_ = body_render_us_ = 0;
 }
 
 int AvatarDisplay::Render(avatar::Rect area) {
@@ -351,8 +353,13 @@ void AvatarDisplay::RefreshComplete() {
         ESP_LOGI("Avatar", "%s: %.1f completed poses/s, %.0f RGB666 bytes/s, recent frame %d ms",
                  (current_mode_ & 1) ? "half" : "full", completed_ * 1e6 / window,
                  transfer_bytes_ * 1e6 / window, frame_cost_ms_);
+        if (current_mode_ >= 2 && completed_ > 0) {
+            ESP_LOGI("Avatar","Purple body: %" PRId64 " us CPU/pose, %u dirty pixels/pose",
+                     body_render_us_/completed_,body_dirty_pixels_/completed_);
+        }
         stats_start_us_ = now;
         completed_ = transfer_bytes_ = 0;
+        body_dirty_pixels_ = body_render_us_ = 0;
     }
 }
 
@@ -597,12 +604,21 @@ void AvatarDisplay::Tick() {
     if (ms < due_ms_ || pose_start_us_)
         return;
     if (!region_) {
-        pose_ = motion_.Step(ms, avatar::AnimationSettings::Decode(motion_word_.load()),
-                             CONFIG_ANIME_BREATH_AMPLITUDE_PX,
-                             (current_mode_ & 1) ? CONFIG_ANIME_ARM_HALF_PX : CONFIG_ANIME_ARM_FULL_PX);
+        if (current_mode_ >= 2) {
+            avatar::PurpleSettings settings;
+            {
+                std::lock_guard lock(purple_motion_mutex_);
+                settings = purple_settings_;
+            }
+            pose_.purple = purple_motion_.Step(ms, settings);
+        } else {
+            pose_ = motion_.Step(ms, avatar::AnimationSettings::Decode(motion_word_.load()),
+                                 CONFIG_ANIME_BREATH_AMPLITUDE_PX,
+                                 (current_mode_ & 1) ? CONFIG_ANIME_ARM_HALF_PX : CONFIG_ANIME_ARM_FULL_PX);
+        }
         sweep_start_us_ = now_us;
     }
-    aura::BodyBudget budget(CONFIG_ANIME_SPI_MHZ, speaking);
+    aura::BodyBudget budget(CONFIG_ANIME_SPI_MHZ, speaking || (current_mode_>=2 && listening));
     int changed = 0;
     while (budget.Available() && changed < 8) {
         const auto band = avatar::BodyRegion(current_mode_, region_);
@@ -620,7 +636,12 @@ void AvatarDisplay::Tick() {
         const auto before = esp_timer_get_time();
         const int pixels = Render(band);
         changed += pixels != 0;
-        budget.Charge(pixels, esp_timer_get_time() - before);
+        const auto cost=esp_timer_get_time()-before;
+        budget.Charge(pixels,cost);
+        if (current_mode_>=2) {
+            body_dirty_pixels_+=pixels;
+            body_render_us_+=cost;
+        }
         ++region_;
     }
 }

@@ -1,11 +1,13 @@
 // Desktop driver for the same compositing, mesh, sampler and dirty regions used on the board.
 #include <array>
+#include <chrono>
+#include "avatar_pose.h"
+#include "purple_baseline_pose.h"
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
 #include "aura_ui.h"
-#include "avatar_pose.h"
 using namespace avatar;
 
 std::vector<uint16_t> Read(const std::string& path, int pixels) {
@@ -60,8 +62,22 @@ int main(int argc, char** argv) {
         settings.breath_ds = 20;
     if (scenario == "slow-breathing")
         settings.breath_ds = 80;
+    const bool legacy=scenario=="before-breathing";
+    if (legacy) {
+        settings.breath_on=true;
+        settings.breath_ds=45;
+        settings.hand_on=false;
+    }
+    PurpleSettings enhanced;
+    const bool combined=scenario=="idle" || scenario=="speech";
+    enhanced.breath.on=combined || scenario=="breathing";
+    enhanced.hands.on=combined || scenario=="hands";
+    enhanced.hair.on=combined || scenario=="hair";
+    enhanced.dress.on=combined || scenario=="dress";
     LiveMotion motion;
-    int64_t pixels = 0;
+    PurpleMotion purple;
+    int64_t pixels = 0, render_us=0;
+    const auto offset=legacy ? &BaselinePurpleOffset : &Offset;
     for (int i = 0; i < 225; ++i) {
         int t = i * 40;
         const int holds[] = {0, 50, 60, 60, 0};
@@ -84,14 +100,19 @@ int main(int argc, char** argv) {
             settings.hand_ds = 75;
         }
         auto pose = motion.Step(t, settings, 3, (mode & 1) ? 3 : 2);
+        if (mode>=2 && !legacy)
+            pose.purple=purple.Step(t,enhanced);
+        const auto now=std::chrono::steady_clock::now();
         PoseRegions(mode, [&](Rect r) {
-            auto dirty = RenderRegion(src.data(), frame.data(), mode, pose, r);
+            auto dirty = RenderRegion(src.data(), frame.data(), mode, pose, r,offset);
             if (dirty.w > 0)
                 pixels += dirty.w * dirty.h;
         });
-        if (i % 50 == 0) {
+        render_us+=std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-now).count();
+        if (i % 17 == 0) {
             auto reference = src;
-            RenderRegion(src.data(), reference.data(), mode, pose, {0, 0, 320, 480});
+            RenderRegion(src.data(), reference.data(), mode, pose, {0, 0, 320, 480},offset);
             Composite(reference.data(), eyes,
                       Read(dir + "/eyes/eyes_" + eye_name + ".rgb565", eyes.w * eyes.h).data());
             Composite(
@@ -102,6 +123,7 @@ int main(int argc, char** argv) {
         }
         output.write(reinterpret_cast<const char*>(frame.data()), frame.size() * 2);
     }
-    std::cout << "Mean dirty pixels/pose: " << pixels / 225 << "\n";
+    std::cout<<"Mode "<<mode<<" "<<scenario<<": "<<pixels/225
+             <<" dirty pixels/pose, "<<render_us/225<<" us/pose (host)\n";
     return output ? 0 : 1;
 }

@@ -20,6 +20,69 @@ int main() {
     assert(avatar::AnimationSettings::Decode(0).breath_ds == 36);
     assert(avatar::AnimationSettings::Decode(a.Encode()).hand_ds == 100);
     using namespace avatar;
+    static_assert(sizeof(PurpleSettings::Record)==13);
+    assert(MigratePurpleSettings(0).breath.ds==45);
+    const auto migrated=MigratePurpleSettings(a.Encode());
+    assert(!migrated.breath.on && migrated.breath.ds==20 && migrated.hands.ds==100);
+    assert(migrated.hair.ds==60 && migrated.dress.intensity==25);
+    assert(PurpleSettings::Decode(migrated.Encode(),{})==migrated);
+    auto invalid=migrated.Encode();
+    invalid[9]=101;
+    assert(PurpleSettings::Decode(invalid,{})==PurpleSettings{});
+    PurpleMotion moving;
+    PurpleSettings both;
+    moving.Step(0,both);
+    auto all=moving.Step(650,both);
+    assert(all.breath>0 && all.arms[0]!=all.arms[1] && all.hair[0]!=all.hair[1]);
+    assert(all.dress!=0);
+    both.hair.on=false;
+    const auto still=moving.Step(650,both);
+    assert(still.hair[0]==all.hair[0]);
+    const auto partial=moving.Step(760,both);
+    assert(std::abs(partial.hair[0])<std::abs(all.hair[0]));
+    const auto hair_quiet=moving.Step(1300,both);
+    assert(hair_quiet.hair[0]==0 && hair_quiet.breath>0 && hair_quiet.dress!=0);
+
+    for(int mode:{2,3}) {
+        const bool half=mode==3;
+        const auto xy=[half](int x,int y){return std::array<int,2>{
+            half ? (x-42)/2 : int((x+378)/4.625),half ? (y+16)/2 : int((y+24)/4.625)};};
+        const auto sample=[&](const Pose& p,int x,int y){
+            auto q=xy(x,y);return Offset(p,mode,q[0],q[1]);};
+        Pose breath_pose;
+        breath_pose.purple.breath=1;
+        const auto left_shoulder=sample(breath_pose,199,395);
+        const auto right_shoulder=sample(breath_pose,525,395);
+        const auto logo_l=sample(breath_pose,337,418),logo_r=sample(breath_pose,389,430);
+        assert(left_shoulder.y>=400 && right_shoulder.y>=400);
+        assert(logo_l.x==0 && logo_r.x==0 && logo_l.y==logo_r.y);
+        const auto neck=sample(breath_pose,362,312);
+        assert(neck.x==0 && neck.y==0);
+        Pose loaded;
+        loaded.purple={1,{1,-1},{1,-1},1};
+        const auto waist=sample(loaded,360,663);
+        assert(waist.x==0 && waist.y==0);
+        for(int y=0;y<480;y+=8) {
+            for(int x=0;x<=320;x+=8) {
+                auto v=Offset(loaded,mode,x,y);
+                assert(std::abs(v.x)<6*256 && std::abs(v.y)<5*256);
+                if(y<(half?152:72) || (!half && y>=264))
+                    assert(v.x==0 && v.y==0);
+            }
+        }
+        std::vector<uint16_t> source(320*480);
+        for(size_t i=0;i<source.size();++i)
+            source[i]=uint16_t(i*137);
+        auto frame=source, full=source;
+        auto draw=[&](const Pose& pose){
+            PoseRegions(mode,[&](Rect r){RenderRegion(source.data(),frame.data(),mode,pose,r);});
+        };
+        draw(loaded);
+        RenderRegion(source.data(),full.data(),mode,loaded,{0,0,320,480});
+        assert(frame==full && frame!=source);
+        draw({});
+        assert(frame==source);
+    }
     std::vector<uint16_t> image(320 * 480);
     image[120 * 320 + 160] = 0xffff;
     assert(SampleAt(image.data(), 160 * 256, 120 * 256) == 0xffff);

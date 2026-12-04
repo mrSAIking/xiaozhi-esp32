@@ -71,6 +71,14 @@ jobs:
             main/boards/anime-companion-s3/web/*orb-settings-preview.png
             main/boards/anime-companion-s3/web/*appearance-preview.png
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.spi_mhz == 10
+        with:
+          name: purple-motion-previews-${{ github.sha }}
+          path: |
+            previews/purple-motion/
+            main/boards/anime-companion-s3/web/*-animation-preview.png
+          if-no-files-found: error
       - name: Build ESP32-S3 N16R8 firmware
         run: |
           source "$IDF_PATH/export.sh"

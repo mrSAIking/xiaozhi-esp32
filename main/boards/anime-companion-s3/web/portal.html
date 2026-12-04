@@ -175,7 +175,15 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
           <div id="characterAppearance"><fieldset><legend>Character view</legend><div class="gallery"><button id="fullView" class="look"><span class="art"></span><span>Full body</span></button><button id="halfView" class="look"><span class="art"></span><span>Half body</span></button></div></fieldset><select id="bodyMode" hidden><option value="full">Full body</option><option value="half">Half body</option></select>
 <fieldset class="settingRow"><legend>Background</legend><div class="swatches"><label class="swatch"><input type="radio" name="bg" id="bgblack">Black</label><label class="swatch"><input type="radio" name="bg" id="bgwhite">White</label></div></fieldset></div><div class="settingRow"><label for="showSubs">Show subtitles</label><input class="switch" id="showSubs" type="checkbox"></div>
           <div class="actions"><button class="btn primary" id="applyControls">Save appearance</button></div></section>
-        <section id="animation" hidden><div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Full inhale and exhale <span id="breath_dsHint"></span></small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Hand swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Left and right cycles <span id="hand_dsHint"></span></small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article></div><div class="actions"><button id="saveMotion" class="btn primary">Save and apply</button><button id="resetMotion" class="btn">Restore defaults</button><small id="motionStatus" aria-live="polite"></small></div></div><article class="box" id="orbForm" hidden>
+        <section id="animation" hidden><div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Full inhale and exhale <span id="breath_dsHint"></span></small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Hand swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Left and right cycles <span id="hand_dsHint"></span></small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box purpleMotion" hidden>
+          <header><h2>Hair swing</h2><input id="hair_on" type="checkbox" class="switch" aria-label="Enable hair swing"></header>
+          <label for="hair_ds">Cycle duration <output id="hair_dsOut"></output></label><input type="range" min="20" max="120" id="hair_ds">
+          <label for="hair_pct">Intensity <output id="hair_pctOut"></output></label><input type="range" min="0" max="100" id="hair_pct">
+          </article><article class="box purpleMotion" hidden>
+          <header><h2>Dress swing</h2><input id="dress_on" type="checkbox" class="switch" aria-label="Enable dress swing"></header>
+          <label for="dress_ds">Cycle duration <output id="dress_dsOut"></output></label><input type="range" min="20" max="120" id="dress_ds">
+          <label for="dress_pct">Intensity <output id="dress_pctOut"></output></label><input type="range" min="0" max="100" id="dress_pct">
+          </article></div><div class="actions"><button id="saveMotion" class="btn primary">Save and apply</button><button id="resetMotion" class="btn">Restore defaults</button><small id="motionStatus" aria-live="polite"></small></div></div><article class="box" id="orbForm" hidden>
           <h2>Orb settings</h2><label for="orb_quality">Visual quality preset</label>
           <select id="orb_quality"><option value="0">Low</option><option value="1">Balanced</option><option value="2">High</option></select>
           <div id="orbSliders" class="grid"><div><label for="orb_density">Particle density<output id="orb_densityOut"></output></label><input type="range" id="orb_density" min="0" max="10" step="1"></div><div><label for="orb_rotation">Rotation speed<output id="orb_rotationOut"></output></label><input type="range" id="orb_rotation" min="0" max="10" step="1"></div><div><label for="orb_glow">Glow intensity<output id="orb_glowOut"></output></label><input type="range" id="orb_glow" min="0" max="10" step="1"></div><div><label for="orb_breathing">Breathing intensity<output id="orb_breathingOut"></output></label><input type="range" id="orb_breathing" min="0" max="10" step="1"></div><div><label for="orb_response">Audio responsiveness<output id="orb_responseOut"></output></label><input type="range" id="orb_response" min="0" max="10" step="1"></div><div><label for="orb_size">Orb size<output id="orb_sizeOut"></output></label><input type="range" id="orb_size" min="0" max="10" step="1"></div></div>
@@ -302,25 +310,28 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         } finally { clearTimeout(timeout); if (payload) --writing; }
       }
       const dirtyControls = new Set();
-      const motionDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
-      const motionKeys=Object.keys(motionDefaults);
+      const classicMotionDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
+      const purpleMotionDefaults={...classicMotionDefaults,breath_ds:45,hair_on:true,hair_ds:60,hair_pct:30,
+                                  dress_on:true,dress_ds:55,dress_pct:25};
+      function motionDefaults(){return state?.character==="purple" ? purpleMotionDefaults : classicMotionDefaults;}
       let pendingMotion=null, motionBusy=false, queuedSave=null, motionTimer, beforeMute=50;
       function readMotion(){
-        return Object.fromEntries(motionKeys.map(k=>[k,typeof motionDefaults[k]==="boolean"?$(k).checked:Number($(k).value)]));
+        return Object.fromEntries(Object.entries(motionDefaults()).map(([k,v])=>
+          [k,typeof v==="boolean"?$(k).checked:Number($(k).value)]));
       }
       function paintRange(input){
         input.style.setProperty("--fill",((input.value-input.min)/(input.max-input.min)*100)+"%");
       }
       function motionLabels(){
         const m=readMotion();
-        for(const k of motionKeys.filter(k=>typeof m[k]==="number")){
+        for(const k of Object.keys(m).filter(k=>typeof m[k]==="number")){
           $(k+"Out").textContent=k.endsWith("_ds")?(m[k]/10).toFixed(1)+" s":m[k]+"%";
           paintRange($(k));
         }
         $("hand_dsHint").textContent=(Math.min(99,m.hand_ds)/10).toFixed(1)+" / "+(Math.min(100,Math.round(m.hand_ds*9/8))/10).toFixed(1)+" s";
       }
       function fillMotion(m){
-        for(const k of motionKeys){if(typeof m[k]==="boolean")$(k).checked=m[k];else $(k).value=m[k];}
+        for(const [k,v] of Object.entries({...motionDefaults(),...m})){if(typeof v==="boolean")$(k).checked=v;else $(k).value=v;}
         motionLabels();
       }
       async function sendMotion(){
@@ -337,11 +348,11 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
       }
       function queueMotion(save){
         motionLabels();clearTimeout(motionTimer);
-        pendingMotion={action:save?"animation":"preview_animation",...readMotion()};
+        pendingMotion={action:save?"animation":"preview_animation",animation_view:state.character,...readMotion()};
         if(save){queuedSave=pendingMotion;pendingMotion=null;sendMotion();}else motionTimer=setTimeout(sendMotion,160);
       }
-      for(const k of motionKeys)$(k).oninput=()=>queueMotion(false);
-      $("resetMotion").onclick=()=>{fillMotion(motionDefaults);queueMotion(false);};
+      for(const k of Object.keys(purpleMotionDefaults))$(k).oninput=()=>queueMotion(false);
+      $("resetMotion").onclick=()=>{fillMotion(motionDefaults());queueMotion(false);};
       $("saveMotion").onclick=()=>queueMotion(true);
       function setArt(el,half,white){el.style.setProperty("--pos",((Number(white)*2+Number(half))*100/3)+"%");}
       const visualChoices=["classic","purple","orb"];
@@ -544,10 +555,12 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
             $("voiceInterrupt").checked = s.voice.interrupt;
           }
         }
+        const visualChanged=state?.character!==s.character;
         state = s;
         const isOrb=s.character==="orb";
         $("characterAppearance").hidden=isOrb;
         $("characterMotion").hidden=isOrb;
+        for(const card of document.querySelectorAll(".purpleMotion")) card.hidden=s.character!=="purple";
         $("orbForm").hidden=!isOrb;
         if(s.orb && !edited.has("orb")) fillOrb(s.orb);
         services(s,fill);musicStatus(s);
@@ -568,7 +581,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:9
         $("internalFree").textContent=Number.isFinite(s.internal_free)?(s.internal_free/1024).toFixed(1)+" KiB":"Unavailable";
         $("psramFree").textContent=Number.isFinite(s.psram_free)?(s.psram_free/1048576).toFixed(2)+" MiB":"Unavailable";
         $("mute").textContent=s.volume?"Mute":"Unmute";
-        if(s.animation && !pendingMotion && !motionBusy){
+        if(s.animation && !isOrb && (visualChanged || (!pendingMotion && !motionBusy))){
           fillMotion(s.animation); $("motionStatus").textContent=s.animation_saved?"Saved on device":"Live preview · unsaved";
         }
         const c = s.clock;

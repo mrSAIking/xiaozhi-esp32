@@ -9,11 +9,14 @@ import { setTimeout as pause } from "node:timers/promises";
 const web = "main/boards/anime-companion-s3/web/",
   vendor = "components/78__esp-wifi-connect/assets/";
 const orbDefaults={density:6,rotation:5,glow:6,breathing:5,response:6,size:9,quality:1,pulse:true,rings:true};
+const classicDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
+const purpleDefaults={...classicDefaults,breath_ds:45,hair_on:true,hair_ds:60,hair_pct:30,dress_on:true,dress_ds:55,dress_pct:25};
+const motion={classic:{...classicDefaults},purple:{...purpleDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,url:"https://raw.githubusercontent.com/example/aura-music/main/songs.json",library:"Cached library",state:"Idle",active:false,count:2,revision:1,synced:0,title:"",ms:0},
-  animation:{breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100},animation_saved:true,
+  animation:{...purpleDefaults},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
   character:"purple", home: false, white:false, half:false, subtitles:false, volume:65,
   enabled: false,
@@ -31,7 +34,7 @@ const snapshot = {
   tavily:{enabled:true,key_saved:false,status:"API key required",last_success:0},station_connected:false,
   weather_status: "Disabled",
 };
-let home = false, disconnected = false, persisted={...snapshot.animation}, saves=0;
+let home = false, disconnected = false, persisted={classic:{...classicDefaults},purple:{...purpleDefaults}}, saves=0;
 let joinResult = "failure", submissions = 0;
 const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
@@ -61,9 +64,10 @@ const server = createServer(async (req, res) => {
         snapshot.orb=defaults ? {...orbDefaults} : settings;
       }
       if(["animation","preview_animation"].includes(p.action)){
-        const {action,...settings}=p;snapshot.animation=settings;
-        if(action==="animation"){persisted={...settings};saves++;}
-        snapshot.animation_saved=JSON.stringify(settings)===JSON.stringify(persisted);
+        const {action,animation_view,...settings}=p;
+        assert.ok(animation_view==="classic" || animation_view==="purple");
+        motion[animation_view]=settings;
+        if(action==="animation"){persisted[animation_view]={...settings};saves++;}
       }
       if (p.action === "tavily"){
         snapshot.tavily.enabled=p.enabled;
@@ -82,6 +86,9 @@ const server = createServer(async (req, res) => {
       }
     }
     res.setHeader("content-type", "application/json");
+    const visual=snapshot.character==="purple" ? "purple" : "classic";
+    snapshot.animation=motion[visual];
+    snapshot.animation_saved=JSON.stringify(motion[visual])===JSON.stringify(persisted[visual]);
     res.end(JSON.stringify({ ...snapshot, home }));
     return;
   }
@@ -240,7 +247,9 @@ try {
     await until("state.character==='purple' && !$('characterMotion').hidden");
   }
   {
-  await evaluate("page('animation');$('breath_ds').value=24;$('breath_ds').oninput()");
+  await evaluate("page('animation');$('breath_ds').value=24;$('hair_ds').value=80;$('dress_on').checked=false;$('hair_ds').oninput()");
+  await until("state.animation.hair_ds===80 && !state.animation.dress_on");
+  assert.equal(await evaluate("$('hair_dsOut').textContent"),"8.0 s");
   await until("state.animation.breath_ds===24 && !state.animation_saved");
   assert.equal(saves,0);
   await evaluate("$('saveMotion').click()");
@@ -248,6 +257,7 @@ try {
   assert.equal(saves,1);
   await evaluate("page('appearance');$('classic').click()");
   await until("state.character==='classic' && $('classic').getAttribute('aria-pressed')==='true'");
+  assert.equal(await evaluate("document.querySelector('.purpleMotion').hidden && Number($('breath_ds').value)===36"),true);
   await evaluate("$('purple').click()");
   await until("state.character==='purple' && document.querySelector('#halfView .art').classList.contains('purpleArt')");
   await evaluate("$('bgwhite').click();$('bodyMode').value='half';$('showSubs').click();$('applyControls').click()");
@@ -303,7 +313,7 @@ try {
   // Discard unsaved RAM edits and recreate the simulated device from its saved record.
   await evaluate("page('animation');$('hand_pct').value=17;$('hand_pct').oninput()");
   await until("state.animation.hand_pct===17 && !state.animation_saved");
-  snapshot.animation={...persisted}; snapshot.animation_saved=true;
+  motion.purple={...persisted.purple};
   await evaluate("page('music')");
   await until("$('musicTest').disabled && $('musicRefresh').disabled && $('musicNetwork').textContent.includes('setup hotspot')");
   snapshot.music.station_ready=true;
@@ -353,6 +363,7 @@ try {
   await evaluate("page('animation')");
   assert.equal(await evaluate("Number($('breath_ds').value)"),24);
   assert.equal(await evaluate("Number($('hand_pct').value)"),100);
+  assert.equal(await evaluate("Number($('hair_ds').value)===80 && !$('dress_on').checked"),true);
   await evaluate("page('advanced')");
   assert.equal(
     await evaluate("$('legacy').hidden && !document.getElementById('pairBox')"),

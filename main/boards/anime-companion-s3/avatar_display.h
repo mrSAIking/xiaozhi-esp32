@@ -15,6 +15,10 @@ public:
     void SetTheme(Theme* theme) override;
     void SetHalfBody(bool half) { requested_mode_.store(half ? 1 : 0); }
     void SetAnimation(uint32_t word) { motion_word_.store(word); }
+    void SetPurpleAnimation(const avatar::PurpleSettings& settings) {
+        std::lock_guard lock(purple_motion_mutex_);
+        purple_settings_ = settings;
+    }
     void SetVisual(orb::Visual value) { visual_ = value; }
     void SetOrb(uint32_t word) { orb_word_ = word; }
     void SetWhite(bool value) { requested_white_.store(value); }
@@ -98,11 +102,15 @@ private:
     int region_ = 0;
     std::atomic<uint32_t> motion_word_{avatar::AnimationSettings{}.Encode()};
     avatar::LiveMotion motion_;
+    avatar::PurpleMotion purple_motion_;
+    avatar::PurpleSettings purple_settings_;
+    std::mutex purple_motion_mutex_;
     avatar::Pose pose_{};
     int64_t due_ms_ = 0, sweep_start_us_ = 0;
     int64_t pose_start_us_ = 0, stats_start_us_ = 0;
     int frame_cost_ms_ = 0, completed_ = 0;
-    unsigned transfer_bytes_ = 0;
+    unsigned transfer_bytes_ = 0, body_dirty_pixels_ = 0;
+    int64_t body_render_us_ = 0;
     int eye_ = 0, mouth_ = 0;
     int64_t blink_at_ = 0, mouth_at_ = 0;
 };
