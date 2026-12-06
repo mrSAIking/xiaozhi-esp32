@@ -16,7 +16,6 @@
 #include "assets.h"
 #include "assets/lang_config.h"
 #include "aura_service.h"
-#include "companion_index.h"
 #include "lvgl_font.h"
 
 extern "C" const uint8_t boot_pixels[] asm("_binary_aura_boot_rgb565_start");
@@ -98,8 +97,10 @@ void AvatarDisplay::SystemMessage(const char* title, const char* message) {
     DisplayLockGuard guard(this);
     if (!system_title_)
         return;
-    lv_label_set_text(system_title_, title);
-    lv_label_set_text(system_message_, message);
+    if (std::strcmp(lv_label_get_text(system_title_), title) != 0)
+        lv_label_set_text(system_title_, title);
+    if (std::strcmp(lv_label_get_text(system_message_), message) != 0)
+        lv_label_set_text(system_message_, message);
     if (lv_screen_active() != setup_screen_)
         lv_screen_load(setup_screen_);
 }
@@ -146,6 +147,8 @@ void AvatarDisplay::SetTheme(Theme* theme) {
 
 void AvatarDisplay::SetStatus(const char* status) {
     DisplayLockGuard lock(this);
+    if (recovery_ && status && std::strcmp(status, Lang::Strings::CHECKING_NEW_VERSION) == 0)
+        return;  // Keep the previous server error visible while the retry is in progress.
     recovery_ = status && std::strcmp(status, Lang::Strings::ERROR) == 0;
     activation_prompt_ = status && std::strcmp(status, Lang::Strings::ACTIVATION) == 0;
     if (system_title_ && (activation_prompt_ || recovery_))
@@ -249,30 +252,18 @@ void AvatarDisplay::SetupUI() {
     lv_obj_set_style_bg_color(notice_, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(notice_, LV_OPA_80, 0);
     lv_obj_add_flag(notice_, LV_OBJ_FLAG_HIDDEN);
-#if !CONFIG_ANIME_SETUP_UI_ONLY
-    frame_ = static_cast<uint16_t*>(
-        heap_caps_aligned_alloc(64, kFrameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (frame_) {
-        avatar_screen_ = lv_obj_create(nullptr);
-        lv_obj_remove_style_all(avatar_screen_);
-        lv_obj_remove_flag(avatar_screen_, LV_OBJ_FLAG_SCROLLABLE);
-        image_ = lv_image_create(avatar_screen_);
-        descriptor_.data = reinterpret_cast<const uint8_t*>(frame_);
-        LoadMode(requested_mode_.load(), esp_timer_get_time() / 1000);
-        lv_image_set_src(image_, &descriptor_);
-        lv_obj_set_pos(image_, 0, 0);
-        CreateOverlays();
-    } else {
-        ESP_LOGE("Avatar", "Framebuffer allocation failed; keeping system UI available");
-    }
-#endif
+    const auto request = RequestedCharacter();
+    ESP_LOGI("Avatar", "Startup selection: %s, %s body, %s background, mode=%d",
+             orb::VisualName(request.visual), request.half ? "half" : "full",
+             request.white ? "white" : "black", avatar::ResolveCharacterMode(request));
     lv_screen_load(boot_screen_);
-    lv_timer_create(
+    auto* timer = lv_timer_create(
         [](lv_timer_t* timer) {
             static_cast<AvatarDisplay*>(lv_timer_get_user_data(timer))->Tick();
         },
         10, this);
-    ESP_LOGI("Avatar", "UI and avatar ready, animations held until the avatar screen is active");
+    ESP_ERROR_CHECK(timer ? ESP_OK : ESP_ERR_NO_MEM);
+    ESP_LOGI("Avatar", "System UI ready; character loading deferred");
 }
 
 bool AvatarDisplay::Invalidate(const avatar::Rect& rect) {
@@ -300,50 +291,112 @@ void AvatarDisplay::ReleasePurpleBody() {
     region_=0;
 }
 
-bool AvatarDisplay::LoadMode(int selected, int64_t ms) {
-    const int bank_index = (selected - 2) / 2;
-    const int first = 2 * bank_index + 2;
-    const auto& bank = avatar::banks[bank_index];
-    const int start = avatar::modes[selected].base;
-    const int end = (selected & 1) ? bank.stride : avatar::modes[first + 1].base;
-    const bool white = requested_white_.load();
-    if (!purple_pixels_) {
-        size_t capacity = 0;
-        for (int i = 0; i < 2; ++i) {
-            const auto split = avatar::modes[3 + 2*i].base;
-            capacity = std::max(capacity, size_t(std::max(split, avatar::banks[i].stride - split)));
-        }
-        purple_pixels_ = static_cast<uint16_t*>(heap_caps_malloc(capacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    }
-    if (!purple_pixels_ || !Assets::GetInstance().CopyAssetRange(
-            bank.pixels, 2 * bank.stride, start + (white ? bank.stride : 0), purple_pixels_, end - start)) {
-        ESP_LOGW("Avatar", "Character bank %s unavailable", bank.pixels);
-        ReleasePurpleBody();
-        current_mode_ = -1;
+avatar::CharacterRequest AvatarDisplay::RequestedCharacter() const {
+    return {visual_.load(), requested_half_.load(), requested_white_.load()};
+}
+
+bool AvatarDisplay::EnsureFramebuffer() {
+#if CONFIG_ANIME_SETUP_UI_ONLY
+    return false;
+#else
+    if (frame_)
+        return true;
+    frame_ = static_cast<uint16_t*>(
+        heap_caps_aligned_alloc(64, kFrameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!frame_) {
+        ESP_LOGE("Avatar", "Framebuffer allocation failed (%s, %zu bytes, largest PSRAM block %zu)",
+                 esp_err_to_name(ESP_ERR_NO_MEM), kFrameBytes,
+                 heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
         return false;
     }
+    std::memset(frame_, 0, kFrameBytes);
+    avatar_screen_ = lv_obj_create(nullptr);
+    image_ = avatar_screen_ ? lv_image_create(avatar_screen_) : nullptr;
+    if (!image_ || !CreateOverlays()) {
+        if (avatar_screen_)
+            lv_obj_delete(avatar_screen_);
+        avatar_screen_ = image_ = dot_ = caption_bar_ = caption_label_ = nullptr;
+        heap_caps_free(frame_);
+        frame_ = nullptr;
+        ESP_LOGE("Avatar", "Character UI allocation failed (%s)", esp_err_to_name(ESP_ERR_NO_MEM));
+        return false;
+    }
+    lv_obj_remove_style_all(avatar_screen_);
+    lv_obj_remove_flag(avatar_screen_, LV_OBJ_FLAG_SCROLLABLE);
+    descriptor_.data = reinterpret_cast<const uint8_t*>(frame_);
+    lv_image_set_src(image_, &descriptor_);
+    lv_obj_set_pos(image_, 0, 0);
+    ESP_LOGI("Avatar", "Framebuffer allocated: %zu bytes PSRAM", kFrameBytes);
+    return true;
+#endif
+}
 
-    if (selected != current_mode_ || !purple_body_) {
-        ReleasePurpleBody();
-        const auto bytes = avatar::PurpleSourceBytes(selected);
+void AvatarDisplay::ReleaseCharacter() {
+    ReleasePurpleBody();
+    heap_caps_free(purple_pixels_);
+    purple_pixels_ = nullptr;
+    purple_pixels_bytes_ = 0;
+    current_mode_ = avatar::kNoCharacter;
+}
+
+bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
+    const auto slice = avatar::CharacterPixels(selected, white);
+    if (!slice.bank || !frame_ || asset_state_.load() != AssetState::Ready)
+        return false;
+
+    const auto& bank = *slice.bank;
+    const int first = selected & ~1;
+    ESP_LOGI("Avatar", "Loading character mode=%d, bank=%s, background=%s",
+             selected, bank.pixels, white ? "white" : "black");
+    if (selected != current_mode_)
+        ReleaseCharacter();
+    if (purple_pixels_bytes_ != slice.bytes) {
+        purple_pixels_ = static_cast<uint16_t*>(
+            heap_caps_malloc(slice.bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        purple_pixels_bytes_ = purple_pixels_ ? slice.bytes : 0;
+    }
+
+    auto& assets = Assets::GetInstance();
+    esp_err_t err = ESP_OK;
+    if (!purple_pixels_)
+        err = ESP_ERR_NO_MEM;
+    else if (!assets.CopyAssetRange(bank.pixels, 2 * size_t(bank.stride),
+                                    slice.offset, purple_pixels_, slice.bytes))
+        err = ESP_ERR_INVALID_SIZE;
+
+    const auto body_bytes = avatar::PurpleSourceBytes(selected);
+    const auto back_bytes = 2 * avatar::PurpleBackPixels(selected);
+    if (err == ESP_OK && !purple_body_) {
         const auto full_bytes = avatar::PurpleSourceBytes(first);
         const auto half_bytes = avatar::PurpleSourceBytes(first + 1);
-        purple_body_ = static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-        purple_back_ = static_cast<uint16_t*>(heap_caps_malloc(2 * avatar::PurpleBackPixels(selected),
-                                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        purple_body_ = static_cast<uint8_t*>(heap_caps_malloc(body_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        purple_back_ = static_cast<uint16_t*>(heap_caps_malloc(back_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
         auto* damage = heap_caps_malloc(sizeof(avatar::PurpleDamage), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (damage)
             purple_damage_ = new (damage) avatar::PurpleDamage;
-        if (!purple_body_ || !purple_back_ || !purple_damage_ || !Assets::GetInstance().CopyAssetRange(
-                bank.body, full_bytes + half_bytes, (selected & 1) ? full_bytes : 0, purple_body_, bytes)) {
-            ReleasePurpleBody();
-            ESP_LOGW("Avatar", "Character foreground unavailable; facial animation remains active");
-        }
+        if (!purple_body_ || !purple_back_ || !purple_damage_)
+            err = ESP_ERR_NO_MEM;
+        else if (!assets.CopyAssetRange(bank.body, full_bytes + half_bytes,
+                                        selected == first ? 0 : full_bytes, purple_body_, body_bytes))
+            err = ESP_ERR_INVALID_SIZE;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW("Avatar", "Character mode %d could not load: %s", selected, esp_err_to_name(err));
+        ReleaseCharacter();
+        return false;
     }
     white_ = white;
     current_mode_ = selected;
     const auto& mode = avatar::modes[selected];
     std::memcpy(frame_, Pixels(mode.base), kFrameBytes);
+    ESP_LOGI("Avatar", "Character mode %d ready: PSRAM frame/patches/foreground/scratch %zu/%zu/%zu/%zu bytes; "
+             "PSRAM free/largest %zu/%zu, internal free/largest %zu/%zu, DMA free %zu, LVGL stack HWM %u",
+             selected, kFrameBytes, slice.bytes, body_bytes, back_bytes + sizeof(avatar::PurpleDamage),
+             heap_caps_get_free_size(MALLOC_CAP_SPIRAM), heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
+             heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
+             unsigned(uxTaskGetStackHighWaterMark(nullptr)));
     purple_neutral_ = true;
     eye_ = mouth_ = 0;
     blink_at_ = NextBlink(ms, mode);
@@ -410,10 +463,10 @@ void AvatarDisplay::SetTextMode(bool enabled) {
 }
 
 void AvatarDisplay::SetConversationText(const char* role, const char* content) {
-    if (!frame_) {
-        LcdDisplay::SetChatMessage(role, content);
-        return;
-    }
+#if CONFIG_ANIME_SETUP_UI_ONLY
+    LcdDisplay::SetChatMessage(role, content);
+    return;
+#endif
     const bool answer = std::strcmp(role, "assistant") == 0;
     if (answer && Application::GetInstance().IsSpeechAborted())
         return;
@@ -429,8 +482,10 @@ void AvatarDisplay::CancelConversationText() {
     captions_.Clear();
 }
 
-void AvatarDisplay::CreateOverlays() {
+bool AvatarDisplay::CreateOverlays() {
     dot_ = lv_obj_create(avatar_screen_);
+    if (!dot_)
+        return false;
     lv_obj_remove_style_all(dot_);
     lv_obj_set_size(dot_, 7, 7);
     lv_obj_align(dot_, LV_ALIGN_TOP_RIGHT, -10, 10);
@@ -440,6 +495,8 @@ void AvatarDisplay::CreateOverlays() {
     lv_obj_add_flag(dot_, LV_OBJ_FLAG_HIDDEN);
 
     caption_bar_ = lv_obj_create(avatar_screen_);
+    if (!caption_bar_)
+        return false;
     lv_obj_remove_style_all(caption_bar_);
     lv_obj_remove_flag(caption_bar_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(caption_bar_, 320, 42);
@@ -448,14 +505,19 @@ void AvatarDisplay::CreateOverlays() {
     lv_obj_set_style_bg_opa(caption_bar_, 250, 0);
     lv_obj_add_flag(caption_bar_, LV_OBJ_FLAG_HIDDEN);
     auto* viewport = lv_obj_create(caption_bar_);
+    if (!viewport)
+        return false;
     lv_obj_remove_style_all(viewport);
     lv_obj_remove_flag(viewport, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(viewport, 300, 42);
     lv_obj_center(viewport);
     caption_label_ = lv_label_create(viewport);
+    if (!caption_label_)
+        return false;
     lv_label_set_text(caption_label_, "");
     lv_obj_set_width(caption_label_, LV_SIZE_CONTENT);
     lv_obj_align(caption_label_, LV_ALIGN_LEFT_MID, 0, 0);
+    return true;
 }
 
 void AvatarDisplay::UpdateOverlays(int64_t ms, bool listening, bool active) {
@@ -527,9 +589,6 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, bool listening, bool active) {
 void AvatarDisplay::Tick() {
     auto& app = Application::GetInstance();
     const auto state = app.GetDeviceState();
-    const bool show = state == kDeviceStateIdle || state == kDeviceStateConnecting ||
-                      state == kDeviceStateListening || state == kDeviceStateSpeaking ||
-                      state == kDeviceStateNotifying;
     const auto now_us = esp_timer_get_time();
     const int64_t ms = now_us / 1000;
     if (volume_until_ && ms >= volume_until_) {
@@ -542,57 +601,66 @@ void AvatarDisplay::Tick() {
     }
     if(music::active){
         LeaveOrb();
-        if (purple_body_) {ReleasePurpleBody();current_mode_=-1;}
+        if (purple_pixels_) ReleaseCharacter();
         PlayerTick(ms);
         return;
     }
     if(player_){
-        if(lv_screen_active()==player_)lv_screen_load(avatar_screen_?avatar_screen_:setup_screen_);
+        if(lv_screen_active()==player_)lv_screen_load(setup_screen_);
         lv_obj_delete(player_);player_=nullptr;player_next_=player_start_us_=0;
         if(disc_.data){lv_image_cache_drop(&disc_);heap_caps_free(const_cast<uint8_t*>(disc_.data));disc_.data=nullptr;}
     }
-    const auto visual = visual_.load();
-    const bool can_preview = visual != orb::Visual::Orb &&
-        (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring ||
-         state == kDeviceStateActivating);
+    const auto request = RequestedCharacter();
+    const bool can_preview = request.visual != orb::Visual::Orb && avatar::AllowsPreview(state);
     if (preview_requested_.exchange(false) && can_preview)
         preview_until_ = ms + kPreviewMs;
     if (!can_preview)
         preview_until_ = 0;
-    if ((!show || recovery_) && ms >= preview_until_) {
+    const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
+                                              recovery_, activation_prompt_);
+    if (screen != avatar::Screen::Visual) {
         LeaveOrb();
-        if (purple_body_) {ReleasePurpleBody();current_mode_=-1;}
-        if ((state == kDeviceStateStarting || state == kDeviceStateActivating) && !recovery_ &&
-            !activation_prompt_ && boot_screen_) {
+        if (purple_pixels_) ReleaseCharacter();
+        retry_bank_ms_ = 0;
+        requested_bank_ = avatar::kNoCharacter;
+        if (screen == avatar::Screen::Boot) {
             if (lv_screen_active() != boot_screen_)
                 lv_screen_load(boot_screen_);
             if (aura::IsOnline() &&
                 std::strcmp(lv_label_get_text(boot_status_), "Connecting to AI") != 0)
                 lv_label_set_text(boot_status_, "Connecting to AI");
-            int phase = (ms / 12) % 144;
+            const int phase = (ms / 12) % 144;
             lv_obj_set_pos(boot_fill_, 112 + (phase <= 72 ? phase : 144 - phase), 43);
-            return;
-        }
-        if (lv_screen_active() != setup_screen_) {
+        } else if (lv_screen_active() != setup_screen_) {
             lv_screen_load(setup_screen_);
         }
         return;
     }
-    if (!frame_) {
-        if (lv_screen_active() != setup_screen_)
-            SystemMessage("System status",
-                          "Character display unavailable. Settings are accessible.");
+
+    const auto assets = asset_state_.load();
+    if (request.visual != orb::Visual::Orb && assets != AssetState::Ready) {
+        const bool pending = assets == AssetState::Pending;
+        SystemMessage(pending ? "Character assets pending" : "Character assets unavailable",
+                      pending ? "Connect to Wi-Fi to finish the asset update."
+                              : "Flash the matching generated_assets.bin. Settings are accessible.");
         return;
     }
-    if (lv_screen_active() == boot_screen_)
-        ShowNotification("Ready", 750);
+    if (!frame_ && ms >= retry_frame_ms_ && !EnsureFramebuffer()) {
+        retry_frame_ms_ = ms + 30000;
+    }
+    if (!frame_) {
+        SystemMessage("Display memory unavailable",
+                      "Character display could not start. Settings are accessible.");
+        return;
+    }
+
     auto& audio = app.GetAudioService();
     const bool listening = aura::Listening(state == kDeviceStateListening,
         state == kDeviceStateListening && audio.IsAudioProcessorRunning(),app.IsListeningStartPending());
     const bool speaking =
         (state == kDeviceStateSpeaking && !app.IsSpeechAborted()) || state == kDeviceStateNotifying;
-    if (visual == orb::Visual::Orb) {
-        if (purple_body_) {ReleasePurpleBody();current_mode_=-1;}
+    auto character = request;
+    if (request.visual == orb::Visual::Orb) {
         const uint32_t wake = app.OrbWakeTime();
         const uint32_t transcript = app.OrbTranscriptTime();
         const uint32_t age = uint32_t(ms)-wake;
@@ -607,32 +675,43 @@ void AvatarDisplay::Tick() {
             UpdateOverlays(ms,listening,!audio.IsPlaybackIdle());
             return;
         }
+        if (assets != AssetState::Ready) {
+            SystemMessage("Orb display unavailable", "Settings are accessible.");
+            return;
+        }
+        character.visual = orb::Visual::Aura;
     } else {
         LeaveOrb();
+        orb_due_us_ = 0;
     }
-    const int selected = requested_mode_.load() + (visual == orb::Visual::Auron ? 4 : 2);
-    if (selected != requested_bank_) {
+    const int selected = avatar::ResolveCharacterMode(character);
+    if (selected != requested_bank_ || character.white != requested_bank_white_) {
         requested_bank_ = selected;
+        requested_bank_white_ = character.white;
         retry_bank_ms_ = 0;
     }
-    const bool background_changed = white_ != requested_white_.load();
-    if ((current_mode_ != selected || background_changed) && ms >= retry_bank_ms_) {
-        if (!LoadMode(selected, ms)) {
-            retry_bank_ms_ = ms + 30000;
-            if (selected >= 4)
-                LoadMode(selected - 2, ms);
-        }
-        if (current_mode_ >= 0)
+    if ((current_mode_ != selected || white_ != character.white) && ms >= retry_bank_ms_) {
+        const bool loaded = avatar::TryCharacter(character, [&](int mode, bool white) {
+            return (current_mode_ == mode && white_ == white) || LoadMode(mode, white, ms);
+        });
+        retry_bank_ms_ = current_mode_ == selected ? 0 : ms + 30000;
+        if (loaded) {
+            if (current_mode_ != selected)
+                ESP_LOGW("Avatar", "Using Aura mode %d as fallback", current_mode_);
             lv_obj_invalidate(image_);
+        }
     }
-    if (current_mode_ < 0) {
-        if (lv_screen_active() != setup_screen_)
-            SystemMessage("Character assets unavailable", "Flash the matching generated_assets.bin.");
+    if (current_mode_ == avatar::kNoCharacter) {
+        SystemMessage("Character display unavailable",
+                      "Check UART for details. Flash the matching assets if needed. Settings are accessible.");
         return;
     }
+
     const auto& mode = avatar::modes[current_mode_];
-    if (lv_screen_active() != avatar_screen_)
+    if (lv_screen_active() != avatar_screen_) {
         lv_screen_load(avatar_screen_);
+        ESP_LOGI("Avatar", "Character screen active: mode %d", current_mode_);
+    }
     int eye = 0;
     if (ms >= blink_at_) {
         const int64_t elapsed = ms - blink_at_;
@@ -738,10 +817,7 @@ bool AvatarDisplay::OrbTick(int64_t now, orb::Signals signals) {
     if (!orb_session_) {
         if (now < orb_due_us_)
             return false;
-        if (purple_pixels_) {
-            heap_caps_free(purple_pixels_);
-            purple_pixels_ = nullptr;
-        }
+        ReleaseCharacter();
         auto* storage = heap_caps_malloc(sizeof(OrbSession),MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!storage) {
             current_mode_ = -1;
@@ -757,8 +833,10 @@ bool AvatarDisplay::OrbTick(int64_t now, orb::Signals signals) {
         orb_spi_us_ = 0;
         lv_obj_invalidate(image_);
     }
-    if (lv_screen_active()!=avatar_screen_)
+    if (lv_screen_active()!=avatar_screen_) {
         lv_screen_load(avatar_screen_);
+        ESP_LOGI("Avatar", "Orb screen active");
+    }
     const bool capture=signals.capture && !signals.awaiting_reply && !signals.output;
     if (orb_capture_!=capture) {
         Application::GetInstance().GetAudioService().EnableOrbInputMeter(capture);

@@ -6,6 +6,7 @@
 #include "aura_orb.h"
 #include "avatar_pose.h"
 #include "purple_compositor.h"
+#include "avatar_startup.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
 
@@ -13,8 +14,11 @@ class AvatarDisplay final : public LcdDisplay {
 public:
     AvatarDisplay();
     void SetupUI() override;
+    void OnAssetsChecked(bool ready) override {
+        asset_state_.store(ready ? AssetState::Ready : AssetState::Unavailable);
+    }
     void SetTheme(Theme* theme) override;
-    void SetHalfBody(bool half) { requested_mode_.store(half ? 1 : 0); }
+    void SetHalfBody(bool half) { requested_half_.store(half); }
     void SetCharacterAnimation(orb::Visual visual, const avatar::PurpleSettings& settings) {
         std::lock_guard lock(purple_motion_mutex_);
         const auto slot = orb::MotionIndex(visual);
@@ -45,7 +49,7 @@ private:
     // Some inherited stock UI methods assume that the recursive lock succeeds.
     bool Lock(int) override;
     void Tick();
-    void CreateOverlays();
+    bool CreateOverlays();
     void PlayerTick(int64_t ms);
     bool OrbTick(int64_t now, orb::Signals signals);
     void LeaveOrb();
@@ -66,7 +70,10 @@ private:
     float disc_angle_=0;
     void UpdateOverlays(int64_t ms, bool listening, bool active);
     void Patch(const avatar::Rect& rect, int offset);
-    bool LoadMode(int selected, int64_t ms);
+    avatar::CharacterRequest RequestedCharacter() const;
+    bool EnsureFramebuffer();
+    bool LoadMode(int selected, bool white, int64_t ms);
+    void ReleaseCharacter();
     bool Invalidate(const avatar::Rect& rect);
     void RefreshComplete();
     void ReleasePurpleBody();
@@ -93,14 +100,18 @@ private:
     lv_obj_t* image_ = nullptr;
     lv_image_dsc_t descriptor_{};
     uint16_t* frame_ = nullptr;
-    std::atomic<int> requested_mode_{0};
+    enum class AssetState { Pending, Ready, Unavailable };
+    std::atomic<AssetState> asset_state_{AssetState::Pending};
+    std::atomic<bool> requested_half_{false};
     std::atomic<bool> preview_requested_{false};
     int64_t preview_until_ = 0;
     std::atomic<bool> requested_white_{false};
     std::atomic<orb::Visual> visual_{orb::Visual::Aura};
     uint16_t* purple_pixels_ = nullptr;
-    int64_t retry_bank_ms_ = 0;
+    size_t purple_pixels_bytes_ = 0;
+    int64_t retry_bank_ms_ = 0, retry_frame_ms_ = 0;
     int requested_bank_ = -1;
+    bool requested_bank_white_ = false;
     bool white_ = false;
     const uint16_t* Pixels(int offset) const;
     lv_obj_t *system_title_ = nullptr, *system_message_ = nullptr;

@@ -304,7 +304,19 @@ class AssetsTest(unittest.TestCase):
                 partition_data.assign(std::istreambuf_iterator<char>(input), {});
                 partition_data.resize(65536);
                 auto& assets = Assets::GetInstance();
+                if (mode == "corrupt") {
+                    assert(!assets.partition_valid());
+                    uint8_t value = 0;
+                    assert(!assets.CopyAssetRange("index.json", 1, 0, &value, 1));
+                    return 0;
+                }
                 assert(assets.partition_valid());
+                char model[6]{};
+                assert(assets.CopyAssetRange("models.bin", 6, 0, model, 6));
+                assert(std::memcmp(model, "models", 6) == 0);
+                assert(!assets.CopyAssetRange("missing.bin", 6, 0, model, 6));
+                assert(!assets.CopyAssetRange("models.bin", 5, 0, model, 5));
+                assert(!assets.CopyAssetRange("models.bin", 6, 3, model, 6));
                 bool applied = assets.Apply(mode != "lcd-no-refresh");
                 assert(gui_lock_depth == 0);
                 std::cout << "{\"applied\":" << applied
@@ -364,6 +376,30 @@ class AssetsTest(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_rejects_corrupt_partition_and_table_before_asset_access(self):
+        record = struct.pack("<32sIIHH", b"bad.bin", 1, 0, 0, 0)
+        fixtures = {
+            "erased": b"\xff" * 12,
+            "oversized count": struct.pack("<III", 0xffffffff, 90, 1) + b"Z",
+            "invalid checksum": struct.pack("<III", 1, 0, 47) + record + b"ZZx",
+            "invalid offset": None,
+            "invalid size": None,
+            "duplicate name": None,
+        }
+        for label, count, payload in (
+            ("invalid offset", 1, struct.pack("<32sIIHH", b"bad.bin", 1, 0xffffffff, 0, 0) + b"ZZx"),
+            ("invalid size", 1, record + b"ZZ"),
+            ("duplicate name", 2, record * 2 + b"ZZx"),
+        ):
+            fixtures[label] = struct.pack("<III", count, sum(payload) & 0xffff, len(payload)) + payload
+        fixture = Path(self.directory.name) / "corrupt-assets.bin"
+        for label, data in fixtures.items():
+            with self.subTest(label=label):
+                fixture.write_bytes(data)
+                result = subprocess.run([str(self.executable), "corrupt", str(fixture)],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_unavailable_ui_preserves_speech_without_rendering_or_glyph_push(self):
         for mode in ("null", "headless", "headless-initialized", "gui-uninitialized"):

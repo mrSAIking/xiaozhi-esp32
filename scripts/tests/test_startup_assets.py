@@ -93,6 +93,10 @@ class StartupAssetsTests(unittest.TestCase):
             class Display {
             public:
                 void SetupUI() { ui_ready = true; }
+                void OnAssetsChecked(bool ready) {
+                    assert(ui_ready && audio_ready);
+                    operations.push_back(ready ? "assets-ready" : "assets-unavailable");
+                }
                 void SetChatMessage(const char*, const char*) {}
                 void SetStatus(const char*) {}
                 bool SetEmotion(const char*) { return true; }
@@ -188,10 +192,12 @@ class StartupAssetsTests(unittest.TestCase):
                 download_success = mode != "failed-update";
                 Application app;
                 app.Initialize();
-                if (pending_update || !valid_partition) {
+                if (pending_update) {
                     assert(operations == std::vector<std::string>{"network"});
+                } else if (!valid_partition) {
+                    assert((operations == std::vector<std::string>{"assets-unavailable", "network"}));
                 } else {
-                    assert((operations == std::vector<std::string>{"apply", "network"}));
+                    assert((operations == std::vector<std::string>{"apply", "assets-ready", "network"}));
                 }
 
                 // Activation after connecting must not reload ordinary startup assets.
@@ -199,6 +205,7 @@ class StartupAssetsTests(unittest.TestCase):
                 if (pending_update) {
                     auto expected = std::vector<std::string>{"network", "download"};
                     if (download_success) expected.push_back("apply");
+                    expected.push_back(download_success ? "assets-ready" : "assets-unavailable");
                     assert(operations == expected);
                     assert(download_url.empty());
                     assert(font_loaded == download_success);

@@ -170,20 +170,19 @@ bool Assets::LvglStrategy::InitializePartition(Assets* assets) {
     // Read the header first so we only mmap the payload in use. On ESP32-C3 the
     // free MMU data pages can be smaller than a full 1MB assets partition even
     // when the packed assets.bin itself fits.
-    uint8_t header[12] = {};
+    uint32_t header[3] = {};
     esp_err_t err = esp_partition_read(assets->partition_, 0, header, sizeof(header));
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Failed to read assets header: %s", esp_err_to_name(err));
         return false;
     }
 
-    uint32_t stored_files = *(uint32_t*)(header + 0);
-    uint32_t stored_chksum = *(uint32_t*)(header + 4);
-    uint32_t stored_len = *(uint32_t*)(header + 8);
-
-    if (stored_len == 0 || stored_len > assets->partition_->size - 12) {
-        ESP_LOGD(TAG, "The stored_len (0x%lx) is greater than the partition size (0x%lx) - 12",
-                 stored_len, assets->partition_->size);
+    const uint32_t stored_files = header[0], stored_chksum = header[1], stored_len = header[2];
+    if (!stored_files || assets->partition_->size < sizeof(header) ||
+        stored_len > assets->partition_->size - sizeof(header) ||
+        stored_files > stored_len / sizeof(mmap_assets_table)) {
+        ESP_LOGE(TAG, "Invalid assets header: count=%lu, payload=%lu, partition=%lu",
+                 stored_files, stored_len, assets->partition_->size);
         return false;
     }
 
@@ -212,8 +211,6 @@ bool Assets::LvglStrategy::InitializePartition(Assets* assets) {
         return false;
     }
 
-    assets->partition_valid_ = true;
-
     auto start_time = esp_timer_get_time();
     uint32_t calculated_checksum = CalculateChecksum(mmap_root_ + 12, stored_len);
     auto end_time = esp_timer_get_time();
@@ -227,16 +224,32 @@ bool Assets::LvglStrategy::InitializePartition(Assets* assets) {
         return false;
     }
 
-    checksum_valid_ = true;
-
-    for (uint32_t i = 0; i < stored_files; i++) {
-        auto item = (const mmap_assets_table*)(mmap_root_ + 12 + i * sizeof(mmap_assets_table));
-        auto asset = Asset{.size = static_cast<size_t>(item->asset_size),
-                           .offset = static_cast<size_t>(
-                               12 + sizeof(mmap_assets_table) * stored_files + item->asset_offset)};
-        assets_[item->asset_name] = asset;
+    const size_t table_size = stored_files * sizeof(mmap_assets_table);
+    const size_t data_size = stored_len - table_size;
+    const size_t data_start = sizeof(header) + table_size;
+    for (uint32_t i = 0; i < stored_files; ++i) {
+        mmap_assets_table item;
+        std::memcpy(&item, mmap_root_ + sizeof(header) + i * sizeof(item), sizeof(item));
+        const size_t offset = item.asset_offset;
+        if (!item.asset_name[0] || offset > data_size || data_size - offset < 2 ||
+            item.asset_size > data_size - offset - 2) {
+            ESP_LOGE(TAG, "Invalid assets table entry %lu: offset=%lu, size=%lu",
+                     i, item.asset_offset, item.asset_size);
+            UnApplyPartition(assets);
+            return false;
+        }
+        const auto* terminator = static_cast<const char*>(std::memchr(item.asset_name, '\0', sizeof(item.asset_name)));
+        const auto name_length = terminator ? size_t(terminator - item.asset_name) : sizeof(item.asset_name);
+        if (!assets_.emplace(std::string(item.asset_name, name_length),
+                             Asset{item.asset_size, data_start + offset}).second) {
+            ESP_LOGE(TAG, "Duplicate assets table entry %lu", i);
+            UnApplyPartition(assets);
+            return false;
+        }
     }
-    return checksum_valid_;
+    checksum_valid_ = true;
+    assets->partition_valid_ = true;
+    return true;
 }
 
 void Assets::LvglStrategy::UnApplyPartition(Assets* assets) {

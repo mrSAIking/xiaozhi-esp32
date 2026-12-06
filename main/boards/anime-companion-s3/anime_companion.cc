@@ -73,7 +73,8 @@ public:
         display_.SetWhite(white_);
         display_.SetTextMode(subtitles_);
         display_.SetHalfBody(half_body_);
-        ESP_LOGI("AnimeBoard", "Restored avatar mode: %s", half_body_ ? "half_body" : "full_body");
+        ESP_LOGI("AnimeBoard", "Restored visual %s, mode %s, %s background", orb::VisualName(visual_),
+                 half_body_ ? "half_body" : "full_body", white_ ? "white" : "black");
         boot_.OnPressDown([this]{
             const uint32_t now=esp_timer_get_time()/1000;
             if(music::Stop()){music_press_=true;music_press_ms_=now;}
@@ -166,9 +167,14 @@ public:
             ESP_ERROR_CHECK(lv_mem_test() == LV_RESULT_OK ? ESP_OK : ESP_FAIL);
         }
         ESP_LOGI("AnimeBoard", "ESP heap and LVGL allocator integrity checks passed");
-        ESP_LOGI("AnimeBoard", "Starting Wi-Fi, internal free heap=%zu, PSRAM free heap=%zu",
+        ESP_LOGI("AnimeBoard", "Starting Wi-Fi: internal free/largest %zu/%zu, PSRAM free/largest %zu/%zu, "
+                 "DMA free %zu, main stack HWM %u bytes",
                  heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-                 heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+                 heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                 heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
+                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
+                 unsigned(uxTaskGetStackHighWaterMark(nullptr)));
         display_.ConnectingWifi();
         WifiBoard::StartNetwork();
         gpio_config_t inputs{};

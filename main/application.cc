@@ -422,6 +422,9 @@ void Application::HandleActivationDoneEvent() {
 }
 
 void Application::ActivationTask() {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    ESP_LOGI(TAG, "Xiaozhi activation started");
+#endif
     // Create OTA object for activation process
     ota_ = std::make_unique<Ota>();
 
@@ -434,6 +437,10 @@ void Application::ActivationTask() {
     // Initialize the protocol
     InitializeProtocol();
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    ESP_LOGI(TAG, "Activation task finished, stack HWM %u bytes",
+             unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
     // Signal completion to main loop
     xEventGroupSetBits(event_group_, MAIN_EVENT_ACTIVATION_DONE);
 }
@@ -450,7 +457,8 @@ void Application::CheckAssetsVersion() {
     auto& assets = Assets::GetInstance();
 
     if (!assets.partition_valid()) {
-        ESP_LOGW(TAG, "Assets partition is disabled for board %s", BOARD_NAME);
+        display->OnAssetsChecked(false);
+        ESP_LOGW(TAG, "Assets partition is disabled or invalid for board %s", BOARD_NAME);
         return;
     }
 
@@ -484,6 +492,7 @@ void Application::CheckAssetsVersion() {
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         if (!success) {
+            display->OnAssetsChecked(false);
             Alert(Lang::Strings::ERROR, Lang::Strings::DOWNLOAD_ASSETS_FAILED, "cancel",
                   Lang::Sounds::OGG_EXCLAMATION);
             vTaskDelay(pdMS_TO_TICKS(2000));
@@ -493,7 +502,9 @@ void Application::CheckAssetsVersion() {
     }
 
     // Apply assets
-    assets.Apply();
+    const bool applied = assets.Apply();
+    display->OnAssetsChecked(applied);
+    ESP_LOGI(TAG, "Startup assets %s", applied ? "ready" : "could not be applied");
     display->SetChatMessage("system", "");
     // "robot_2" is declared only by a board shipping its own pack: esp-vocat maps it to
     // neutral.eaf, and the rgb-matrix display special-cases the string. None of the shared
