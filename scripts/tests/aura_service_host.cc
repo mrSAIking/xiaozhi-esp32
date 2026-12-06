@@ -41,6 +41,8 @@ int main() {
         Json s(Snapshot(false), cJSON_Delete);
         return serialize(s.get());
     };
+    auto weather_status = [&] { return str(parse(snap()).get(), "weather_status"); };
+    assert(weather_status() == "Awaiting Wi-Fi");
     assert(snap().find(key) == std::string::npos && snap().find(token) == std::string::npos);
     Json legacy = parse(strings["config"]);
     add(legacy.get(), "verifier", token);
@@ -54,6 +56,7 @@ int main() {
         assert(!flag(t.get(), "synchronized"));
     }
     Online(true);
+    assert(weather_status() == "Connecting");
     geocode = R"([{"name":"A & B","country":"IN","lat":12,"lon":76}])";
     observation =
         R"({"name":"A","sys":{"country":"IN","sunrise":100,"sunset":200},"main":{"temp":25,"feels_like":26,"temp_min":24,"temp_max":27,"humidity":80},"weather":[{"description":"clouds"}],"wind":{"speed":4},"dt":1700000000})";
@@ -61,6 +64,7 @@ int main() {
     assert(calls == 2 && urls[0].find("A%20%26%20B%2CIN") != std::string::npos);
     Json w(Weather(), cJSON_Delete);
     assert(num(w.get(), "humidity") == 80 && str(w.get(), "temperature_unit") == "C");
+    assert(weather_status() == "Connected");
     Online(false);
     Json offline(Weather(), cJSON_Delete);
     assert(!field(offline.get(), "temp") && str(offline.get(), "status") == "Offline");
@@ -71,10 +75,12 @@ int main() {
     reply_code = 401;
     process_weather();
     assert(status.starts_with("OpenWeather HTTP 401") && cached.empty());
+    assert(weather_status() == "Invalid API key");
     reply_code = 429;
     mock_us += 91000000;
     process_weather();
     assert(status == "OpenWeather rate limit");
+    assert(weather_status() == "Connection failed");
     reply_code = 200;
     geocode = "[]";
     mock_us += 91000000;
@@ -175,27 +181,81 @@ int main() {
     http_resume.release();
     request.join();
     assert(cached.empty() && !cfg.enabled);
+    // Validate a saved weather key before any city is configured without publishing test observations.
+    assert(!cmd("{\"action\":\"weather\",\"enabled\":true,\"units\":\"metric\",\"country\":\"\",\"city\":\"\",\"key\":\"" + key + "\"}"));
+    assert(weather_status() == "Connecting");
+    process_weather();
+    assert(weather_status() == "Connected" && cached.empty() && cfg.city.empty());
+    auto previous_calls = calls;
+    process_weather();
+    assert(calls == previous_calls);
+    assert(!cmd(R"({"action":"weather","enabled":true,"city":"","country":"","units":"imperial","key":""})"));
+    assert(cfg.key == key);
+    assert(!cmd(R"({"action":"weather","enabled":true,"city":"","country":"","units":"metric","clear_key":true})"));
+    assert(weather_status() == "API key required");
+
     assert(!SearchAvailable() && !Search("fixture", true));
+    auto search_status = [] {
+        Json state(cJSON_CreateObject(), cJSON_Delete);
+        SearchSnapshot(state.get(), false);
+        return str(field(state.get(), "tavily"), "status");
+    };
+    auto save_search = [](const char* body) {
+        auto j = parse(body);
+        return SearchCommand(j.get(), false);
+    };
+    assert(search_status() == "API key required");
     assert(!ConfigureSearch("test-key-one", 1));
     assert(SearchAvailable());
     Online(false);
     int before = calls;
     assert(!Search("fixture", true) && calls == before);
+    assert(search_status() == "Awaiting Wi-Fi");
+    ValidateSearchConnection();
+    assert(calls == before);
     Online(true);
+    assert(search_status() == "Connecting");
+    observation = R"({"key":{"usage":0},"account":{"plan_limit":1000}})";
+    ValidateSearchConnection();
+    assert(search_status() == "Connected" && urls.back() == "https://api.tavily.com/usage");
+    assert(auth == "Bearer test-key-one");
+    before = calls;
+    ValidateSearchConnection();
+    assert(calls == before);
+    assert(!save_search(R"({"action":"tavily","enabled":true,"key":""})"));
+    ValidateSearchConnection();
+    assert(auth == "Bearer test-key-one" && search_status() == "Connected");
     observation = R"({"results":[],"answer":"Test observation"})";
     assert(Search("fixture", true) && auth == "Bearer test-key-one");
     assert(urls.back() == "https://api.tavily.com/search");
     assert(!ConfigureSearch("test-key-two", 1));
     reply_code = 401;
+    ValidateSearchConnection();
+    assert(search_status() == "Invalid API key" && auth == "Bearer test-key-two");
     assert(Search("fixture", true).error() == "Invalid Tavily key" &&
            auth == "Bearer test-key-two");
     reply_code = 429;
     assert(Search("fixture", true).error() == "Tavily rate limit");
     reply_code = 0;
     assert(!Search("fixture", true));
+    assert(search_status() == "Connection failed");
+    before = calls;
+    ValidateSearchConnection();
+    assert(calls == before);
+    mock_us += 91000000;
+    reply_code = 200;
+    observation = R"({"key":{"usage":0},"account":{}})";
+    ValidateSearchConnection();
+    assert(search_status() == "Connected" && calls == before + 1);
+    Online(false);
+    assert(search_status() == "Awaiting Wi-Fi");
+    Online(true);
+    ValidateSearchConnection();
+    assert(search_status() == "Connected" && calls == before + 2);
     before = calls;
     assert(!ConfigureSearch(nullptr, 0) && !SearchAvailable() && !Search("fixture", true));
-    assert(!ConfigureSearch("", 1) && !SearchAvailable() && !Search("fixture", true) &&
+    assert(search_status() == "Disabled");
+    assert(!save_search(R"({"action":"tavily","enabled":true,"clear_key":true})") && !SearchAvailable() && !Search("fixture", true) &&
            calls == before);
     Json searchState(cJSON_CreateObject(), cJSON_Delete);
     SearchSnapshot(searchState.get(), true);

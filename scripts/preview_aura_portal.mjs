@@ -41,6 +41,14 @@ let home = false, persisted={classic:{...classicDefaults},purple:{...purpleDefau
 let joinResult="failure", submissions=0, delayed=false, cityResponse=200, catalogOK=true;
 let exitCalls=0, rejectAdvanced=true;
 const deviceSettings={group0:false,group1:false};
+let tavilyToken="", weatherToken="";
+const providerSaves=[];
+function keyStatus(on, token) {
+  if (!on) return "Disabled";
+  if (!token) return "API key required";
+  if (!snapshot.station_connected) return "Awaiting Wi-Fi";
+  return token.includes("invalid") || token==="c".repeat(32)?"Invalid API key":"Connected";
+}
 const results=[{name:"London",state:"England",country:"GB",lat:51.5073,lon:-0.1276},
   {name:"London",state:"Ontario",country:"CA",lat:42.9849,lon:-81.2453}];
 const server = createServer(async (req, res) => {
@@ -76,8 +84,9 @@ const server = createServer(async (req, res) => {
       }
       if (p.action === "tavily"){
         snapshot.tavily.enabled=p.enabled;
-        if("key" in p)snapshot.tavily.key_saved=!!p.key;
-        snapshot.tavily.status=!p.enabled?"Disabled":snapshot.tavily.key_saved?"Untested":"API key required";
+        providerSaves.push(p);
+        if(p.clear_key) tavilyToken="";
+        else if(p.key) tavilyToken=p.key;
       }
 
       if(p.action==="time"){
@@ -97,13 +106,14 @@ const server = createServer(async (req, res) => {
       if(p.action==="weather"){
         const {action,key,clear_key,...preferences}=p;
         Object.assign(snapshot,preferences);
-        if(key || clear_key) snapshot.key_saved=!clear_key;
+        providerSaves.push(p);
+        if(clear_key) weatherToken="";
+        else if(key) weatherToken=key;
         delete snapshot.city_lookup;
         if (p.enabled && Number.isFinite(p.lat))
           snapshot.weather={location:p.city,description:"scattered clouds",temp:19.7,temp_min:18,temp_max:21,
             feels_like:19,humidity:65,wind_speed:3,wind_unit:"m/s",sunrise:1719805930,sunset:1719865100,
             observed_at:1719835200,temperature_unit:"C"};
-        snapshot.weather_status=snapshot.weather?"Updated":"Disabled";
         snapshot.last_update=snapshot.weather?1719835200:0;
       }
     }
@@ -111,6 +121,10 @@ const server = createServer(async (req, res) => {
     const visual=snapshot.character==="purple" ? "purple" : "classic";
     snapshot.animation=motion[visual];
     snapshot.animation_saved=JSON.stringify(motion[visual])===JSON.stringify(persisted[visual]);
+    snapshot.key_saved=Boolean(weatherToken);
+    snapshot.tavily.key_saved=Boolean(tavilyToken);
+    snapshot.weather_status=keyStatus(snapshot.enabled,weatherToken);
+    snapshot.tavily.status=keyStatus(snapshot.tavily.enabled,tavilyToken);
     res.end(JSON.stringify({ ...snapshot, home }));
     return;
   }
@@ -196,6 +210,7 @@ let seq = 0,
   buf = "",
   sessionId;
 const requests = new Map();
+const dialogs = [];
 child.stdio[4].setEncoding("utf8");
 child.stdio[4].on("data", (chunk) => {
   buf += chunk;
@@ -203,6 +218,7 @@ child.stdio[4].on("data", (chunk) => {
   while ((i = buf.indexOf("\0")) >= 0) {
     const m = JSON.parse(buf.slice(0, i));
     buf = buf.slice(i + 1);
+    if (m.method==="Page.javascriptDialogOpening") dialogs.push(m.params);
     if (requests.has(m.id)) {
       requests.get(m.id)(m);
       requests.delete(m.id);
@@ -234,6 +250,33 @@ async function until(expr) {
     await pause(50);
   }
   throw Error(expr);
+}
+async function click(id) {
+  const point=await evaluate('(()=>{const element=document.getElementById('+JSON.stringify(id)+');element.scrollIntoView({block:"center"}); const rect=element.getBoundingClientRect();return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};})()');
+  assert.ok(point.x>0 && point.y>0,id+" must be visible before clicking");
+  await call("Input.dispatchMouseEvent",{type:"mousePressed",button:"left",clickCount:1,...point});
+  await call("Input.dispatchMouseEvent",{type:"mouseReleased",button:"left",clickCount:1,...point});
+}
+async function enterText(id,text) {
+  await click(id);
+  await call("Input.insertText",{text});
+}
+async function confirmClear(id,accept) {
+  const action=click(id);
+  const limit=Date.now()+4000;
+  while(!dialogs.length && Date.now()<limit) await pause(25);
+  const dialog=dialogs.shift();
+  assert.equal(dialog?.type,"confirm");
+  assert.match(dialog.message,/Clear the saved .* API key/);
+  await call("Page.handleJavaScriptDialog",{accept});
+  await action;
+}
+async function passwordPromptEvents() {
+  const groups=await Promise.all(["PasswordBubble.DisplayDisposition","PasswordGeneration",
+    "PasswordManager.SaveUIDismissalReason","PasswordManager.UpdateUIDismissalReason"].map(query=>
+    call("Browser.getHistograms",{query})));
+  return groups.flatMap(group=>group.histograms.map(({name,count})=>({name,count})))
+    .sort((a,b)=>a.name.localeCompare(b.name));
 }
 try {
   const { targetId } = await call("Target.createTarget", {
@@ -357,9 +400,16 @@ try {
   snapshot.music.station_ready=true;
   await evaluate("refresh()");
   await until("!state.home && !$('search').disabled && !$('musicRefresh').disabled");
-  await evaluate("$('key').value='a'.repeat(32);$('key').dispatchEvent(new Event('input',{bubbles:true}));$('reveal').click();$('city').value='London';$('city').dispatchEvent(new Event('input',{bubbles:true}))");
-  assert.equal(await evaluate("$('key').type"),"text");
-  await evaluate("$('reveal').click();$('search').click()");
+  const promptsBefore=await passwordPromptEvents();
+  await click("weatherKeyReplace");
+  assert.equal(await evaluate("$('reveal').hidden && $('key').type==='text'"),true);
+  await enterText("key","a".repeat(32));
+  await click("reveal");
+  assert.equal(await evaluate("getComputedStyle($('key')).webkitTextSecurity"),"none");
+  await click("reveal");
+  assert.equal(await evaluate("getComputedStyle($('key')).webkitTextSecurity"),"disc");
+  await enterText("city","London");
+  await click("search");
   await until("$('cities').options.length===3");
   assert.equal(await evaluate("$('cityResults').textContent.includes('51.507')"),false);
   for (const [device,width,height] of modes) {
@@ -429,11 +479,76 @@ try {
     await dimensions(device,width,height);
     await screenshot(device+"-catalog-connected",width,height);
   }
-  await evaluate("page('webSearch');$('searchKey').value='fixture-only';$('searchKey').oninput();$('saveSearch').click()");
-  await until("state.tavily.key_saved && $('searchKey').value==='' && $('searchState').textContent==='Configured'");
-  assert.equal(await evaluate("JSON.stringify(state).includes('fixture-only')"),false);
-  await evaluate("$('removeSearchKey').click();$('saveSearch').click()");
-  await until("!state.tavily.key_saved");
+  for (const host of ["project-aura.local","192.168.4.1"]) {
+    home=host==="project-aura.local";
+    snapshot.station_connected=home;
+    await openDashboard(host);
+    for (const config of [
+      {page:"webSearch",prefix:"tavilyKey",input:"searchKey",eye:"showSearchKey",clear:"removeSearchKey",save:"saveSearch",status:"searchState",token:"fixture-tavily"},
+      {page:"weather",prefix:"weatherKey",input:"key",eye:"reveal",clear:"clear",save:"saveWeather",status:"service",token:"b".repeat(32)}
+    ]) {
+      const {page:route,prefix,input,eye,clear,save,status,token}=config;
+      await evaluate("page("+JSON.stringify(route)+")");
+      const field="$("+JSON.stringify(input)+")";
+      const show="$("+JSON.stringify(eye)+")";
+      const notice="$("+JSON.stringify(prefix+"Saved")+")";
+      const service="$("+JSON.stringify(status)+").textContent";
+      assert.equal(await evaluate(field+".type==='text' && !"+field+".form && "+field+".autocomplete==='off' && "+field+".disabled"),true);
+      assert.equal(await evaluate(show+".hidden && !document.querySelector('input[type=password],input[autocomplete=new-password]')"),true);
+      await click(prefix+"Replace");
+      assert.equal(await evaluate(show+".hidden"),true);
+      await enterText(input,token);
+      await click(eye);
+      assert.equal(await evaluate("getComputedStyle("+field+").webkitTextSecurity"),"none");
+      await click(eye);
+      assert.equal(await evaluate("getComputedStyle("+field+").webkitTextSecurity"),"disc");
+      const before=providerSaves.length;
+      await click(save);
+      await until(notice+".textContent==='API key saved' && "+field+".value==='' && "+show+".hidden");
+      assert.equal(providerSaves.length,before+1);
+      assert.equal(providerSaves.at(-1).key,token);
+      assert.equal(await evaluate("location.hostname"),host);
+      assert.equal(await evaluate(service),home?"Connected":"Awaiting Wi-Fi");
+      assert.equal(await evaluate("$('connection').textContent"),"Connected");
+      assert.equal(await evaluate("JSON.stringify([state,{...localStorage},{...sessionStorage}]).includes("+JSON.stringify(token)+")"),false);
+      await openDashboard(host);
+      await evaluate("page("+JSON.stringify(route)+")");
+      assert.equal(await evaluate(notice+".textContent"),"API key saved");
+      const replacement=route==="weather"?"c".repeat(32):"fixture-invalid-tavily";
+      await click(prefix+"Replace");
+      await enterText(input,replacement);
+      await click(save);
+      await until(notice+".textContent==='API key saved' && "+field+".disabled");
+      assert.equal(providerSaves.at(-1).key,replacement);
+      assert.equal(await evaluate(service),home?"Invalid API key":"Awaiting Wi-Fi");
+      await click(prefix+"Replace");
+      await click(save);
+      await until(notice+".textContent==='API key saved' && "+field+".disabled");
+      assert.equal("key" in providerSaves.at(-1),false);
+      assert.equal("clear_key" in providerSaves.at(-1),false);
+      await confirmClear(clear,false);
+      assert.equal(await evaluate(notice+".textContent"),"API key saved");
+      await confirmClear(clear,true);
+      await until(notice+".textContent.includes('when you save')");
+      await click(prefix+"Cancel");
+      assert.equal(await evaluate(notice+".textContent"),"API key saved");
+      await confirmClear(clear,true);
+      await click(save);
+      await until(notice+".textContent==='No API key saved'");
+      assert.equal(providerSaves.at(-1).clear_key,true);
+      assert.equal(await evaluate(service),"API key required");
+    }
+    await evaluate("page('music')");
+    assert.equal(await evaluate("$('libraryURL').type==='url'&&!$('libraryURL').form&&$('libraryURL').name==='music_catalog_url'"),true);
+    await click("libraryURL");
+    await pause(100);
+  }
+  const promptsAfter=await passwordPromptEvents();
+  assert.deepEqual(promptsAfter,promptsBefore,"Browser recorded a password manager UI event during API settings");
+  console.log("Native browser typing, eye controls, confirmed clearing, and password-manager UI event counters passed on both addresses.");
+  home=true;
+  snapshot.station_connected=true;
+  await openDashboard("project-aura.local");
   await evaluate("page('advanced')");
   assert.equal(await evaluate("$('deviceSettingsFrame').hidden && $('settingsMode').hidden && !document.getElementById('pairBox')"),true);
   assert.deepEqual(uncaught,[]);

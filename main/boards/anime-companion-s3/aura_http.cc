@@ -152,10 +152,9 @@ esp_err_t Api(httpd_req_t* r) {
                 error = "Invalid speaker volume";
             else
                 aura::SetSpeakerVolume(volume->valueint);
-        } else if (cJSON_IsString(action) && (!strcmp(action->valuestring, "tavily") ||
-                                              !strcmp(action->valuestring, "test_tavily"))) {
+        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "tavily")) {
             error = aura::SearchCommand(j, home);
-            if (!error && !strcmp(action->valuestring, "tavily"))
+            if (!error)
                 McpTools::RefreshTavily();
         } else if (cJSON_IsString(action) && (!strcmp(action->valuestring, "animation") ||
                                               !strcmp(action->valuestring, "preview_animation"))) {

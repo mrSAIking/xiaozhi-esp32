@@ -1,4 +1,5 @@
 #include "aura_service.h"
+#include "aura_search.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -102,7 +103,8 @@ time_t timestamp() {
     return t > 1700000000 ? t : 0;
 }
 string cached, choices = "[]", status = "Weather is off";
-enum class Job { None, Search, Test, Fetch };
+Connection weather_connection = Connection::Connecting;
+enum class Job { None, Search, Fetch, Validate };
 struct Request {
     Job type = Job::None;
     Config settings;
@@ -355,14 +357,22 @@ void process_weather() {
         if (pending.type != Job::None) {
             r = std::move(pending);
             pending = {};
-        } else if (cfg.enabled && !cfg.key.empty() && has_location(cfg) && now() >= next_fetch) {
-            r = {Job::Fetch, cfg, generation};
+        } else if (cfg.enabled && !cfg.key.empty() && next_fetch >= 0 && now() >= next_fetch) {
+            r = {has_location(cfg) ? Job::Fetch : Job::Validate, cfg, generation};
+            if (r.type == Job::Validate) {
+                // Check access to the current-weather endpoint without assigning a home city.
+                r.settings.lat = 51.5074;
+                r.settings.lon = -0.1278;
+            }
         } else
             return;
         if (r.type == Job::Search && r.lookup == lookup_id)
             lookup_status = "Searching";
-        else if (r.type != Job::Search)
+        else if (r.type != Job::Search) {
             status = "Updating";
+            if (weather_connection != Connection::Connected)
+                weather_connection = Connection::Connecting;
+        }
     }
     string results, weather;
     int code = 0;
@@ -381,16 +391,22 @@ void process_weather() {
     status = msg;
     attempted = started;
     weather_http = code;
-    const bool success = !weather.empty() || msg == "City search complete";
-    if (success)
+    const bool success = !weather.empty() || msg == "No matching city" ||
+                         msg == "Multiple cities match. Select a search result.";
+    weather_connection = ProviderConnection(success, code);
+    if (success) {
         provider_success = timestamp();
-    else
+        weather_error.clear();
+    } else {
         weather_error = msg;
+    }
     ESP_LOGI("AuraServices", "OpenWeather request at=%lld http=%d success=%d", (long long)attempted,
              code, success);
     if (!results.empty())
         choices = results;
-    if (r.type == Job::Fetch) {
+    if (r.type == Job::Validate) {
+        next_fetch = success ? -1 : now() + 90;
+    } else if (r.type == Job::Fetch) {
         next_fetch = now() + (weather.empty() ? 90 : 720);
         if (!weather.empty()) {
             cached = weather;
@@ -403,6 +419,7 @@ void task(void*) {
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000));
         process_weather();
+        ValidateSearchConnection();
         bool stop;
         {
             std::lock_guard lock(mu);
@@ -421,8 +438,10 @@ void Init() {
                  : !has_location(cfg) ? "City or coordinates required"
                                     : "Waiting for home Wi-Fi";
     apply_zone(cfg.zone, time(nullptr));
-    if (xTaskCreate(task, "aura-weather", 8192, nullptr, 1, &worker) != pdPASS)
+    if (xTaskCreate(task, "aura-weather", 8192, nullptr, 1, &worker) != pdPASS) {
         worker = nullptr;
+        weather_connection = Connection::Failed;
+    }
 }
 bool IsOnline() { return online.load(); }
 void Online(bool connected) {
@@ -437,9 +456,13 @@ void Online(bool connected) {
             if (lookup_id && !connected)
                 lookup_status = "Home Wi-Fi disconnected. Search again once Aura reconnects.";
             next_fetch = 0;
+            weather_connection = worker ? Connection::Connecting : Connection::Failed;
+            weather_error.clear();
             cached.clear();
         }
     }
+    if (changed)
+        SearchNetworkChanged();
     sync(connected && automatic);
     if (connected && worker)
         xTaskNotifyGive(worker);
@@ -468,6 +491,7 @@ cJSON* Weather() {
     add(j, "status",
         !cfg.enabled          ? "Disabled"
         : !online             ? "Offline"
+        : !has_location(cfg)  ? "Select a city in the Aura dashboard"
         : status == "Updated" ? "Awaiting fresh observation"
                               : status);
     return j;
@@ -479,11 +503,18 @@ cJSON* Snapshot(bool home) {
     cJSON_AddBoolToObject(j, "key_saved", !cfg.key.empty());
     add(j, "firmware", esp_app_get_description()->version);
     add(j, "weather_status",
-        !cfg.enabled       ? "Disabled"
-        : cfg.key.empty()  ? "API key required"
-        : !has_location(cfg) ? "City or coordinates required"
-        : !online          ? "Waiting for home Wi-Fi"
-                           : status);
+        ConnectionStatus(cfg.enabled, !cfg.key.empty(), online.load(), weather_connection));
+    if (cfg.enabled && !cfg.key.empty() && online) {
+        if (weather_connection == Connection::InvalidKey)
+            add(j, "weather_detail", "Check the OpenWeather key and allow time for activation.");
+        else if (weather_connection == Connection::Failed)
+            add(j, "weather_detail", weather_error);
+        else if (weather_connection == Connection::Connected && !has_location(cfg))
+            add(j, "weather_detail", "Select a city to see local weather.");
+        else if (weather_connection == Connection::Connected &&
+                 (status == "No matching city" || status.starts_with("Multiple cities")))
+            add(j, "weather_detail", status);
+    }
 
     number(j, "last_update", last_update);
     cJSON_AddBoolToObject(j, "station_connected", online.load());
@@ -534,7 +565,7 @@ const char* Command(const cJSON* j, bool) {
         manual_complete = false;
         sync(true, true);
         return nullptr;
-    } else if (action == "weather" || action == "search" || action == "test") {
+    } else if (action == "weather" || action == "search") {
         if (!cJSON_IsString(field(j, "city")) || !cJSON_IsString(field(j, "country")) ||
             (field(j, "key") && !cJSON_IsString(field(j, "key"))) ||
             (field(j, "clear_key") && !cJSON_IsBool(field(j, "clear_key"))))
@@ -569,18 +600,13 @@ const char* Command(const cJSON* j, bool) {
                 return "Weather service unavailable";
             if (c.key.empty() || c.city.empty())
                 return "Enter a key and city first";
-            if (action == "search") {
-                const auto id = num(j, "lookup_id");
-                if (!std::isfinite(id) || id < 1 || id > 2147483647 || std::floor(id) != id)
-                    return "Invalid city lookup";
-                lookup_id = static_cast<unsigned>(id);
-                lookup_status = "Queued";
-                lookup_results = "[]";
-                pending = {Job::Search, c, generation, lookup_id};
-            } else {
-                pending = {Job::Test, c, generation};
-                status = "Queued";
-            }
+            const auto id = num(j, "lookup_id");
+            if (!std::isfinite(id) || id < 1 || id > 2147483647 || std::floor(id) != id)
+                return "Invalid city lookup";
+            lookup_id = static_cast<unsigned>(id);
+            lookup_status = "Queued";
+            lookup_results = "[]";
+            pending = {Job::Search, c, generation, lookup_id};
             xTaskNotifyGive(worker);
             return nullptr;
         }
@@ -604,6 +630,7 @@ const char* Command(const cJSON* j, bool) {
         choices = lookup_results = "[]";
         lookup_id = 0;
         next_fetch = last_update = provider_success = 0;
+        weather_connection = worker ? Connection::Connecting : Connection::Failed;
         weather_error.clear();
         weather_http = 0;
         attempted = 0;

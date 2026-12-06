@@ -59,6 +59,12 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
  .telemetry{margin:10px 0 12px;gap:8px}.telemetry .box{gap:8px;padding:10px}.cardIcon{width:34px}.metricLabel,.metricDetail{font-size:11px}.telemetry .big,#networkCard{font-size:16px}.devicePanel dl div{padding:8px 0}
 }
 
+/* These are API tokens. CSS masking leaves the browser control a text field. */
+.keySettings{margin:14px 0}.keySettings legend{font-size:14px;font-weight:550;margin:0}
+.keyInput{display:flex;align-items:center;gap:6px}.keyInput input{flex:1}
+.keyToken{-webkit-text-security:disc}.keyToken[data-revealed=true]{-webkit-text-security:none}
+.keyEye{padding:8px 10px}.keyEye .icon{display:block}.keyEye .eyeOff,.keyEye[aria-pressed=true] .eyeOpen{display:none}.keyEye[aria-pressed=true] .eyeOff{display:inline}
+.keyActions{margin-top:7px}.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -134,7 +140,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <p><span id="catalogStatus" class="serviceStatus" role="status">Not Connected</span></p>
     <label><input type="checkbox" class="switch" id="musicOn"> GitHub Music</label>
     <label for="libraryURL">Manifest URL</label>
-    <input id="libraryURL" type="url" maxlength="550" spellcheck="false" placeholder="https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json">
+    <input id="libraryURL" name="music_catalog_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="550" placeholder="https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json">
     <div class="actions"><button class="btn primary" id="musicSave">Save settings</button><button class="btn" id="musicRefresh">Refresh catalog</button></div>
     <p id="libraryNote"></p>
   </article>
@@ -162,8 +168,26 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 
 <section id="webSearch" class="box" hidden><h2>Tavily</h2>
   <label><input class="switch" id="searchOn" type="checkbox"> Enable Tavily</label>
-  <label for="searchKey">API key</label><div class="keyRow"><input id="searchKey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="128"><button class="btn" id="showSearchKey">Show</button><button class="btn" id="removeSearchKey">Clear key</button></div>
-  <p id="searchState" role="status"></p><div class="actions"><button class="btn primary" id="saveSearch">Save settings</button></div>
+  <fieldset class="keySettings" aria-label="Tavily API key">
+    <legend>API key</legend>
+    <p id="tavilyKeySaved" class="resultText" aria-live="polite"></p>
+    <div id="tavilyKeyEditor" class="keyInput" hidden>
+      <label class="visuallyHidden" for="searchKey">New Tavily API key</label>
+      <input id="searchKey" name="tavily_api_token" type="text" class="keyToken" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="128" placeholder="Enter new API key" disabled>
+      <button type="button" id="showSearchKey" class="btn keyEye" aria-controls="searchKey" aria-label="Show API key" aria-pressed="false" hidden>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <g class="eyeOpen"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></g>
+          <g class="eyeOff"><path d="m3 3 18 18M10 6.2c.7-.2 1.4-.2 2-.2 6.2 0 10 6 10 6a17 17 0 0 1-3.3 3.5M6.2 7.8A18 18 0 0 0 2 12s3.8 6 10 6c1.8 0 3.3-.5 4.6-1.1"/></g>
+        </svg>
+      </button>
+    </div>
+    <div class="actions keyActions">
+      <button type="button" class="btn" id="tavilyKeyReplace">Enter key</button>
+      <button type="button" class="btn" id="removeSearchKey" hidden>Clear key</button>
+      <button type="button" class="btn" id="tavilyKeyCancel" hidden>Cancel</button>
+    </div>
+  </fieldset>
+  <p id="searchState" role="status"></p><div class="actions"><button type="button" class="btn primary" id="saveSearch">Save settings</button></div>
 </section>
 
 <section id="weather" hidden>
@@ -171,7 +195,25 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
   <article class="box">
     <h2>OpenWeather</h2><p id="weatherHint"></p>
     <label><input type="checkbox" class="switch" id="enabled"> Enable OpenWeather</label>
-    <label for="key">API key</label><div class="keyRow"><input type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" id="key" maxlength="32"><button class="btn" id="reveal">Show</button><button class="btn" id="clear">Clear key</button></div>
+    <fieldset class="keySettings" aria-label="OpenWeather API key">
+    <legend>API key</legend>
+    <p id="weatherKeySaved" class="resultText" aria-live="polite"></p>
+    <div id="weatherKeyEditor" class="keyInput" hidden>
+      <label class="visuallyHidden" for="key">New OpenWeather API key</label>
+      <input id="key" name="openweather_api_token" type="text" class="keyToken" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="32" placeholder="Enter new API key" disabled>
+      <button type="button" id="reveal" class="btn keyEye" aria-controls="key" aria-label="Show API key" aria-pressed="false" hidden>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <g class="eyeOpen"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></g>
+          <g class="eyeOff"><path d="m3 3 18 18M10 6.2c.7-.2 1.4-.2 2-.2 6.2 0 10 6 10 6a17 17 0 0 1-3.3 3.5M6.2 7.8A18 18 0 0 0 2 12s3.8 6 10 6c1.8 0 3.3-.5 4.6-1.1"/></g>
+        </svg>
+      </button>
+    </div>
+    <div class="actions keyActions">
+      <button type="button" class="btn" id="weatherKeyReplace">Enter key</button>
+      <button type="button" class="btn" id="clear" hidden>Clear key</button>
+      <button type="button" class="btn" id="weatherKeyCancel" hidden>Cancel</button>
+    </div>
+  </fieldset>
     <div class="grid">
       <div><label for="countryPicker">Country</label><details class="picker" id="countryPicker"><summary id="countryLabel">All countries</summary><div class="pickerPanel"><input id="countryFilter" type="search" placeholder="Search countries" aria-label="Search countries"><div id="countryOptions" class="choices"></div></div></details></div>
       <div><label for="city">City</label><input id="city" maxlength="80" autocomplete="off" placeholder="Search by city name"></div>
@@ -180,8 +222,8 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <p id="lookupStatus" class="resultText" role="status"></p>
     <div id="cityResults" hidden><label for="cities">Matching locations</label><select id="cities"></select></div>
     <label for="units">Temperature units</label><select id="units"><option value="metric">Celsius</option><option value="imperial">Fahrenheit</option></select>
-    <div class="actions"><button id="saveWeather" class="btn primary">Save settings</button></div>
-    <dl><div><dt>Service status</dt><dd id="service">—</dd></div><div><dt>Last update</dt><dd id="lastWeather">—</dd></div></dl>
+    <div class="actions"><button type="button" id="saveWeather" class="btn primary">Save settings</button></div>
+    <dl><div><dt>Service status</dt><dd id="service" role="status">—</dd></div><div><dt>Last update</dt><dd id="lastWeather">—</dd></div></dl><p class="resultText" id="weatherDetail"></p>
   </article>
 </section>
 
@@ -289,6 +331,8 @@ function showFrame() {
 function page(id) {
   if (!pages.includes(id)) return;
   section=id;
+  tavilyKey.mask();
+  weatherKey.mask();
   for (const p of pages) $(p).hidden=p!==id;
   for (const button of document.querySelectorAll("[data-page]")) {
     const active=button.dataset.page===id;
@@ -513,29 +557,70 @@ $("returnAura").onclick=async()=>{
   } catch(error) {message(error.message,true);}
   finally {returning=false;button.disabled=false;}
 };
-function reveal(btn,field) {
-  $(btn).onclick=()=>{
-    const show=$(field).type==="password";
-    $(field).type=show?"text":"password";
-    $(btn).textContent=show?"Hide":"Show";
-    $(btn).setAttribute("aria-pressed",String(show));
+function keyEditor(prefix, inputId, showId, clearId, provider, group, changed=()=>{}) {
+  const input=$(inputId), eye=$(showId), clear=$(clearId);
+  const editor=$(prefix+"Editor"), replace=$(prefix+"Replace"), cancel=$(prefix+"Cancel");
+  const notice=$(prefix+"Saved");
+  let saved=false, clearing=false;
+  const draft=()=>input.disabled?"":input.value.trim();
+  function visibility(revealed=false) {
+    input.dataset.revealed=String(revealed);
+    eye.setAttribute("aria-pressed",String(revealed));
+    eye.setAttribute("aria-label",revealed?"Hide API key":"Show API key");
+    eye.hidden=!draft();
+  }
+  function render() {
+    replace.textContent=saved?"Replace key":"Enter key";
+    replace.hidden=!editor.hidden;
+    clear.hidden=!saved || clearing;
+    cancel.hidden=editor.hidden && !clearing;
+    notice.textContent=clearing?"Key will be cleared when you save settings.":
+      saved?"API key saved":"No API key saved";
+  }
+  function reset() {
+    clearing=false;
+    editor.hidden=true;
+    input.disabled=true;
+    input.value="";
+    visibility();
+    render();
+  }
+  function edit() {mark(group);changed();}
+  replace.onclick=()=>{
+    reset();
+    input.disabled=false;
+    editor.hidden=false;
+    render();
+    edit();
+    input.focus();
+  };
+  eye.onclick=()=>{if (draft()) visibility(input.dataset.revealed!=="true");};
+  input.oninput=()=>{
+    if (!draft()) visibility();
+    else eye.hidden=false;
+    edit();
+  };
+  clear.onclick=()=>{
+    if (!saved || !window.confirm("Clear the saved "+provider+" API key? This takes effect when you save settings.")) return;
+    reset();
+    clearing=true;
+    render();
+    edit();
+    cancel.focus();
+  };
+  cancel.onclick=()=>{reset();edit();replace.focus();};
+  return {
+    sync(keySaved, clean) {saved=Boolean(keySaved);if (clean) reset();else render();},
+    draft, mask:()=>visibility(), clearing:()=>clearing,
+    changes() {const key=draft();return clearing?{clear_key:true}:key?{key}:{};}
   };
 }
-reveal("reveal","key");
-reveal("showSearchKey","searchKey");
-let removingSearchKey=false;
-$("webSearch").addEventListener("input",()=>mark("tavily"));
-$("searchKey").oninput=()=>{removingSearchKey=false;};
-$("removeSearchKey").onclick=()=>{
-  mark("tavily");
-  removingSearchKey=true;
-  $("searchKey").value="";
-  $("searchKey").placeholder="Key will be removed on save";
-};
-$("saveSearch").onclick=()=>{
-  const key=$("searchKey").value.trim();
-  act($("saveSearch"),{action:"tavily",enabled:$("searchOn").checked,...(key||removingSearchKey?{key}:{})},true);
-};
+const tavilyKey=keyEditor("tavilyKey","searchKey","showSearchKey","removeSearchKey","Tavily","tavily");
+const weatherKey=keyEditor("weatherKey","key","reveal","clear","OpenWeather","weather",invalidateLookup);
+$("searchOn").oninput=()=>mark("tavily");
+$("saveSearch").onclick=()=>act($("saveSearch"),{
+  action:"tavily",enabled:$("searchOn").checked,...tavilyKey.changes()
+},true);
 const isoCodes="AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
 const regions=typeof Intl.DisplayNames==="function"?new Intl.DisplayNames(["en"],{type:"region"}):null;
 const countryName=code=>code?(regions?.of(code)||code):"All countries";
@@ -618,27 +703,18 @@ function invalidateLookup() {
   $("cityResults").hidden=true;
   $("lookupStatus").textContent="";
 }
-let clearKey=false;
 $("weather").addEventListener("input",event=>{if(event.target!==$("countryFilter")) mark("weather");});
 $("time").addEventListener("input",event=>{if(event.target!==$("zoneFilter")) mark("time");});
 $("city").oninput=()=>{setCoordinates();invalidateLookup();};
-$("key").oninput=()=>{clearKey=false;invalidateLookup();};
-$("clear").onclick=()=>{
-  mark("weather");
-  clearKey=true;
-  $("key").value="";
-  $("key").placeholder="Key will be removed on save";
-  invalidateLookup();
-};
 $("search").onclick=()=>{
-  const city=$("city").value.trim(),key=$("key").value.trim();
+  const city=$("city").value.trim(),key=weatherKey.draft();
   if (!city) {message("Enter a city name first.",true);return;}
-  if (!key && (clearKey || !state.key_saved)) {message("Enter an OpenWeather API key first.",true);return;}
+  if (!key && (weatherKey.clearing() || !state.key_saved)) {message("Enter an OpenWeather API key first.",true);return;}
   if (writing) return;
   invalidateLookup();
   mark("weather");
   cityLookup=(crypto.getRandomValues(new Uint32Array(1))[0]%2147483647)+1;
-  act($("search"),{action:"search",lookup_id:cityLookup,city,country,key,units:$("units").value,clear_key:clearKey});
+  act($("search"),{action:"search",lookup_id:cityLookup,city,country,units:$("units").value,...(key?{key}:{})});
 };
 $("cities").onchange=()=>{
   if ($("cities").value==="") return;
@@ -651,7 +727,7 @@ $("cities").onchange=()=>{
   setCoordinates(city.lat,city.lon);
 };
 $("saveWeather").onclick=()=>act($("saveWeather"),{
-  action:"weather",enabled:$("enabled").checked,key:$("key").value.trim(),clear_key:clearKey,
+  action:"weather",enabled:$("enabled").checked,...weatherKey.changes(),
   city:$("city").value.trim(),country,units:$("units").value,...locationCoordinates
 },true);
 $("saveTime").onclick=()=>act($("saveTime"),{action:"time",zone,automatic:$("automatic").checked,h24:$("format").value==="24"},true);
@@ -727,14 +803,9 @@ function render(s) {
   }
   musicStatus(s);
   const tavily=s.tavily||{};
-  $("searchState").textContent=!tavily.enabled?"Disabled":!tavily.key_saved?"API key required":
-    !s.station_connected?"Connection unavailable":tavily.status==="Untested"?"Configured":tavily.status||"Configured";
-  if(!edited.has("tavily")) {
-    $("searchOn").checked=tavily.enabled;
-    $("searchKey").value="";
-    $("searchKey").placeholder=tavily.key_saved?"Key saved on Aura":"Enter API key";
-    removingSearchKey=false;
-  }
+  $("searchState").textContent=tavily.status || "—";
+  tavilyKey.sync(tavily.key_saved,!edited.has("tavily"));
+  if(!edited.has("tavily")) $("searchOn").checked=tavily.enabled;
   const clock=s.clock||{};
   $("clockCard").textContent=$("clockNow").textContent=clock.synchronized?clock.time:"Awaiting sync";
   $("topTime").textContent=clock.synchronized?clock.time:"Time unsynced";
@@ -763,6 +834,8 @@ function render(s) {
   $("weatherCard").textContent=s.weather?Math.round(s.weather.temp)+"°"+s.weather.temperature_unit:s.enabled?"Awaiting weather":"Disabled";
   $("weatherCity").textContent=s.weather?s.weather.location+" · "+s.weather.description:s.city||"No location set";
   $("service").textContent=s.weather_status;
+  $("weatherDetail").textContent=s.weather_detail || "";
+  weatherKey.sync(s.key_saved,!edited.has("weather"));
   $("lastWeather").textContent=stamp(s.last_update);
   $("observation").hidden=!s.weather;
         if (s.weather) {
@@ -802,9 +875,6 @@ function render(s) {
     country=s.country||"";
     $("countryLabel").textContent=countryName(country);
     $("units").value=s.units;
-    $("key").value="";
-    $("key").placeholder=s.key_saved?"Key saved on Aura":"Enter API key";
-    clearKey=false;
     setCoordinates(s.lat,s.lon);
   }
   const lookup=s.city_lookup;

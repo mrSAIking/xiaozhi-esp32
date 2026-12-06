@@ -81,11 +81,11 @@ The setup hotspot stops the normal station before starting provisioning. Its net
 | Device tool | Source and availability |
 | --- | --- |
 | `self.weather.get_current` | OpenWeather direct geocoding and current observations by coordinates. A city lookup can use a newly entered key before Save. The worker fetches on connection, keeps a validated observation for up to 12 minutes and retries failed refreshes after 90 seconds. Station loss or changed configuration invalidates the observation. |
-| `self.tavily.web_search` | Tavily Search with the locally saved Bearer key. The status changes after an actual MCP request. Disabling or clearing search removes the local tool and its request-time authorization. |
+| `self.tavily.web_search` | Tavily Search with the locally saved Bearer key. Aura validates saved credentials through Tavily’s Usage endpoint after Wi-Fi connects. Validation leaves search credits untouched. Disabling or clearing search removes the local tool and its request-time authorization. |
 | `self.time.get_current` | The device clock reports its synchronization state. The clock uses IANA 2026c POSIX rules and explicit upcoming transitions for zones with irregular calendars. No wall-clock value is returned before an SNTP update. |
 | Music | GitHub MP3 library, disabled by default. The four local music tools report availability from the saved manifest. Conversation and synthesized audio still use Xiaozhi. See the [library setup guide](examples/aura-music/README.md). |
 
-Under **Web Search**, leave the password field empty to keep the stored key. **Clear key** marks it for removal on Save. Web Search saves the existing NVS key. Advanced contains display preferences and, in Settings Mode, OTA and Sleep Mode.
+Tavily and OpenWeather keep API keys in the existing NVS records. **Replace key** opens an empty editor. The eye button reveals only the current draft. **Clear key** asks for confirmation and removes the key when settings are saved. Advanced contains display preferences and, in Settings Mode, OTA and Sleep Mode.
 
 The local dashboard reports its API connection separately from home Wi-Fi. The Music page configures and refreshes the GitHub catalog. Ask Aura to play music using voice. Save & Return saves pending Device Settings and Display Preferences before leaving Settings Mode.
 

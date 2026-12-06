@@ -5,8 +5,7 @@
 #include <mutex>
 #include "aura_service.h"
 #include "esp_log.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #include "provider_request.h"
 #include "web_search_format.h"
@@ -18,8 +17,9 @@ std::mutex mu;
 unsigned generation = 0, calls = 0;
 time_t last_success = 0, attempted = 0;
 int http_code = 0;
-bool busy = false;
-std::string status = "Untested", last_error;
+Connection connection = Connection::Connecting;
+int64_t next_validation = 0;
+std::string last_error;
 struct Config {
     std::string key;
     bool enabled = true;
@@ -44,6 +44,42 @@ time_t stamp() {
     return t > 1700000000 ? t : 0;
 }
 }  // namespace
+void SearchNetworkChanged() {
+    std::lock_guard lock(mu);
+    ++generation;
+    connection = Connection::Connecting;
+    next_validation = 0;
+}
+
+void ValidateSearchConnection() {
+    std::unique_lock lock(mu);
+    if (!IsOnline() || next_validation < 0 || esp_timer_get_time() < next_validation)
+        return;
+    auto cfg = read();
+    if (!cfg.enabled || cfg.key.empty()) {
+        next_validation = -1;
+        return;
+    }
+    auto version = generation;
+    next_validation = -1;
+    connection = Connection::Connecting;
+    lock.unlock();
+
+    std::string response;
+    int code = 0;
+    bool success = ProviderRequest("https://api.tavily.com/usage", response, code, cfg.key);
+    Json usage(success ? cJSON_Parse(response.c_str()) : nullptr, cJSON_Delete);
+    success = cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(usage.get(), "key")) &&
+              cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(usage.get(), "account"));
+
+    lock.lock();
+    if (version != generation || !IsOnline() || connection != Connection::Connecting)
+        return;
+    connection = ProviderConnection(success, code);
+    if (connection == Connection::Failed)
+        next_validation = esp_timer_get_time() + 90000000;
+}
+
 bool SearchAvailable() {
     std::lock_guard lock(mu);
     auto c = read();
@@ -72,7 +108,8 @@ const char* ConfigureSearch(const char* key, int enabled) {
     if (e != ESP_OK)
         return "Cannot save search settings";
     ++generation;
-    status = "Untested";
+    next_validation = 0;
+    connection = Connection::Connecting;
     last_error.clear();
     http_code = 0;
     attempted = last_success = 0;
@@ -89,11 +126,14 @@ std::expected<std::string, std::string> Search(const std::string& query, bool to
     auto finish = [&](const char* error) {
         attempted = started;
         http_code = code;
-        status = error ? error : "Operational";
+        connection = ProviderConnection(!error, code);
+        next_validation = connection == Connection::Failed ? esp_timer_get_time() + 90000000 : -1;
         if (error)
             last_error = error;
-        else
+        else {
+            last_error.clear();
             last_success = stamp();
+        }
         ESP_LOGI("AuraServices", "%s Tavily at=%lld http=%d success=%d calls=%u",
                  tool ? "self.tavily.web_search" : "portal.test", (long long)started, code, !error,
                  calls);
@@ -105,10 +145,8 @@ std::expected<std::string, std::string> Search(const std::string& query, bool to
                                 query.find_first_not_of(" \t\r\n") == std::string::npos
                             ? "Invalid search query"
                             : nullptr;
-    if (error) {
-        finish(error);
+    if (error)
         return std::unexpected(error);
-    }
     lock.unlock();
     Json j(cJSON_CreateObject(), cJSON_Delete);
     cJSON_AddStringToObject(j.get(), "query", query.c_str());
@@ -137,53 +175,23 @@ std::expected<std::string, std::string> Search(const std::string& query, bool to
         }
     }
     lock.lock();
-    if (version != generation)
-        return std::unexpected("Search settings changed");
+    if (version != generation || !IsOnline())
+        return std::unexpected("Search settings or connection changed");
     finish(error);
     if (error)
         return std::unexpected(error);
     return result;
 }
-const char* SearchCommand(const cJSON* j, bool home) {
-    auto field = [&](const char* k) { return cJSON_GetObjectItemCaseSensitive(j, k); };
-    auto action = cJSON_GetStringValue(field("action"));
-    if (!strcmp(action, "tavily")) {
-        auto key = field("key"), on = field("enabled");
-        if (!cJSON_IsBool(on) || (key && !cJSON_IsString(key)))
-            return "Invalid search settings";
-        return ConfigureSearch(key ? key->valuestring : nullptr, cJSON_IsTrue(on));
-    }
-    if (!home || !IsOnline())
-        return "Test on home Wi-Fi";
-    if (!SearchAvailable())
-        return "Enable search and save a key first";
-    auto q = cJSON_GetStringValue(field("query"));
-    if (!q || strlen(q) > 400 || !*q)
-        return "Enter a search query";
-    std::lock_guard lock(mu);
-    if (busy)
-        return "Search test already running";
-    auto query = std::make_unique<std::string>(q);
-    busy = true;
-    status = "Testing";
-    auto* owned = query.release();
-    if (xTaskCreate(
-            [](void* arg) {
-                {
-                    std::unique_ptr<std::string> q(static_cast<std::string*>(arg));
-                    Search(*q, false);
-                    std::lock_guard lock(mu);
-                    busy = false;
-                }
-                vTaskDelete(nullptr);
-            },
-            "aura-search", 8192, owned, 1, nullptr) != pdPASS) {
-        delete owned;
-        busy = false;
-        status = "Worker unavailable";
-        return "Worker unavailable";
-    }
-    return nullptr;
+const char* SearchCommand(const cJSON* j, bool) {
+    const auto* key = cJSON_GetObjectItemCaseSensitive(j, "key");
+    const auto* clear = cJSON_GetObjectItemCaseSensitive(j, "clear_key");
+    const auto* on = cJSON_GetObjectItemCaseSensitive(j, "enabled");
+    if (!cJSON_IsBool(on) || (key && !cJSON_IsString(key)) || (clear && !cJSON_IsBool(clear)) ||
+        (cJSON_IsTrue(clear) && key && *key->valuestring))
+        return "Invalid search settings";
+    const char* value = cJSON_IsTrue(clear) ? "" :
+                        key && *key->valuestring ? key->valuestring : nullptr;
+    return ConfigureSearch(value, cJSON_IsTrue(on));
 }
 void SearchSnapshot(cJSON* s, bool diagnostics) {
     std::lock_guard lock(mu);
@@ -192,9 +200,7 @@ void SearchSnapshot(cJSON* s, bool diagnostics) {
     cJSON_AddBoolToObject(j, "enabled", cfg.enabled);
     cJSON_AddBoolToObject(j, "key_saved", !cfg.key.empty());
     cJSON_AddStringToObject(j, "status",
-                            !cfg.enabled      ? "Disabled"
-                            : cfg.key.empty() ? "API key required"
-                                              : status.c_str());
+                            ConnectionStatus(cfg.enabled, !cfg.key.empty(), IsOnline(), connection));
     cJSON_AddNumberToObject(j, "last_success", last_success);
     if (diagnostics) {
         cJSON_AddNumberToObject(j, "attempt", attempted);
