@@ -1,6 +1,7 @@
 #include <cassert>
 #include <vector>
 #include "purple_compositor.h"
+#include "aura_orb.h"
 #include "lcd_strips.h"
 int main() {
     avatar::AnimationSettings a;
@@ -163,5 +164,42 @@ int main() {
         RenderRegion(image.data(), frame.data(), mode, neutral, {0, 0, 320, 480});
         RenderRegion(image.data(), frame.data(), mode, pose, patch);
         assert(frame == full && std::count(frame.begin(), frame.end(), 0xffff) > 40);
+    }
+    static_assert(orb::RestoreVisual(-1) == orb::Visual::Aura);
+    static_assert(orb::RestoreVisual(0) == orb::Visual::Aura);
+    static_assert(orb::RestoreVisual(1) == orb::Visual::Aura);
+    static_assert(orb::RestoreVisual(2) == orb::Visual::Orb);
+    static_assert(orb::RestoreVisual(3) == orb::Visual::Auron);
+    const auto auron_saved = kAuronMotion.Encode();
+    assert(PurpleSettings::Decode(auron_saved, PurpleSettings{}) == kAuronMotion);
+    for (int mode : {4, 5}) {
+        auto from_source = [mode](float x, float y) {
+            const float scale = mode == 5 ? 1.7125f : 3.25f;
+            return Delta{int((x - (mode == 5 ? 238.f : -8.f)) / scale), int((y + 12.f) / scale)};
+        };
+        auto sample = [&](Pose p, float x, float y) {
+            auto point = from_source(x,y);
+            return Offset(p, mode, point.x, point.y);
+        };
+        Pose hair{}, hand{}, breath{};
+        hair.purple.hair[0] = hair.purple.hair[1] = 1.f;
+        hand.purple.arms[0] = 1.f;
+        hand.purple.arms[1] = .25f;
+        breath.purple.breath = 1.f;
+        assert(sample(hair, 500, 40).x != 0);
+        assert(sample(hair, 484, 130).x == 0);
+        assert(std::abs(sample(hand, 322, 690).x) > std::abs(sample(hand, 704, 690).x));
+        assert(sample(breath, 370, 300).y > 0 && sample(breath, 510, 300).y > 0);
+        assert(sample(breath, 516, 179).y == 0);
+        std::vector<uint16_t> frame(320*480, 0), back(PurpleBackPixels(mode), 0xffff);
+        const Rect eye{141, 47, 39, 13};
+        const Rect mouth{150, 71, 20, 12};
+        RetainFacePatch(back.data(), frame.data(), mode, eye);
+        RetainFacePatch(back.data(), frame.data(), mode, mouth);
+        PurpleDamage damage;
+        damage.Build(back.data(), frame.data(), mode);
+        damage.Commit(back.data(), frame.data(), [](Rect){});
+        assert(frame[eye.y*320+eye.x] == 0 && frame[mouth.y*320+mouth.x] == 0);
+        assert(frame[eye.y*320+eye.x-1] == 0xffff);
     }
 }

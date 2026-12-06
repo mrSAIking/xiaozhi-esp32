@@ -6,12 +6,23 @@
 #include <cstring>
 
 namespace orb {
-enum class Visual : uint8_t { Classic, Purple, Orb };
-constexpr Visual RestoreVisual(int stored, bool purple) {
-    return stored >= 0 && stored <= int(Visual::Orb)
-        ? static_cast<Visual>(stored) : purple ? Visual::Purple : Visual::Classic;
+// Keep the existing Aura and Orb NVS values. Zero was the retired Classic.
+enum class Visual : uint8_t { Aura = 1, Orb = 2, Auron = 3 };
+constexpr Visual RestoreVisual(int stored) {
+    switch (stored) {
+        case int(Visual::Orb): return Visual::Orb;
+        case int(Visual::Auron): return Visual::Auron;
+        default: return Visual::Aura;
+    }
 }
-inline constexpr const char* kVisualNames[] = {"classic","purple","orb"};
+inline constexpr const char* VisualName(Visual visual) {
+    switch (visual) {
+        case Visual::Auron: return "auron";
+        case Visual::Orb: return "orb";
+        default: return "aura";
+    }
+}
+constexpr int MotionIndex(Visual visual) { return visual == Visual::Auron ? 1 : 0; }
 enum class State { Standby, Listening, Thinking, Speaking };
 struct Signals {
     bool capture = false, awaiting_reply = false, output = false;

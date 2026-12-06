@@ -58,9 +58,7 @@ jobs:
           path: |
             previews/*.gif
             !previews/orb-*.gif
-            character/purple/previews/*.png
             previews/music-player-preview.png
-            main/boards/anime-companion-s3/web/*preview.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: matrix.spi_mhz == 10
@@ -68,16 +66,14 @@ jobs:
           name: aura-orb-previews-${{ github.sha }}
           path: |
             previews/orb-*
-            main/boards/anime-companion-s3/web/*orb-settings-preview.png
-            main/boards/anime-companion-s3/web/*appearance-preview.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: matrix.spi_mhz == 10
         with:
-          name: purple-motion-previews-${{ github.sha }}
+          name: character-motion-previews-${{ github.sha }}
           path: |
-            previews/purple-motion/
-            main/boards/anime-companion-s3/web/*-animation-preview.png
+            previews/aura/
+            previews/auron/
           if-no-files-found: error
       - name: Build ESP32-S3 N16R8 firmware
         run: |

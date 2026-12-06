@@ -1252,15 +1252,13 @@ if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
     foreach(asset aura_boot.rgb565 aura_portal.html.gz aura_zones.json.gz)
         target_add_binary_data(${COMPONENT_LIB} "${aura_web}/${asset}" BINARY)
     endforeach()
-    set(avatar_root "${PROJECT_DIR}/character/aura")
+    set(avatar_root "${PROJECT_DIR}/character")
     set(avatar_out "${CMAKE_CURRENT_BINARY_DIR}/avatar")
     set(packer "${PROJECT_DIR}/scripts/pack_anime_assets.py")
     file(GLOB_RECURSE avatar_inputs CONFIGURE_DEPENDS
-        "${avatar_root}/../full_body/*.rgb565" "${avatar_root}/../half_body/*.rgb565"
-        "${avatar_root}/../full_body/manifest.json" "${avatar_root}/../half_body/manifest.json"
-        "${avatar_root}/../purple/*/*/*.rgba" "${avatar_root}/../purple/*/*/*.rgb565" "${avatar_root}/../purple/*/*/manifest.json"
-        "${avatar_root}/*.rgb565" "${avatar_root}/*/manifest.json")
-    set(aura_web_images "${aura_web}/aura_classic.webp" "${aura_web}/aura_purple.webp"
+        "${avatar_root}/purple/*.rgba" "${avatar_root}/purple/*.rgb565" "${avatar_root}/purple/*/manifest.json"
+        "${avatar_root}/auron/*.rgba" "${avatar_root}/auron/*.rgb565" "${avatar_root}/auron/*/manifest.json")
+    set(aura_web_images "${aura_web}/aura_auron.webp" "${aura_web}/aura_purple.webp"
         "${aura_web}/aura_orb.webp" "${aura_web}/project-aura-logo.png")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${avatar_inputs} ${aura_web_images} "${packer}")
     idf_build_get_property(idf_python PYTHON)
@@ -1268,7 +1266,6 @@ if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
         COMMAND_ERROR_IS_FATAL ANY)
     set(DEFAULT_ASSETS_EXTRA_FILES "${avatar_out}/extra")
     target_include_directories(${COMPONENT_LIB} PRIVATE "${avatar_out}" "boards/${BOARD_DIR}")
-    target_add_binary_data(${COMPONENT_LIB} "${avatar_out}/companion_pixels.bin" BINARY)
 endif()
 
 # Keep project-owned C++ on GNU C++23. ESP-IDF 6 may default to a newer

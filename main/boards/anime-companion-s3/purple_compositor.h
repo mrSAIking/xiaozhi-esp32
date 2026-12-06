@@ -6,10 +6,10 @@
 
 namespace avatar {
 constexpr int kPurpleWidth=320;
-constexpr int PurpleTop(int mode) { return mode==3 ? 152 : 72; }
-constexpr int PurpleBottom(int mode) { return mode==3 ? 480 : 264; }
-constexpr int PurpleSourceTop(int mode) { return PurpleTop(mode)-8; }
-constexpr int PurpleSourceRows(int mode) { return mode==3 ? 336 : 208; }
+constexpr int PurpleTop(int mode) { return mode >= 4 ? 0 : mode == 3 ? 152 : 72; }
+constexpr int PurpleBottom(int mode) { return mode & 1 ? 480 : mode >= 4 ? 280 : 264; }
+constexpr int PurpleSourceTop(int mode) { return std::max(0, PurpleTop(mode)-8); }
+constexpr int PurpleSourceRows(int mode) { return mode >= 4 ? PurpleBottom(mode) : mode == 3 ? 336 : 208; }
 constexpr size_t PurpleSourceBytes(int mode) { return 4*kPurpleWidth*PurpleSourceRows(mode); }
 constexpr size_t PurpleBackPixels(int mode) { return kPurpleWidth*(PurpleBottom(mode)-PurpleTop(mode)); }
 
@@ -32,7 +32,6 @@ inline uint16_t SampleForeground(const uint8_t* rgba,int mode,int qx,int qy,bool
     return ((red>>3)<<11)|((green>>2)<<5)|(blue>>3);
 }
 
-// The private body buffer starts below both facial patch rectangles.
 // Computing a row band here cannot invalidate LVGL or touch the live image.
 inline void ComposePurpleBand(const uint16_t* neutral,const uint8_t* foreground,uint16_t* back,
                               int mode,const Pose& pose,Rect strip,bool white) {
@@ -53,6 +52,14 @@ inline void ComposePurpleBand(const uint16_t* neutral,const uint8_t* foreground,
             }
         }
     }
+}
+
+// An overlapping silhouette sweep retains the facial patches applied to the live frame.
+inline void RetainFacePatch(uint16_t* back, const uint16_t* front, int mode, Rect rect) {
+    const int top = PurpleTop(mode);
+    for (int y = std::max(top, rect.y); y < std::min(PurpleBottom(mode), rect.y + rect.h); ++y)
+        std::memcpy(back + (y - top) * kPurpleWidth + rect.x, front + y * kPurpleWidth + rect.x,
+                    rect.w * sizeof(*front));
 }
 
 inline int PixelCount(Rect r) { return r.w*r.h; }
@@ -124,7 +131,7 @@ public:
         for(int i=0;i<count_;++i) invalidate(areas_[i].dirty);
     }
 private:
-    static constexpr int kColumns=20,kRows=41;
+    static constexpr int kColumns=20,kRows=60;
     struct Tile { uint8_t x1=16,y1=8,x2=0,y2=0; };
     struct Area {Rect tiles,dirty,first,second; int gain=0,cut=0; bool vertical=false;};
     std::array<Tile,kColumns*kRows> tiles_{};

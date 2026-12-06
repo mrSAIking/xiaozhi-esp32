@@ -116,12 +116,12 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <div><dt>Free internal RAM / PSRAM</dt><dd><span id="internalFree">—</span> / <span id="psramFree">—</span></dd></div>
   </dl></article>
 </section>
-<section id="appearance" hidden><div class="gallery"><button id="classic" class="look" aria-pressed="false"><span class="art "><img src="/aura-classic.webp" alt="" loading="lazy"></span><span class="lookName">Aura Classic</span></button><button id="purple" class="look" aria-pressed="false"><span class="art "><img src="/aura-purple.webp" alt="" loading="lazy"></span><span class="lookName">Aura Purple</span></button><button id="orb" class="look" aria-pressed="false"><span class="art orbArt"><img src="/aura-orb.webp" alt="" loading="lazy"></span><span class="lookName">Aura Orb</span></button></div></section>
-<section id="animation" hidden><div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Chest and shoulders</small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l4-3 4 4 2-4 2 2 3-1 2 2-5 6-6-1-4-4"/></svg><h2>Arm swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Arms, sleeves and hands</small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box purpleMotion" hidden>
+<section id="appearance" hidden><div class="gallery"><button id="aura" class="look" aria-pressed="false"><span class="art "><img src="/aura-purple.webp" alt="" loading="lazy"></span><span class="lookName">Aura</span></button><button id="auron" class="look" aria-pressed="false"><span class="art "><img src="/aura-auron.webp" alt="" loading="lazy"></span><span class="lookName">Auron</span></button><button id="orb" class="look" aria-pressed="false"><span class="art orbArt"><img src="/aura-orb.webp" alt="" loading="lazy"></span><span class="lookName">Aura Orb</span></button></div></section>
+<section id="animation" hidden><div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Chest and shoulders</small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l4-3 4 4 2-4 2 2 3-1 2 2-5 6-6-1-4-4"/></svg><h2>Arm swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Arms, sleeves and hands</small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box">
           <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7c5-6 11 3 16-3M4 13c5-6 11 3 16-3M4 19c5-6 11 3 16-3"/></svg><h2>Hair sway</h2><input id="hair_on" type="checkbox" class="switch" aria-label="Enable hair swing"></header>
           <label for="hair_ds">Cycle duration <output id="hair_dsOut"></output></label><input type="range" min="20" max="120" id="hair_ds"><small>Long hair and tips</small>
           <label for="hair_pct">Intensity <output id="hair_pctOut"></output></label><input type="range" min="0" max="100" id="hair_pct">
-          </article><article class="box purpleMotion" hidden>
+          </article><article class="box" id="dressMotion" hidden>
           <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6l1 6 5 11H3L8 9l1-6ZM9 9h6m-4 2-2 9m4-9 2 9"/></svg><h2>Dress sway</h2><input id="dress_on" type="checkbox" class="switch" aria-label="Enable dress swing"></header>
           <label for="dress_ds">Cycle duration <output id="dress_dsOut"></output></label><input type="range" min="20" max="120" id="dress_ds"><small>Skirt pleats and hem</small>
           <label for="dress_pct">Intensity <output id="dress_pctOut"></output></label><input type="range" min="0" max="100" id="dress_pct">
@@ -262,7 +262,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 "use strict";
 const $ = id => document.getElementById(id);
 const pages = ["overview","appearance","animation","music","voice","wifi","webSearch","weather","time","advanced","done"];
-const names = {classic:"Aura Classic",purple:"Aura Purple",orb:"Aura Orb"};
+const names = {aura:"Aura",auron:"Auron",orb:"Aura Orb"};
 const edited = new Map();
 const mark = group => edited.set(group,(edited.get(group) || 0)+1);
 let state, section="overview", connected=false, returning=false, failures=0, inFlight=false, writing=0, writes=0;
@@ -431,10 +431,11 @@ async function refresh() {
 }
 window.addEventListener("online",()=>schedule(0));
 document.addEventListener("visibilitychange",()=>{if (!document.hidden) schedule(0);});
-      const classicMotionDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
-      const purpleMotionDefaults={...classicMotionDefaults,breath_ds:45,breath_pct:50,
-          hand_ds:60,hand_pct:30,hair_on:true,hair_ds:60,hair_pct:25,dress_on:true,dress_ds:55,dress_pct:20};
-      function motionDefaults(){return state?.character==="purple" ? purpleMotionDefaults : classicMotionDefaults;}
+      const auraMotionDefaults={breath_on:true,hand_on:true,breath_ds:45,breath_pct:50,
+        hand_ds:60,hand_pct:30,hair_on:true,hair_ds:60,hair_pct:25,dress_on:true,dress_ds:55,dress_pct:20};
+      const auronMotionDefaults={breath_on:true,hand_on:true,breath_ds:46,breath_pct:58,
+        hand_ds:68,hand_pct:36,hair_on:true,hair_ds:57,hair_pct:40};
+      function motionDefaults(){return state?.character==="auron" ? auronMotionDefaults : auraMotionDefaults;}
       let pendingMotion=null, motionBusy=false, queuedSave=null, motionTimer;
       function readMotion(){
         return Object.fromEntries(Object.entries(motionDefaults()).map(([k,v])=>
@@ -475,10 +476,10 @@ document.addEventListener("visibilitychange",()=>{if (!document.hidden) schedule
         pendingMotion={action:save?"animation":"preview_animation",animation_view:state.character,...readMotion()};
         if(save){queuedSave=pendingMotion;pendingMotion=null;sendMotion();}else motionTimer=setTimeout(sendMotion,160);
       }
-      for(const k of Object.keys(purpleMotionDefaults))$(k).oninput=()=>queueMotion(false);
+      for(const k of Object.keys(auraMotionDefaults))$(k).oninput=()=>queueMotion(false);
       $("resetMotion").onclick=()=>{fillMotion(motionDefaults());queueMotion(false);};
       $("saveMotion").onclick=()=>queueMotion(true);
-      const visualChoices=["classic","purple","orb"];
+      const visualChoices=["aura","auron","orb"];
       const orbSliders=["density","rotation","glow","breathing","response","size"];
       function fillOrb(settings) {
         for (const key of [...orbSliders,"quality"]) {
@@ -750,8 +751,8 @@ function render(s) {
   const visualChanged=state?.character!==s.character;
   state=s;
   const isOrb=s.character==="orb";
-  const visual=Object.hasOwn(names,s.character)?s.character:"classic";
-  const uri="/aura-"+visual+".webp";
+  const visual=Object.hasOwn(names,s.character)?s.character:"aura";
+  const uri="/aura-"+(visual==="aura"?"purple":visual)+".webp";
   if ($("heroImage").getAttribute("src")!==uri) $("heroImage").src=uri;
   $("portrait").classList.toggle("orbArt",isOrb);
   $("viewMode").textContent=names[visual];
@@ -790,7 +791,7 @@ function render(s) {
     }
   }
   $("characterMotion").hidden=isOrb;
-  for(const card of document.querySelectorAll(".purpleMotion")) card.hidden=visual!=="purple";
+  $("dressMotion").hidden=visual!=="aura";
   $("orbForm").hidden=!isOrb;
   if(s.orb&&!edited.has("orb")) fillOrb(s.orb);
   if(s.animation&&!isOrb&&(visualChanged||(!pendingMotion&&!motionBusy))) {

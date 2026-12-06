@@ -11,16 +11,16 @@ const web = "main/boards/anime-companion-s3/web/",
 const previewOutput=process.env.AURA_PREVIEWS || "previews/aura-dashboard";
 await mkdir(previewOutput,{recursive:true});
 const orbDefaults={density:6,rotation:5,glow:6,breathing:5,response:6,size:9,quality:1,pulse:true,rings:true};
-const classicDefaults={breath_on:true,hand_on:true,breath_ds:36,hand_ds:40,breath_pct:100,hand_pct:100};
-const purpleDefaults={...classicDefaults,breath_ds:45,breath_pct:50,hand_ds:60,hand_pct:30,hair_on:true,hair_ds:60,hair_pct:25,dress_on:true,dress_ds:55,dress_pct:20};
-const motion={classic:{...classicDefaults},purple:{...purpleDefaults}};
+const auraDefaults={breath_on:true,hand_on:true,breath_ds:45,breath_pct:50,hand_ds:60,hand_pct:30,hair_on:true,hair_ds:60,hair_pct:25,dress_on:true,dress_ds:55,dress_pct:20};
+const auronDefaults={breath_on:true,hand_on:true,breath_ds:46,breath_pct:58,hand_ds:68,hand_pct:36,hair_on:true,hair_ds:57,hair_pct:40};
+const motion={aura:{...auraDefaults},auron:{...auronDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
-  animation:{...purpleDefaults},animation_saved:true,
+  animation:{...auraDefaults},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
-  character:"purple", home: false, white:false, half:false, subtitles:false, volume:65,
+  character:"aura", home: false, white:false, half:false, subtitles:false, volume:65,
   enabled: false,
   city: "",
   country: "",
@@ -37,7 +37,7 @@ const snapshot = {
   tavily:{enabled:true,key_saved:false,status:"API key required",last_success:0},station_connected:false,
   weather_status: "Disabled",
 };
-let home = false, persisted={classic:{...classicDefaults},purple:{...purpleDefaults}}, saves=0;
+let home = false, persisted={aura:{...auraDefaults},auron:{...auronDefaults}}, saves=0;
 let joinResult="failure", submissions=0, delayed=false, cityResponse=200, catalogOK=true;
 let exitCalls=0, rejectAdvanced=true;
 const deviceSettings={group0:false,group1:false};
@@ -78,7 +78,7 @@ const server = createServer(async (req, res) => {
       }
       if(["animation","preview_animation"].includes(p.action)){
         const {action,animation_view,...settings}=p;
-        assert.ok(animation_view==="classic" || animation_view==="purple");
+        assert.ok(animation_view==="aura" || animation_view==="auron");
         motion[animation_view]=settings;
         if(action==="animation"){persisted[animation_view]={...settings};saves++;}
       }
@@ -118,7 +118,7 @@ const server = createServer(async (req, res) => {
       }
     }
     res.setHeader("content-type", "application/json");
-    const visual=snapshot.character==="purple" ? "purple" : "classic";
+    const visual=snapshot.character==="auron" ? "auron" : "aura";
     snapshot.animation=motion[visual];
     snapshot.animation_saved=JSON.stringify(motion[visual])===JSON.stringify(persisted[visual]);
     snapshot.key_saved=Boolean(weatherToken);
@@ -169,7 +169,7 @@ const server = createServer(async (req, res) => {
     "/": [web + "portal.html", "text/html"],
     "/done.html": [web + "portal.html", "text/html"],
     "/project-aura-logo.png": [web + "project-aura-logo.png", "image/png"],
-    "/aura-classic.webp": [web + "aura_classic.webp", "image/webp"],
+    "/aura-auron.webp": [web + "aura_auron.webp", "image/webp"],
     "/aura-purple.webp": [web + "aura_purple.webp", "image/webp"],
     "/aura-orb.webp": [web + "aura_orb.webp", "image/webp"],
     "/aura-zones.json": [web + "aura_zones.json.gz", "application/json"],
@@ -345,8 +345,33 @@ try {
   await until("state.character==='orb' && state.orb.quality===2");
   await evaluate("page('animation');$('resetOrb').click()");
   await until("state.orb.quality===1 && state.orb.pulse && state.orb.rings");
-  await evaluate("page('appearance');$('purple').click()");
-  await until("state.character==='purple'");
+  await evaluate("page('appearance')");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.lookName')].map(x=>x.textContent)"),["Aura","Auron","Aura Orb"]);
+  assert.equal(await evaluate("/Aura Classic|Aura Purple/.test(document.body.textContent)"),false);
+  await click("auron");
+  await until("state.character==='auron' && $('heroImage').src.endsWith('/aura-auron.webp')");
+  const auronSizes=[["desktop",1360,960],["mobile",412,915]];
+  for(const [device,width,height] of auronSizes){
+    await dimensions(device,width,height);
+    await evaluate("page('overview')");
+    await until("$('heroImage').complete && $('heroImage').naturalWidth>0");
+    await screenshot(device+"-auron-overview",width,height);
+    await evaluate("page('appearance')");
+    await screenshot(device+"-auron-appearance",width,height);
+    await evaluate("page('animation')");
+    assert.equal(await evaluate("$('dressMotion').hidden && !$('hair_on').closest('article').hidden"),true);
+    await screenshot(device+"-auron-animation",width,height);
+  }
+  await evaluate("$('hair_ds').value=88;$('hair_ds').oninput()");
+  await until("state.animation.hair_ds===88 && !state.animation_saved");
+  await click("saveMotion");
+  await until("state.animation_saved && state.animation.hair_ds===88");
+  assert.equal(persisted.auron.hair_ds,88);
+  await openDashboard("192.168.4.1");
+  await until("state.character==='auron' && state.animation.hair_ds===88");
+  await evaluate("page('appearance');$('aura').click()");
+  await until("state.character==='aura' && state.animation.hair_ds===60");
+  saves=0;
   await evaluate("page('animation');$('breath_ds').value=24;$('hair_ds').value=80;$('dress_on').checked=false;$('hair_ds').oninput()");
   await until("state.animation.hair_ds===80 && !state.animation.dress_on && !state.animation_saved");
   assert.equal(await evaluate("$('dress_ds').disabled && $('dress_pct').disabled && !$('hair_ds').disabled"),true);

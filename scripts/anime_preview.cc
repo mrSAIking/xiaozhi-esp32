@@ -71,12 +71,12 @@ int main(int argc, char** argv) {
         settings.breath_ds=45;
         settings.hand_on=false;
     }
-    PurpleSettings enhanced;
+    PurpleSettings enhanced = mode >= 4 ? kAuronMotion : PurpleSettings{};
     const bool combined=scenario=="idle" || scenario=="speech";
     enhanced.breath.on=combined || scenario=="breathing";
     enhanced.hands.on=combined || scenario=="hands";
     enhanced.hair.on=combined || scenario=="hair";
-    enhanced.dress.on=combined || scenario=="dress";
+    enhanced.dress.on=mode < 4 && (combined || scenario=="dress");
     LiveMotion motion;
     PurpleMotion purple;
     int64_t pixels=0, changed=0, render_us=0, commands=0;
@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         if(!rgba.read(reinterpret_cast<char*>(foreground.data()),foreground.size()))
             throw std::runtime_error("Could not open foreground");
         back.resize(PurpleBackPixels(mode));
-        assert(eyes.y+eyes.h <= PurpleTop(mode) && mouth.y+mouth.h <= PurpleTop(mode));
+        assert(mode >= 4 || (eyes.y+eyes.h <= PurpleTop(mode) && mouth.y+mouth.h <= PurpleTop(mode)));
     }
     const auto offset=legacy ? &BaselinePurpleOffset : &Offset;
     for (int i = 0; i < 225; ++i) {
@@ -126,6 +126,8 @@ int main(int argc, char** argv) {
                 ComposePurpleBand(src.data(),foreground.data(),back.data(),mode,pose,{0,y,320,8},white);
                 if (i%17==0) assert(frame==untouched);  // Simulated refresh between strips.
             }
+            RetainFacePatch(back.data(), frame.data(), mode, eyes);
+            RetainFacePatch(back.data(), frame.data(), mode, mouth);
             damage.Build(back.data(),frame.data(),mode);
             changed+=damage.Different();
             pixels+=damage.SentPixels();
@@ -146,6 +148,11 @@ int main(int argc, char** argv) {
                 auto expected=untouched;
                 std::copy(back.begin(),back.end(),expected.begin()+PurpleTop(mode)*320);
                 assert(frame==expected);
+                for (auto rect : {eyes, mouth})
+                    for (int y=rect.y; y<rect.y+rect.h; ++y) {
+                        const auto pos = y*320+rect.x;
+                        assert(std::equal(frame.begin()+pos, frame.begin()+pos+rect.w, untouched.begin()+pos));
+                    }
                 damage.Build(back.data(),frame.data(),mode);
                 assert(damage.Count()==0);
             }

@@ -107,26 +107,17 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    for mode, name in enumerate(("full_body", "half_body")):
-        root = Path(__file__).resolve().parents[1] / "character"
-        exe = args.executable.resolve()
-        generate(exe, root/"aura"/name, args.output/(name+".gif"), mode)
-    purple = args.output/"purple-motion"
-    purple.mkdir(exist_ok=True)
-    for mode, view in enumerate(("full_body","half_body"), start=2):
-        for scenario in ("blink","mouth","breathing","hands","hair","dress","idle","speech","disabled"):
-            still = purple/f"{view}-black.png" if scenario == "idle" else None
-            generate(exe, root/"purple"/"black"/view, purple/f"{view}-{scenario}.gif", mode, scenario, still)
-        generate(exe, root/"purple"/"white"/view, purple/f"{view}-white-idle.gif", mode, "idle",
-                 purple/f"{view}-white.png")
-    before = purple/"half_body-before-breathing.gif"
-    generate(exe, root/"purple"/"black"/"half_body", before, 3, "before-breathing")
-    breathing_comparison(before, purple/"half_body-breathing.gif", purple)
-    for scenario in ("breathing-disabled", "hand-disabled", "fast-breathing", "slow-breathing", "runtime-speed-change"):
-        generate(exe, root/"aura"/"half_body", args.output/(scenario+".gif"), 1, scenario)
-    subtitles(exe, args.output/"half_body.gif", args.output/"subtitles-black.gif")
-    with tempfile.TemporaryDirectory() as tmp:
-        white = Path(tmp)/"white.gif"
-        generate(exe, root/"half_body", white, 1)
-        subtitles(exe, white, args.output/"subtitles-white.gif")
-
+    root = Path(__file__).resolve().parents[1] / "character"
+    exe = args.executable.resolve()
+    for folder, label, first in (("purple", "aura", 2), ("auron", "auron", 4)):
+        output = args.output / label
+        output.mkdir(exist_ok=True)
+        for mode, view in enumerate(("full_body", "half_body"), start=first):
+            for scenario in ("blink", "mouth", "breathing", "hands", "hair", "speech", "disabled"):
+                still = output / f"{view}-black.png" if scenario == "speech" else None
+                generate(exe, root / folder / "black" / view, output / f"{view}-{scenario}.gif",
+                         mode, scenario, still)
+            generate(exe, root / folder / "white" / view, output / f"{view}-white.gif",
+                     mode, "speech", output / f"{view}-white.png")
+    for bg, name in (("black", "half_body-speech.gif"), ("white", "half_body-white.gif")):
+        subtitles(exe, args.output / "aura" / name, args.output / f"subtitles-{bg}.gif")

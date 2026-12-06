@@ -56,20 +56,20 @@ public:
             ESP_LOGI("AnimeBoard", "Silent provisioning comparison selected; release BOOT");
 #endif
         Settings preferences(kAvatarSettings);
-        visual_ = orb::RestoreVisual(preferences.GetInt("visual_v1",-1),
-                                     preferences.GetBool("purple",true));
+        visual_ = orb::RestoreVisual(preferences.GetInt("visual_v1", -1));
         orb_settings_ = orb::Settings::Decode(preferences.GetInt("orb_v1",0));
         display_.SetVisual(visual_);
         display_.SetOrb(orb_settings_.Encode());
         half_body_ = Settings(kAvatarSettings).GetBool(kHalfBodyKey);
         white_ = Settings(kAvatarSettings).GetBool("white");
         subtitles_ = Settings(kAvatarSettings).GetBool("subtitles");
-        const uint32_t legacy_motion=preferences.GetInt("motion_v1",0);
-        const uint32_t classic_motion=preferences.GetInt("motion_classic",int32_t(legacy_motion));
-        saved_motion_=motion_word_=avatar::AnimationSettings::Decode(classic_motion).Encode();
-        saved_purple_=purple_motion_=LoadPurpleMotion(legacy_motion);
-        display_.SetAnimation(motion_word_);
-        display_.SetPurpleAnimation(purple_motion_);
+        const auto aura_defaults = avatar::MigratePurpleSettings(preferences.GetInt("motion_v1", 0));
+        for (auto visual : {orb::Visual::Aura, orb::Visual::Auron}) {
+            const auto slot = orb::MotionIndex(visual);
+            motion_[slot] = saved_motion_[slot] = LoadMotion(
+                MotionKey(visual), visual == orb::Visual::Auron ? avatar::kAuronMotion : aura_defaults);
+            display_.SetCharacterAnimation(visual, motion_[slot]);
+        }
         display_.SetWhite(white_);
         display_.SetTextMode(subtitles_);
         display_.SetHalfBody(half_body_);
@@ -211,70 +211,58 @@ public:
                                         number("breath_pct"),       number("hand_pct")};
         if (!value.Valid())
             return "Animation values outside supported range";
-        const auto word = value.Encode();
         std::lock_guard lock(controls_);
-        auto visual=visual_;
-        if (const auto* target=get("animation_view")) {
+        auto visual = visual_;
+        if (const auto* target = get("animation_view")) {
             if (!cJSON_IsString(target))
                 return "Invalid animation target";
-            if (!strcmp(target->valuestring,"purple"))
-                visual=orb::Visual::Purple;
-            else if (!strcmp(target->valuestring,"classic"))
-                visual=orb::Visual::Classic;
+            const std::string_view name(target->valuestring);
+            if (name == "aura" || name == "purple")
+                visual = orb::Visual::Aura;
+            else if (name == "auron")
+                visual = orb::Visual::Auron;
             else
                 return "Invalid animation target";
         }
-        if (visual==orb::Visual::Orb)
+        if (visual == orb::Visual::Orb)
             return "Select a character for these controls";
-        if (visual==orb::Visual::Purple) {
-            auto next=purple_motion_;
-            next.breath={value.breath_on,value.breath_ds,value.breath_pct};
-            next.hands={value.hand_on,value.hand_ds,value.hand_pct};
-            const auto read_track=[&](const char* on,const char* ds,const char* pct,
-                                      avatar::MotionControl& track) {
-                if (!get(on) && !get(ds) && !get(pct))
-                    return true;
-                if (!cJSON_IsBool(get(on)))
-                    return false;
-                track={bool(cJSON_IsTrue(get(on))),number(ds),number(pct)};
+        const auto slot = orb::MotionIndex(visual);
+        auto next = motion_[slot];
+        next.breath = {value.breath_on, value.breath_ds, value.breath_pct};
+        next.hands = {value.hand_on, value.hand_ds, value.hand_pct};
+        const auto read_track = [&](const char* on, const char* ds, const char* pct,
+                                    avatar::MotionControl& track) {
+            if (!get(on) && !get(ds) && !get(pct))
                 return true;
-            };
-            if (!read_track("hair_on","hair_ds","hair_pct",next.hair) ||
-                !read_track("dress_on","dress_ds","dress_pct",next.dress) || !next.Valid())
-                return "Hair or dress values outside supported range";
-            if (save) {
-                const auto data=next.Encode();
-                nvs_handle_t handle;
-                auto err=nvs_open(kAvatarSettings,NVS_READWRITE,&handle);
-                if (err!=ESP_OK)
-                    return "Cannot open Purple animation settings";
-                err=nvs_set_blob(handle,"motion_v2",data.data(),data.size());
-                if (err==ESP_OK) err=nvs_commit(handle);
-                nvs_close(handle);
-                if (err!=ESP_OK) {
-                    ESP_LOGW("AnimeBoard","Saving Purple animation failed: %s",esp_err_to_name(err));
-                    return "Cannot save Purple animation settings";
-                }
-                saved_purple_=next;
-            }
-            purple_motion_=next;
-            display_.SetPurpleAnimation(next);
-            return nullptr;
-        }
-        if (save && saved_motion_ != word) {
-            nvs_handle_t h;
-            if (nvs_open(kAvatarSettings, NVS_READWRITE, &h) != ESP_OK)
-                return "Cannot open animation settings";
-            auto err = nvs_set_i32(h, "motion_classic", int32_t(word));
-            if (err == ESP_OK)
-                err = nvs_commit(h);
-            nvs_close(h);
+            if (!cJSON_IsBool(get(on)))
+                return false;
+            track = {cJSON_IsTrue(get(on)) != 0, number(ds), number(pct)};
+            return true;
+        };
+        if (!read_track("hair_on", "hair_ds", "hair_pct", next.hair) ||
+            (visual == orb::Visual::Aura && !read_track("dress_on", "dress_ds", "dress_pct", next.dress)) ||
+            !next.Valid())
+            return "Animation values outside supported range";
+        if (visual == orb::Visual::Auron)
+            next.dress = avatar::kAuronMotion.dress;
+        if (save && !(next == saved_motion_[slot])) {
+            const auto data = next.Encode();
+            nvs_handle_t handle;
+            auto err = nvs_open(kAvatarSettings, NVS_READWRITE, &handle);
             if (err != ESP_OK)
-                return "Cannot save animation settings";
-            saved_motion_ = word;
+                return "Cannot open character animation settings";
+            err = nvs_set_blob(handle, MotionKey(visual), data.data(), data.size());
+            if (err == ESP_OK)
+                err = nvs_commit(handle);
+            nvs_close(handle);
+            if (err != ESP_OK) {
+                ESP_LOGW("AnimeBoard", "Saving character animation failed: %s", esp_err_to_name(err));
+                return "Cannot save character animation settings";
+            }
+            saved_motion_[slot] = next;
         }
-        motion_word_ = word;
-        display_.SetAnimation(word);
+        motion_[slot] = next;
+        display_.SetCharacterAnimation(visual, next);
         return nullptr;
     }
     void SnapshotAppearance(cJSON* s) {
@@ -286,20 +274,14 @@ public:
             cJSON_AddNumberToObject(motion,ds,track.ds);
             cJSON_AddNumberToObject(motion,pct,track.intensity);
         };
-        bool animation_saved;
-        if (visual_==orb::Visual::Purple) {
-            record("breath_on","breath_ds","breath_pct",purple_motion_.breath);
-            record("hand_on","hand_ds","hand_pct",purple_motion_.hands);
-            record("hair_on","hair_ds","hair_pct",purple_motion_.hair);
-            record("dress_on","dress_ds","dress_pct",purple_motion_.dress);
-            animation_saved=purple_motion_==saved_purple_;
-        } else {
-            const auto classic=avatar::AnimationSettings::Decode(motion_word_);
-            record("breath_on","breath_ds","breath_pct",{classic.breath_on,classic.breath_ds,classic.breath_pct});
-            record("hand_on","hand_ds","hand_pct",{classic.hand_on,classic.hand_ds,classic.hand_pct});
-            animation_saved=motion_word_==saved_motion_;
-        }
-        cJSON_AddBoolToObject(s,"animation_saved",animation_saved);
+        const auto slot = orb::MotionIndex(visual_);
+        const auto& settings = motion_[slot];
+        record("breath_on", "breath_ds", "breath_pct", settings.breath);
+        record("hand_on", "hand_ds", "hand_pct", settings.hands);
+        record("hair_on", "hair_ds", "hair_pct", settings.hair);
+        if (visual_ == orb::Visual::Aura)
+            record("dress_on", "dress_ds", "dress_pct", settings.dress);
+        cJSON_AddBoolToObject(s, "animation_saved", settings == saved_motion_[slot]);
         const auto* desc = esp_app_get_description();
         char build[13];
         for (int i = 0; i < 6; ++i)
@@ -309,7 +291,7 @@ public:
                                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
         cJSON_AddNumberToObject(s, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         cJSON_AddStringToObject(s, "board", BOARD_NAME);
-        cJSON_AddStringToObject(s, "character", orb::kVisualNames[int(visual_)]);
+        cJSON_AddStringToObject(s, "character", orb::VisualName(visual_));
         auto orb = cJSON_AddObjectToObject(s,"orb");
         cJSON_AddNumberToObject(orb,"density",orb_settings_.density);
         cJSON_AddNumberToObject(orb,"rotation",orb_settings_.rotation);
@@ -330,11 +312,14 @@ public:
         if (auto character = get("character")) {
             if (!cJSON_IsString(character))
                 return "Unknown visual mode";
-            auto selected = std::find(std::begin(orb::kVisualNames),std::end(orb::kVisualNames),
-                                      std::string_view(character->valuestring));
-            if (selected == std::end(orb::kVisualNames))
+            const std::string_view name(character->valuestring);
+            auto value = orb::Visual::Aura;
+            if (name == "auron")
+                value = orb::Visual::Auron;
+            else if (name == "orb")
+                value = orb::Visual::Orb;
+            else if (name != "aura" && name != "purple")
                 return "Unknown visual mode";
-            const auto value = static_cast<orb::Visual>(selected - std::begin(orb::kVisualNames));
             std::lock_guard lock(controls_);
             if (value != visual_) {
                 if (SaveAvatarNumber("visual_v1",int(value)) != ESP_OK)
@@ -392,14 +377,16 @@ public:
     }
 
 private:
-    static avatar::PurpleSettings LoadPurpleMotion(uint32_t legacy) {
-        const auto fallback=avatar::MigratePurpleSettings(legacy);
+    static const char* MotionKey(orb::Visual visual) {
+        return visual == orb::Visual::Auron ? "auron_motion" : "motion_v2";
+    }
+    static avatar::PurpleSettings LoadMotion(const char* key, avatar::PurpleSettings fallback) {
         nvs_handle_t handle;
         if (nvs_open(kAvatarSettings,NVS_READONLY,&handle)!=ESP_OK)
             return fallback;
         avatar::PurpleSettings::Record data{};
         size_t size=data.size();
-        const auto err=nvs_get_blob(handle,"motion_v2",data.data(),&size);
+        const auto err=nvs_get_blob(handle,key,data.data(),&size);
         nvs_close(handle);
         return err==ESP_OK && size==data.size() ? avatar::PurpleSettings::Decode(data,fallback) : fallback;
     }
@@ -540,11 +527,10 @@ private:
 
     Button boot_{pins::boot};
     AvatarDisplay display_;
-    uint32_t motion_word_ = 0, saved_motion_ = 0;
-    avatar::PurpleSettings purple_motion_, saved_purple_;
+    avatar::PurpleSettings motion_[2], saved_motion_[2];
     std::recursive_mutex controls_;
     std::atomic<bool> settings_queued_{false}, half_body_{false};
-    orb::Visual visual_ = orb::Visual::Purple;
+    orb::Visual visual_ = orb::Visual::Aura;
     orb::Settings orb_settings_{};
     bool white_ = false, subtitles_ = false;
     bool skip_provisioning_audio_ = false;

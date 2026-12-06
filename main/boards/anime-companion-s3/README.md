@@ -96,3 +96,12 @@ The device answers MCP discovery and tool calls. Its catalog describes device to
 The published protocol documents no device field for a cloud tool allowlist, service priority or disabling independent server fallback. No verified xiaozhi.me console procedure for enforcing these per-device restrictions was found. Agent instructions alone cannot establish an execution policy. A deployment that requires an enforceable allowlist needs an operator-controlled backend or a hosted service that guarantees that policy. Restrict the server's tool dispatcher to the intended device tools and disable independent weather, search and music integrations there.
 
 See the [official MCP protocol](https://github.com/78/xiaozhi-esp32/blob/main/docs/mcp-protocol.md), [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search), [OpenWeather geocoding](https://openweathermap.org/api/geocoding-api) and [current weather API](https://openweathermap.org/current).
+
+
+## Auron and saved character selection
+
+The Appearance page offers Aura, Auron and Aura Orb. Aura is the default. Existing selections for Aura and Orb retain their NVS values. A saved selection for the retired character is shown as Aura. Auron uses a separate motion record, so live changes to his breathing, hair and arms leave Aura’s preferences intact.
+
+Auron’s original artwork is stored in `character/auron/original.png`. The asset authoring script builds independent eye and mouth patches for both viewing sizes and both backgrounds. The renderer reuses the premultiplied foreground sampler and publishes the completed body pose with the current facial patches intact. GitHub Actions generates host animations driven by scripted RMS and verifies Auron’s banks inside `generated_assets.bin`.
+
+Update `xiaozhi.bin` and the matching `generated_assets.bin` together. Use sector-only writes to the current OTA slot and the assets partition to preserve NVS.

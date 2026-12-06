@@ -60,54 +60,53 @@ def bank(source):
     return pixels, modes
 
 
-def foreground(purple):
+def foreground(source):
     chunks = []
-    for view, rows in (("full_body",208),("half_body",336)):
-        body = (purple/"black"/view/"body.rgba").read_bytes()
-        if len(body) != 320*rows*4:
-            raise ValueError(f"Invalid Purple foreground size in {view}")
+    rows = (280, 480) if source.name == "auron" else (208, 336)
+    for view, count in zip(("full_body", "half_body"), rows):
+        body = (source / "black" / view / "body.rgba").read_bytes()
+        if len(body) != 320 * count * 4:
+            raise ValueError(f"Invalid foreground size in {source.name}/{view}")
         chunks.append(body)
     return b"".join(chunks)
 
 
 def pack(source, output):
-    pixels, modes = bank(source)
-    white, white_modes = bank(source.parent)
-    if modes != white_modes:
-        raise ValueError("Background banks must share all animation offsets and geometry")
-    stride = len(pixels)
-    pixels.extend(white)
-    output.mkdir(parents=True, exist_ok=True)
-    (output / "companion_pixels.bin").write_bytes(pixels)
-    purple = source.parent / "purple"
-    black, purple_modes = bank(purple / "black")
-    light, light_modes = bank(purple / "white")
-    if purple_modes != light_modes:
-        raise ValueError("Purple background geometry mismatch")
-    payload = black + light
-    filename = "purple-" + hashlib.sha256(payload).hexdigest()[:12] + ".bin"
     extra = output / "extra"
-    extra.mkdir(exist_ok=True)
-    (extra / filename).write_bytes(payload)
-    body = foreground(purple)
-    body_file = "purple-body-" + hashlib.sha256(body).hexdigest()[:12] + ".bin"
-    (extra / body_file).write_bytes(body)
-    for old in extra.glob("purple-*.bin"):
-        if old.name not in (filename,body_file):
-            old.unlink()
-    modes.extend(purple_modes)
+    extra.mkdir(parents=True, exist_ok=True)
+    modes = ["{}", "{}"]  # Reserve legacy mode indices used by the pose tests.
+    banks = []
+    keep = set()
+    for folder in ("purple", "auron"):
+        root = source / folder
+        black, black_modes = bank(root / "black")
+        white, white_modes = bank(root / "white")
+        if black_modes != white_modes:
+            raise ValueError(f"Background geometry mismatch for {folder}")
+        payload = black + white
+        body = foreground(root)
+        name = f"{folder}-{hashlib.sha256(payload).hexdigest()[:12]}.bin"
+        body_name = f"{folder}-body-{hashlib.sha256(body).hexdigest()[:12]}.bin"
+        (extra / name).write_bytes(payload)
+        (extra / body_name).write_bytes(body)
+        keep.update((name, body_name))
+        modes.extend(black_modes)
+        banks.append(f'    {{"{name}", "{body_name}", {len(black)}}}')
+    for folder in ("purple", "auron"):
+        for old in extra.glob(f"{folder}-*.bin"):
+            if old.name not in keep:
+                old.unlink()
     (output / "companion_index.h").write_text(
         '#pragma once\n#include "avatar_math.h"\nnamespace avatar {\n'
-        + f'inline constexpr int background_stride = {stride};\n'
-        + f'inline constexpr int purple_stride = {len(black)};\n'
-        + f'inline constexpr char purple_file[] = "{filename}";\n'
-        + f'inline constexpr char purple_body_file[] = "{body_file}";\n'
-        + 'inline constexpr Mode modes[] = {\n' + ',\n'.join(modes) + '\n};\n}\n'
-    )
+        + 'struct CharacterBank { const char* pixels; const char* body; int stride; };\n'
+        + 'inline constexpr CharacterBank banks[] = {\n' + ',\n'.join(banks) + '\n};\n'
+        + 'inline constexpr Mode modes[] = {\n' + ',\n'.join(modes) + '\n};\n}\n',
+        encoding="ascii")
+
 
 def pack_web(source, output):
     extra = output / "extra"
-    files = {"aura_classic.webp": "image/webp", "aura_purple.webp": "image/webp",
+    files = {"aura_auron.webp": "image/webp", "aura_purple.webp": "image/webp",
              "aura_orb.webp": "image/webp", "project-aura-logo.png": "image/png"}
     for old in extra.glob("web-*"):
         old.unlink()

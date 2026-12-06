@@ -46,6 +46,10 @@ struct PurpleSettings {
     }
 };
 
+inline constexpr PurpleSettings kAuronMotion{
+    {true, 46, 58}, {true, 68, 36}, {true, 57, 40}, {false, 55, 0}
+};
+
 struct PurplePose {
     float breath{}, arms[2]{}, hair[2]{}, dress{};
     bool Neutral() const {
@@ -132,5 +136,29 @@ inline PurpleWeights PurpleGeometry(bool half, int x, int y) {
     const float dress=skirt_reach*(1-smooth((v-hem+6.f)/24.f))*
                       (1-smooth((across-skirt_width+14.f)/34.f));
     return {std::max(shoulder,chest*.64f),ribs,arm,hair,dress,u>=362.f ? 1.f : -1.f};
+}
+// Inverse registration into the supplied 1024 x 1536 artwork.
+inline PurpleWeights AuronGeometry(bool half, int x, int y) {
+    const float scale = half ? 1.7125f : 3.25f;
+    const float u = x * scale + (half ? 238.f : -8.f);
+    const float v = y * scale - 12.f;
+    const float across = std::abs(u - 512.f);
+    auto smooth = [](float t) { t = std::clamp(t, 0.f, 1.f); return t*t*(3.f - 2.f*t); };
+    auto span = [&](float point, float center, float core, float feather) {
+        return 1.f - smooth((std::abs(point - center) - core) / feather);
+    };
+    const float collars = smooth((v - 210.f) / 49.f) * (1.f - smooth((v - 384.f) / 181.f));
+    const float shoulder = collars * span(across, 138, 60, 56);
+    const float chest = collars * span(across, 0, 87, 74);
+    const float ribs = chest * smooth((across - 57.f) / 55.f);
+    const float swing = smooth((v - 270.f) / 382.f) * (1.f - smooth((v - 774.f) / 89.f));
+    const float arm = swing * span(across, 161.f + 23.f*smooth((v - 286.f) / 274.f), 29, 45);
+    // The crown and outside locks can move. Keep bangs beside the eyes and the ears pinned.
+    const float crown = smooth((v + 10.f) / 27.f) * (1.f - smooth((v - 51.f) / 62.f));
+    const float tips = smooth((across - 57.f) / 31.f) * (1.f - smooth((v - 94.f) / 97.f));
+    const float free_fringe = std::max(smooth((100.f - v) / 24.f),
+                                       smooth((across - 76.f) / 26.f));
+    const float hair = free_fringe * std::max(crown, .65f*tips) * span(across, 56, 54, 28);
+    return {std::max(shoulder, .85f*chest), ribs, arm, hair, 0.f, u >= 512.f ? 1.f : -1.f};
 }
 } // namespace avatar

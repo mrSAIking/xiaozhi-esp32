@@ -91,7 +91,8 @@ struct Delta {
 inline Delta Offset(const Pose& p, int mode, int x, int y) {
     if (mode >= 2) {
         const bool half=(mode&1)!=0;
-        const auto weights=PurpleGeometry(half,x,y);
+        const bool auron = mode >= 4;
+        const auto weights = auron ? AuronGeometry(half, x, y) : PurpleGeometry(half, x, y);
         const auto& motion=p.purple;
         const int side=weights.side>0;
         // Shoulder lift follows breathing even with secondary arm sway off.
@@ -99,7 +100,8 @@ inline Delta Offset(const Pose& p, int mode, int x, int y) {
         const float arm=weights.arm*(1-.60f*weights.hair);
         const float skirt=weights.dress*(1-.57f*weights.arm);
         const float swing=motion.arms[side]*arm*(half ? 2.45f : 1.65f);
-        const float hair=motion.hair[side]*weights.hair*(half ? 3.65f : 3.35f);
+        const float hair_limit = auron ? (half ? 2.7f : 1.75f) : (half ? 3.65f : 3.35f);
+        const float hair=motion.hair[side]*weights.hair*hair_limit;
         const float dress=motion.dress*skirt*(half ? 3.7f : 3.2f);
         const float chest=-weights.side*motion.breath*weights.ribcage*(half ? 1.2f : .65f);
         const float lift=motion.breath*(weights.shoulder+.18f*arm)*(half ? 3.55f : 1.8f);

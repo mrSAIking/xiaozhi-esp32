@@ -13,7 +13,7 @@ class AuraPortalAssets(unittest.TestCase):
         self.assertEqual(gzip.decompress((WEB/'aura_portal.html.gz').read_bytes()), (WEB/'portal.html').read_text(encoding='utf-8').encode())
 
     def test_web_previews_use_separate_transparent_assets(self):
-        for character in ("classic", "purple", "orb"):
+        for character in ("auron", "purple", "orb"):
             with Image.open(WEB / f"aura_{character}.webp") as art:
                 self.assertEqual(art.format, "WEBP")
                 self.assertGreaterEqual(art.width, 260)

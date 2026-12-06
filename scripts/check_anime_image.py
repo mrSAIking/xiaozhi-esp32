@@ -62,28 +62,27 @@ def check(build, table):
     if "_Hey Kira_" not in info:
         raise ValueError(f"Unexpected model phrase metadata: {info}")
     print(f"- WakeNet model {model}: {info}, {len(bank):,} bytes packed")
-    from pack_anime_assets import bank as character_bank
+    from pack_anime_assets import bank, foreground
     root = Path("character")
-    classic = character_bank(root/"aura")[0] + character_bank(root)[0]
-    purple = character_bank(root/"purple/black")[0] + character_bank(root/"purple/white")[0]
-    filename = "purple-" + hashlib.sha256(purple).hexdigest()[:12] + ".bin"
     executable = (build / "xiaozhi.bin").read_bytes()
-    if classic not in executable or entries[filename][0] != purple:
-        raise ValueError("Missing or mismatched character bank")
-    from pack_anime_assets import foreground
-    body = foreground(root/"purple")
-    body_name = "purple-body-" + hashlib.sha256(body).hexdigest()[:12] + ".bin"
-    if entries[body_name][0] != body:
-        raise ValueError("Missing or mismatched Purple foreground textures")
-    print(f"- Verified Purple foreground textures: {len(body):,} bytes")
-    print(f"- Verified Classic {len(classic):,} and Purple {len(purple):,} bytes")
+    for folder in ("purple", "auron"):
+        character = root / folder
+        pixels = bank(character / "black")[0] + bank(character / "white")[0]
+        body = foreground(character)
+        for prefix, expected in ((folder, pixels), (folder + "-body", body)):
+            name = prefix + "-" + hashlib.sha256(expected).hexdigest()[:12] + ".bin"
+            if entries[name][0] != expected or name.encode() not in executable:
+                raise ValueError(f"Missing or mismatched portrait asset {name}")
+            print(f"- Verified {name}: {len(expected):,} bytes in assets partition")
+    if b"_binary_companion_pixels_bin_start" in (build / "xiaozhi.map").read_bytes():
+        raise ValueError("Retired Classic bank is still linked")
     web = root.parent / "main/boards/anime-companion-s3/web"
     for name in ("aura_portal.html.gz", "aura_zones.json.gz"):
         data = (web / name).read_bytes()
         if data not in executable:
             raise ValueError(f"Missing or stale embedded web asset {name}")
         print(f"- Embedded {name}: {len(data):,} bytes")
-    for name in ("aura_classic.webp", "aura_purple.webp", "aura_orb.webp", "project-aura-logo.png"):
+    for name in ("aura_auron.webp", "aura_purple.webp", "aura_orb.webp", "project-aura-logo.png"):
         path = web / name
         data = path.read_bytes()
         key = f"web-{hashlib.sha256(data).hexdigest()[:16]}{path.suffix}"

@@ -15,11 +15,11 @@ public:
     void SetupUI() override;
     void SetTheme(Theme* theme) override;
     void SetHalfBody(bool half) { requested_mode_.store(half ? 1 : 0); }
-    void SetAnimation(uint32_t word) { motion_word_.store(word); }
-    void SetPurpleAnimation(const avatar::PurpleSettings& settings) {
+    void SetCharacterAnimation(orb::Visual visual, const avatar::PurpleSettings& settings) {
         std::lock_guard lock(purple_motion_mutex_);
-        purple_settings_ = settings;
-        ++purple_version_;
+        const auto slot = orb::MotionIndex(visual);
+        purple_settings_[slot] = settings;
+        ++purple_version_[slot];
     }
     void SetVisual(orb::Visual value) { visual_ = value; }
     void SetOrb(uint32_t word) { orb_word_ = word; }
@@ -66,8 +66,7 @@ private:
     float disc_angle_=0;
     void UpdateOverlays(int64_t ms, bool listening, bool active);
     void Patch(const avatar::Rect& rect, int offset);
-    void LoadMode(int selected, int64_t ms);
-    int Render(avatar::Rect area);
+    bool LoadMode(int selected, int64_t ms);
     bool Invalidate(const avatar::Rect& rect);
     void RefreshComplete();
     void ReleasePurpleBody();
@@ -76,7 +75,7 @@ private:
     uint16_t* purple_back_=nullptr;
     bool purple_neutral_=true;
     avatar::PurpleDamage* purple_damage_=nullptr;
-    uint64_t purple_version_=0, rendered_version_=0;
+    uint64_t purple_version_[2]{}, rendered_version_=0;
     int purple_transfer_us_=0;
     struct PurplePerf {
         int64_t start=0, last=0, cpu=0, flush=0, spi=0, convert=0;
@@ -98,9 +97,10 @@ private:
     std::atomic<bool> preview_requested_{false};
     int64_t preview_until_ = 0;
     std::atomic<bool> requested_white_{false};
-    std::atomic<orb::Visual> visual_{orb::Visual::Purple};
+    std::atomic<orb::Visual> visual_{orb::Visual::Aura};
     uint16_t* purple_pixels_ = nullptr;
     int64_t retry_bank_ms_ = 0;
+    int requested_bank_ = -1;
     bool white_ = false;
     const uint16_t* Pixels(int offset) const;
     lv_obj_t *system_title_ = nullptr, *system_message_ = nullptr;
@@ -116,16 +116,11 @@ private:
     int opacity_ = -1, ink_opacity_ = -1, caption_x_ = 0;
     bool listening_ = false;
     int region_ = 0;
-    std::atomic<uint32_t> motion_word_{avatar::AnimationSettings{}.Encode()};
-    avatar::LiveMotion motion_;
     avatar::PurpleMotion purple_motion_;
-    avatar::PurpleSettings purple_settings_;
+    avatar::PurpleSettings purple_settings_[2]{avatar::PurpleSettings{}, avatar::kAuronMotion};
     std::mutex purple_motion_mutex_;
     avatar::Pose pose_{};
-    int64_t due_ms_ = 0, sweep_start_us_ = 0;
-    int64_t pose_start_us_ = 0, stats_start_us_ = 0;
-    int frame_cost_ms_ = 0, completed_ = 0;
-    unsigned transfer_bytes_ = 0;
+    int64_t due_ms_ = 0;
     int eye_ = 0, mouth_ = 0;
     int64_t blink_at_ = 0, mouth_at_ = 0;
 };
