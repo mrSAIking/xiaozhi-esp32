@@ -18,9 +18,10 @@ int main(int argc, const char* const* argv) {
         assert(s.Valid() && orb::Settings::Decode(s.Encode()).quality==k);
     }
     assert(orb::Settings::Decode(0xffffffff).quality==1);
-    assert(orb::RestoreVisual(-1,false)==orb::Visual::Classic);
-    assert(orb::RestoreVisual(-1,true)==orb::Visual::Purple);
-    assert(orb::RestoreVisual(2,false)==orb::Visual::Orb);
+    assert(orb::RestoreVisual(-1) == orb::Visual::Aura);
+    assert(orb::RestoreVisual(0) == orb::Visual::Aura);
+    assert(orb::RestoreVisual(2) == orb::Visual::Orb);
+    assert(orb::RestoreVisual(3) == orb::Visual::Auron);
     assert(orb::Classify({})==orb::State::Standby);
     assert(orb::Classify({true,true})==orb::State::Thinking);
     assert(orb::Classify({true,true,true})==orb::State::Speaking);
