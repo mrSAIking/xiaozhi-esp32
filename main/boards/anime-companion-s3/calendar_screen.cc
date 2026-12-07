@@ -40,7 +40,7 @@ bool Screen::Tick(int64_t ms) {
             ESP_LOGW(kTag, "Calendar artwork unavailable for %s theme", night ? "night" : "day");
             return false;
         }
-        DrawClock(frame_, next, options, night, true);
+        DrawClock(frame_, next, options, night);
         DrawMonth(frame_, next, night);
         if (entering) {
             screen_ = lv_obj_create(nullptr);
@@ -65,20 +65,13 @@ bool Screen::Tick(int64_t ms) {
         } else {
             lv_obj_invalidate(image_);
         }
-    } else {
+    } else if (DateChanged(date_, next) || ClockChanged(date_, next) || settings_ != encoded) {
         const auto invalidate = [this](Rect rect) {
             const lv_area_t region{rect.x, rect.y, rect.x + rect.w - 1, rect.y + rect.h - 1};
             lv_obj_invalidate_area(image_, &region);
         };
-        const bool redraw_date = DateChanged(date_, next);
-        if (redraw_date || ClockChanged(date_, next) || options.h24 != Settings::Decode(settings_).h24) {
-            DrawClock(frame_, next, options, night, redraw_date);
-            invalidate(redraw_date ? kClock : kDigits);
-        }
-        if (redraw_date) {
-            DrawMonth(frame_, next, night);
-            invalidate(kMonth);
-        }
+        UpdateClock(frame_, date_, next, Settings::Decode(settings_), options, night, invalidate);
+        UpdateMonth(frame_, date_, next, night, invalidate);
     }
     date_ = next;
     night_ = night;

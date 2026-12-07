@@ -51,7 +51,7 @@ int main() {
         assert(calendar.Tick(1104) && invalidated == 2 && copies == load_count);
         clock_value.minute = 59;
         invalidated = 0;
-        assert(calendar.Tick(2104) && invalidated == 1 && updated.y1 == 62 && updated.y2 == 118);
+        assert(calendar.Tick(2104) && invalidated == 1 && updated.x1 == 217 && updated.x2 == 256 && updated.y1 == 74 && updated.y2 == 128);
         clock_value.hour = 18;
         clock_value.minute = 0;
         assert(calendar.Tick(3104) && invalidated == -1 && copies == load_count + 1);

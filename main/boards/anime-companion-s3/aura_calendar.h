@@ -63,7 +63,7 @@ constexpr int SundayIndex(int year, int month) {
 }
 
 constexpr int CalendarCell(int year, int month, int day) {
-    return SundayIndex(year, month) + day - 1;
+    return (SundayIndex(year, month) + 6) % 7 + day - 1;
 }
 
 constexpr bool DateChanged(DateTime a, DateTime b) {

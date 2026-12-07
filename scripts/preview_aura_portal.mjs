@@ -346,18 +346,37 @@ try {
     await evaluate("$('zonePicker').open=false");
   }
   const oldClock=snapshot.clock;
-  snapshot.clock={synchronized:true,epoch:Date.UTC(2026,11,7,5,54)/1000,offset_minutes:330,
-    offset:"UTC+05:30",time:"11:24:00 AM",date:"2026-12-07",last_sync:Date.UTC(2026,11,7,5,54)/1000};
-  for (const [device,width,height] of modes) {
-    await dimensions(device,width,height);
-    await openDashboard("192.168.4.1");
-    await evaluate("page('calendar')");
-    await until("calendarDrawn.has($('calendarPreview')) && $('calendarStatus').textContent.includes('Following')");
-    assert.match(await evaluate("$('calendarCaption').textContent"),/Day Mode/);
-    assert.equal(await evaluate("calendarNight({sync:true},new Date('2026-12-07T18:00Z'))"),true);
-    assert.equal(await evaluate("$('calendarNight').disabled"),true);
-    assert.equal(await evaluate("$('calendar').querySelector('form,input[type=password]')"),null);
-    await screenshot(device+"-calendar-live",width,height);
+  async function assertTftMatch(sample) {
+    if (!process.env.AURA_TFT_PREVIEWS) return;
+    const reference=await readFile(path.join(process.env.AURA_TFT_PREVIEWS,"calendar-"+sample+"-preview.png"));
+    const differences=await evaluate("(async()=>{"+
+      "const img=new Image(); img.src='data:image/png;base64,"+reference.toString("base64")+"'; await img.decode();"+
+      "const target=document.createElement('canvas');target.width=320;target.height=480;"+
+      "const ctx=target.getContext('2d');ctx.drawImage(img,0,0);"+
+      "const expected=ctx.getImageData(0,0,320,480).data;"+
+      "const actual=$('calendarPreview').getContext('2d').getImageData(0,0,320,480).data;"+
+      "return expected.reduce((count,value,i)=>count+(value!==actual[i]),0);})()");
+    assert.equal(differences,0,"Dashboard canvas must match TFT "+sample+" pixels");
+  }
+  function fixtureTime(month,day,hour) {
+    const epoch=Date.UTC(2026,month-1,day,hour,24)/1000-330*60;
+    snapshot.clock={synchronized:true,epoch,offset_minutes:330,offset:"UTC+05:30",
+      time:hour===22?"10:24:00 PM":"10:24:00 AM",date:["2026",String(month).padStart(2,"0"),day].join("-"),last_sync:epoch};
+  }
+  for (const [sample,month,day,hour] of [["six-rows",11,30,10],["day",10,21,10],["night",10,21,22]]) {
+    fixtureTime(month,day,hour);
+    for (const [device,width,height] of (sample==="six-rows"?modes.slice(0,1):modes)) {
+      await dimensions(device,width,height);
+      await openDashboard("192.168.4.1");
+      await evaluate("page('calendar')");
+      await until("calendarDrawn.has($('calendarPreview')) && $('calendarStatus').textContent.includes('Following')");
+      assert.match(await evaluate("$('calendarCaption').textContent"),sample==="night"?/Night Mode/:/Day Mode/);
+      assert.equal(await evaluate("calendarNight({sync:true},new Date('2026-12-07T18:00Z'))"),true);
+      assert.equal(await evaluate("$('calendarNight').disabled"),true);
+      assert.equal(await evaluate("$('calendar').querySelector('form,input[type=password]')"),null);
+      await assertTftMatch(sample);
+      if (sample!=="six-rows") await screenshot(device+"-calendar-"+sample,width,height);
+    }
   }
   await click("calendarSync");
   await click("calendarNight");

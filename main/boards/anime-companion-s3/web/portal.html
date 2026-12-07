@@ -779,14 +779,14 @@ function updateActionAvailability(s) {
     $(id).disabled=!ready || $(id).classList.contains("busy");
   }
 }
-// Glyph rows are shared with calendar_render.h.
-const calendarGlyphs = [[14,17,17,31,17,17,17],[30,17,17,30,17,17,30],[14,17,16,16,16,17,14],[30,17,17,17,17,17,30],[31,16,16,30,16,16,31],[31,16,16,30,16,16,16],[14,17,16,23,17,17,15],[17,17,17,31,17,17,17],[14,4,4,4,4,4,14],[7,2,2,2,18,18,12],[17,18,20,24,20,18,17],[16,16,16,16,16,16,31],[17,27,21,21,17,17,17],[17,25,21,19,17,17,17],[14,17,17,17,17,17,14],[30,17,17,30,16,16,16],[14,17,17,17,21,18,13],[30,17,17,30,20,18,17],[15,16,16,14,1,1,30],[31,4,4,4,4,4,4],[17,17,17,17,17,17,14],[17,17,17,17,17,10,4],[17,17,17,21,21,21,10],[17,17,10,4,10,17,17],[17,17,10,4,4,4,4],[31,1,2,4,8,16,31],[14,27,27,27,27,27,14],[4,12,4,4,4,4,14],[30,3,3,14,24,24,31],[30,3,3,14,3,3,30],[19,19,19,31,3,3,3],[31,24,24,30,3,3,30],[14,24,24,30,27,27,14],[31,3,6,6,12,12,12],[14,27,27,14,27,27,14],[14,27,27,15,3,3,14],[0,4,4,0,4,4,0],[0,0,0,31,0,0,0]];
-const calendarDays = ["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"];
-const calendarMonths = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
-const calendarInks = [
-  ["#f4f0ff","#252044","#673c96","#675280","#e9a0f5"],
-  ["#211b3b","#eee8ff","#c4a9ff","#b1a6d2","#694ba8"]
-];
+// Generated design data shared with calendar_design.h.
+const calendarDesign = {"rectangles":{"Clock":[39,18,249,176],"Month":[39,195,249,189],"WeekdayInk":[68,40,184,25],"Digits":[62,74,195,55],"Meridiem":[243,132,29,16],"DateInk":[82,151,156,23],"MonthHeading":[48,204,230,26],"WeekStrip":[48,231,230,20],"Grid":[48,253,224,120],"SyncInk":[49,84,226,30]},"digit_x":[62,107,152,172,217],"digit_scale":5,"columns":7,"rows":6,"cell_width":32,"cell_height":20,"alphabet":"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-","text_rows":[[14,17,17,31,17,17,17],[30,17,17,30,17,17,30],[14,17,16,16,16,17,14],[30,17,17,17,17,17,30],[31,16,16,30,16,16,31],[31,16,16,30,16,16,16],[14,17,16,23,17,17,15],[17,17,17,31,17,17,17],[14,4,4,4,4,4,14],[7,2,2,2,18,18,12],[17,18,20,24,20,18,17],[16,16,16,16,16,16,31],[17,27,21,21,17,17,17],[17,25,21,19,17,17,17],[14,17,17,17,17,17,14],[30,17,17,30,16,16,16],[14,17,17,17,21,18,13],[30,17,17,30,20,18,17],[15,16,16,14,1,1,30],[31,4,4,4,4,4,4],[17,17,17,17,17,17,14],[17,17,17,17,17,10,4],[17,17,17,21,21,21,10],[17,17,10,4,10,17,17],[17,17,10,4,4,4,4],[31,1,2,4,8,16,31],[14,17,19,21,25,17,14],[4,12,4,4,4,4,14],[14,17,1,2,4,8,31],[30,1,1,14,1,1,30],[2,6,10,18,31,2,2],[31,16,16,30,1,1,30],[14,16,16,30,17,17,14],[31,1,2,4,8,8,8],[14,17,17,14,17,17,14],[14,17,17,15,1,1,14],[0,4,4,0,4,4,0],[0,0,0,31,0,0,0]],"digits":[[126,195,199,207,203,211,227,243,227,195,126],[24,56,120,24,24,24,24,24,24,126,126],[126,195,3,6,12,24,48,96,192,255,255],[254,3,3,3,62,62,3,3,3,195,126],[14,30,54,102,198,198,255,255,6,6,6],[255,255,192,192,254,3,3,3,3,195,126],[62,96,192,192,254,195,195,195,195,195,126],[255,255,3,6,6,12,24,24,48,48,48],[126,195,195,195,126,126,195,195,195,195,126],[126,195,195,195,195,127,3,3,3,6,124],[0,0,0,7,7,0,0,7,7,0,0]],"weekdays":["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"],"months":["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"],"palettes":[{"Clock":"#e7ecff","Month":"#e9eeff","Header":"#e1c9f7","Week":"#d3dcf6","Date":"#ddc6f7","Text":"#281747","Muted":"#544174","Saturday":"#2854a4","Sunday":"#ae2e71","Today":"#f6b8de","TodayEdge":"#e88bc2","TodayText":"#80184e","Outline":"#29184e","Rim":"#977ac5","High":"#fff7ff","Flower":"#e67bb8","Sparkle":"#fef5ff"},{"Clock":"#24203d","Month":"#211e39","Header":"#3d305e","Week":"#30274f","Date":"#3d305e","Text":"#eae2ff","Muted":"#b7a5df","Saturday":"#aac8fa","Sunday":"#efacda","Today":"#714a91","TodayEdge":"#986ab9","TodayText":"#fff0fa","Outline":"#100c27","Rim":"#755898","High":"#57457d","Flower":"#b86bb2","Sparkle":"#fff0bd"}]};
+const calendarInks = calendarDesign.palettes.map(theme=>Object.fromEntries(
+  Object.entries(theme).map(([name,hex])=>{
+    const rgb=Number.parseInt(hex.slice(1),16), r=(rgb>>19)&31, g=(rgb>>10)&63, b=(rgb>>3)&31;
+    return [name,"rgb("+[(r<<3)|(r>>2),(g<<2)|(g>>4),(b<<3)|(b>>2)].join(",")+")"];
+  })
+));
 const calendarImages = [];
 const calendarDrawn = new WeakMap();
 let manualNight = false;
@@ -812,43 +812,61 @@ function drawCalendar(canvas, night, date, h24) {
   calendarDrawn.set(canvas,key);
   const ctx=canvas.getContext("2d");
   ctx.drawImage(artwork,0,0);
-  const [panel,ink,accent,muted,today]=calendarInks[number];
-  function fill(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
-  function text(value,center,y,scale,color) {
-    let x=center-Math.floor((value.length*6-1)*scale/2);
-    for (const letter of value) {
-      const glyph=calendarGlyphs["ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-".indexOf(letter)];
-      if (glyph) glyph.forEach((row,i)=>{
-        for(let j=0;j<5;j++) if(row&(16>>j)) fill(x+j*scale,y+i*scale,scale,scale,color);
-      });
-      x+=6*scale;
+  const ink=calendarInks[number], rect=calendarDesign.rectangles;
+  function fill([x,y,w,h],color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+  function rounded([x,y,w,h],color) {
+    for(let i=0;i<h;i++) {
+      const edge=Math.min(i,h-1-i), inset=edge===0?3:edge===1?1:0;
+      fill([x+inset,y+i,w-2*inset,1],color);
     }
   }
-  fill(27,42,266,104,panel);
-  fill(27,177,266,192,panel);
+  function glyph(rows,x,y,width,sx,sy,color) {
+    rows.forEach((row,i)=>{
+      for(let j=0;j<width;j++) if(row&(1<<(width-1-j))) fill([x+j*sx,y+i*sy,sx,sy],color);
+    });
+  }
+  function text(value,[left,top,w,h],sx,sy,color) {
+    let x=left+Math.floor((w-(value.length*6-1)*sx)/2);
+    const y=top+Math.floor((h-7*sy)/2);
+    for (const letter of value) {
+      const rows=calendarDesign.text_rows[calendarDesign.alphabet.indexOf(letter)];
+      if (rows) glyph(rows,x,y,5,sx,sy,color);
+      x+=6*sx;
+    }
+  }
+  for (const [key,color] of [["WeekdayInk",ink.Clock],["DateInk",ink.Date],
+    ["SyncInk",ink.Clock],["Digits",ink.Clock],["Meridiem",ink.Clock],
+    ["MonthHeading",ink.Header],["WeekStrip",ink.Week],["Grid",ink.Month]]) fill(rect[key],color);
   if (!date) {
-    text("SYNCING TIME",160,85,3,ink);
-    text("MONTHLY CALENDAR",160,187,2,accent);
-    text("AWAITING LOCAL TIME",160,251,2,muted);
+    text("SYNCING TIME",rect.SyncInk,3,3,ink.Text);
+    text("MONTHLY CALENDAR",rect.MonthHeading,2,3,ink.Text);
+    text("WAITING FOR TIME",rect.Grid,2,2,ink.Muted);
     return;
   }
   const day=date.getUTCDate(), month=date.getUTCMonth(), year=date.getUTCFullYear(), hour=date.getUTCHours();
-  const pad=n=>String(n).padStart(2,"0");
-  text(calendarDays[date.getUTCDay()],160,45,2,accent);
-  text(pad(day)+" "+calendarMonths[month].slice(0,3)+" "+year,160,126,2,muted);
-  text(pad(h24?hour:hour%12||12)+":"+pad(date.getUTCMinutes()),h24?160:144,68,7,ink);
-  if(!h24) text(hour<12?"AM":"PM",268,101,2,accent);
-  text(calendarMonths[month]+" "+year,160,184,2,accent);
-  fill(38,206,244,1,muted);
-  for (let i=0;i<7;i++) text("SMTWTFS"[i],46+38*i,213,2,muted);
-  const first=new Date(Date.UTC(year,month,1)).getUTCDay();
+  const pad=n=>String(n).padStart(2,"0"), scale=calendarDesign.digit_scale;
+  text(calendarDesign.weekdays[date.getUTCDay()],rect.WeekdayInk,3,3,ink.Text);
+  text(pad(day)+" "+calendarDesign.months[month].slice(0,3)+" "+year,rect.DateInk,2,2,ink.Text);
+  const clock=pad(h24?hour:hour%12||12)+":"+pad(date.getUTCMinutes());
+  for (let i=0;i<clock.length;i++) {
+    const colon=clock[i]===":", rows=calendarDesign.digits[colon?10:Number(clock[i])];
+    glyph(rows,calendarDesign.digit_x[i],rect.Digits[1],colon?3:8,scale,scale,ink.Text);
+  }
+  if(!h24) text(hour<12?"AM":"PM",rect.Meridiem,2,2,ink.Muted);
+  text(calendarDesign.months[month]+" "+year,rect.MonthHeading,2,3,ink.Text);
+  const {columns,cell_width:w,cell_height:h}=calendarDesign;
+  const color=i=>i===5?ink.Saturday:i===6?ink.Sunday:ink.Text;
+  for(let i=0;i<columns;i++)
+    text("MTWTFSS"[i],[rect.Grid[0]+i*w,rect.WeekStrip[1],w,rect.WeekStrip[3]],2,2,color(i));
+  const first=(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7;
   const days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
-  for (let n=1;n<=days;n++) {
-    const cell=first+n-1, x=46+38*(cell%7), y=239+21*Math.floor(cell/7);
+  for(let n=1;n<=days;n++) {
+    const cell=first+n-1, col=cell%columns, x=rect.Grid[0]+col*w, y=rect.Grid[1]+Math.floor(cell/columns)*h;
     if(n===day) {
-      fill(x-15,y+1,30,12,today);fill(x-13,y-1,26,16,today);fill(x-11,y-2,22,18,today);
+      rounded([x+1,y+1,w-2,h-2],ink.TodayEdge);
+      rounded([x+2,y+2,w-4,h-4],ink.Today);
     }
-    text(String(n),x,y,2,ink);
+    text(String(n),[x,y,w,h],2,2,n===day?ink.TodayText:color(col));
   }
 }
 function tickCalendar() {

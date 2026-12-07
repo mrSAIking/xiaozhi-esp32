@@ -27,12 +27,12 @@ class CalendarIntegration(unittest.TestCase):
         self.assertLess(tick.index("calendar_.Close"), tick.index("PlayerTick(ms)"))
         self.assertLess(tick.index("calendar_.Tick(ms)"), tick.index("avatar::ResolveCharacterMode(character)"))
 
-    def test_browser_glyphs_match_firmware(self):
-        cpp = (BOARD / "calendar_render.h").read_text()
+    def test_browser_design_uses_the_shared_geometry_and_bitmap_fonts(self):
+        design = json.loads((ROOT / "character/calendar/design.json").read_text(encoding="utf-8"))
         browser = (BOARD / "web/portal.html").read_text(encoding="utf-8")
-        rows = cpp.split("kGlyphs[][7] = {", 1)[1].split("};", 1)[0]
-        firmware = [[int(n) for n in row.split(",")] for row in re.findall(r"\{([\d,]+)\}", rows)]
-        self.assertEqual(json.loads(re.search(r"const calendarGlyphs = (.*);", browser)[1]), firmware)
+        self.assertEqual(json.loads(re.search(r"const calendarDesign = (.*);", browser)[1]), design)
+        self.assertEqual(len(design["digits"]), 11)
+        self.assertTrue(all(len(rows) == 11 for rows in design["digits"]))
 
     def test_memory_failures_dirty_regions_and_nvs(self):
         compiler = shlex.split(os.environ.get("CXX", "c++"))
