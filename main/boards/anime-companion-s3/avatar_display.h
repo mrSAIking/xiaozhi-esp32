@@ -7,6 +7,7 @@
 #include "avatar_pose.h"
 #include "purple_compositor.h"
 #include "avatar_startup.h"
+#include "calendar_screen.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
 
@@ -44,11 +45,13 @@ public:
     void SetStatus(const char* status) override;
     void AfterRefresh(void (*callback)());
     void PreviewMode() { preview_requested_.store(true); }
+    bool CalendarBlocked() const { return calendar_blocked_.load(); }
 
 private:
     // Some inherited stock UI methods assume that the recursive lock succeeds.
     bool Lock(int) override;
     void Tick();
+    aura::calendar::Screen calendar_;
     bool CreateOverlays();
     void PlayerTick(int64_t ms);
     bool OrbTick(int64_t now, orb::Signals signals);
@@ -94,6 +97,7 @@ private:
     Ili9488 panel_driver_;
     lv_obj_t *boot_screen_ = nullptr, *boot_status_ = nullptr, *boot_fill_ = nullptr;
     bool recovery_ = false, activation_prompt_ = false;
+    std::atomic<bool> calendar_blocked_{false};
     lv_image_dsc_t boot_image_{};
     lv_obj_t* setup_screen_ = nullptr;
     lv_obj_t* avatar_screen_ = nullptr;

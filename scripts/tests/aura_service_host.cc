@@ -54,6 +54,8 @@ int main() {
     {
         Json t(Clock(), cJSON_Delete);
         assert(!flag(t.get(), "synchronized"));
+        calendar::DateTime local;
+        assert(ReadCalendarTime(local) && !local.Valid());
     }
     Online(true);
     assert(weather_status() == "Connecting");
@@ -134,6 +136,30 @@ int main() {
     sync_callback(&tv);
     Json clock(Clock(), cJSON_Delete);
     assert(flag(clock.get(), "synchronized"));
+    {
+        const bool connected = online.exchange(false);
+        const auto prior_zone = cfg.zone;
+        auto verify_clock = [](const char* zone, int offset) {
+            cfg.zone = zone;
+            calendar::DateTime date;
+            const time_t before = time(nullptr) + offset;
+            assert(ReadCalendarTime(date) && date.Valid());
+            const time_t after = time(nullptr) + offset;
+            bool matches = false;
+            for (auto epoch : {before, after}) {
+                tm expected{};
+                gmtime_r(&epoch, &expected);
+                matches |= date.hour == expected.tm_hour && date.minute == expected.tm_min &&
+                           date.year == expected.tm_year + 1900 && date.month == expected.tm_mon + 1 &&
+                           date.day == expected.tm_mday && date.weekday == expected.tm_wday;
+            }
+            assert(matches);
+        };
+        verify_clock("Etc/UTC", 0);
+        verify_clock("Asia/Kathmandu", 345 * 60);
+        cfg.zone = prior_zone;
+        online.store(connected);
+    }
     assert(!cmd(
         R"({"action":"weather","enabled":false,"clear_key":true,"city":"","country":"","units":"imperial"})"));
     assert(cfg.key.empty());

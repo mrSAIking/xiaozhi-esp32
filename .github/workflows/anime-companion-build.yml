@@ -27,6 +27,9 @@ jobs:
           python -m pip install Pillow numpy
           python character/scripts/validate_assets.py
           python character/scripts/aura_assets.py --check
+          python scripts/aura_calendar_art.py --check
+          g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_calendar_test.cc -o /tmp/test-calendar
+          /tmp/test-calendar
           python -m unittest discover -s scripts/tests -v
           g++ -std=c++17 -pthread -Imain/audio -Imain/boards/anime-companion-s3 \
             scripts/tests/anime_animation_test.cc -o /tmp/test-avatar
@@ -51,6 +54,8 @@ jobs:
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/music_disc_preview.cc -o /tmp/music-disc
           /tmp/music-disc /tmp/music.rgb565
           python scripts/music_player_preview.py /tmp/music.rgb565 previews
+          g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/aura_calendar_preview.cc -o /tmp/calendar-preview
+          python scripts/aura_calendar_preview.py /tmp/calendar-preview previews
       - uses: actions/upload-artifact@v4
         if: matrix.spi_mhz == 10
         with:
@@ -59,6 +64,8 @@ jobs:
             previews/*.gif
             !previews/orb-*.gif
             previews/music-player-preview.png
+            previews/calendar-day.png
+            previews/calendar-night.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: matrix.spi_mhz == 10

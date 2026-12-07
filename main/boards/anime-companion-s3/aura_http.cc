@@ -9,6 +9,7 @@
 #include "aura_voice.h"
 #include "application.h"
 #include "aura_service.h"
+#include "calendar_settings.h"
 #include "esp_http_server.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
@@ -163,6 +164,8 @@ esp_err_t Api(httpd_req_t* r) {
             error = aura::ApplyOrb(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "appearance"))
             error = aura::ApplyAppearance(j);
+        else if (cJSON_IsString(action) && !strcmp(action->valuestring, "calendar"))
+            error = aura::calendar::Configure(j);
         else
             error = aura::Command(j, home);
         cJSON_Delete(j);
@@ -175,6 +178,7 @@ esp_err_t Api(httpd_req_t* r) {
 
     voice::Snapshot(state);
     aura::AddAppearance(state);
+    aura::calendar::Snapshot(state);
     aura::SearchSnapshot(state, false);
     AddNetworkState(state);
     }
@@ -255,7 +259,7 @@ void Manage(void*) {
             if (ready && desired.load() && !lan) {
                 httpd_config_t c = HTTPD_DEFAULT_CONFIG();
                 c.stack_size = 7168;
-                c.max_uri_handlers = 10;
+                c.max_uri_handlers = 12;
                 c.open_fn=localSocket;
                 c.max_open_sockets = 3;
                 c.lru_purge_enable = true;

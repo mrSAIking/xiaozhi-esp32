@@ -82,7 +82,16 @@ def check(build, table):
         if data not in executable:
             raise ValueError(f"Missing or stale embedded web asset {name}")
         print(f"- Embedded {name}: {len(data):,} bytes")
-    for name in ("aura_auron.webp", "aura_purple.webp", "aura_orb.webp", "project-aura-logo.png"):
+    for theme in ("day", "night"):
+        data = (web / f"calendar-{theme}.rgb565").read_bytes()
+        key = f"calendar-{theme}-{hashlib.sha256(data).hexdigest()[:10]}.bin"
+        if len(data) != 320 * 480 * 2 or entries[key][0] != data or key.encode() not in executable:
+            raise ValueError(f"Missing or mismatched {theme} calendar artwork")
+        if data in executable:
+            raise ValueError("Calendar artwork was embedded in the application")
+        print(f"- Verified {key}: {len(data):,} bytes in assets partition")
+    for name in ("aura_auron.webp", "aura_purple.webp", "aura_orb.webp", "project-aura-logo.png",
+                 "calendar-day.png", "calendar-night.png"):
         path = web / name
         data = path.read_bytes()
         key = f"web-{hashlib.sha256(data).hexdigest()[:16]}{path.suffix}"

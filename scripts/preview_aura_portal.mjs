@@ -16,6 +16,7 @@ const auronDefaults={breath_on:true,hand_on:true,breath_ds:46,breath_pct:58,hand
 const motion={aura:{...auraDefaults},auron:{...auronDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
+  calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
@@ -72,6 +73,11 @@ const server = createServer(async (req, res) => {
         }
       }
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
+      if (p.action === "calendar") {
+        const {enabled,sync,night,h24}=p;
+        assert.ok([enabled,sync,night,h24].every(x=>typeof x==="boolean"));
+        snapshot.calendar={enabled,sync,night,h24,showing:enabled&&snapshot.calendar.showing};
+      }
       if(p.action==="orb"){
         const {action,defaults,...settings}=p;
         snapshot.orb=defaults ? {...orbDefaults} : settings;
@@ -172,6 +178,8 @@ const server = createServer(async (req, res) => {
     "/aura-auron.webp": [web + "aura_auron.webp", "image/webp"],
     "/aura-purple.webp": [web + "aura_purple.webp", "image/webp"],
     "/aura-orb.webp": [web + "aura_orb.webp", "image/webp"],
+    "/calendar-day.png": [web + "calendar-day.png", "image/png"],
+    "/calendar-night.png": [web + "calendar-night.png", "image/png"],
     "/aura-zones.json": [web + "aura_zones.json.gz", "application/json"],
     "/network": [vendor + "wifi_configuration.html", "text/html"],
     "/advanced.js": [vendor + "wifi_config_group.js", "text/javascript"],
@@ -295,7 +303,7 @@ try {
   }
 
   const modes=[["desktop",1360,960],["mobile",412,915]];
-  const pages=["overview","appearance","animation","music","voice","wifi","webSearch","weather","time","advanced"];
+  const pages=["overview","appearance","animation","music","voice","wifi","webSearch","weather","calendar","time","advanced"];
   async function dimensions(device,width,height) {
     await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:device==="mobile"});
   }
@@ -337,6 +345,34 @@ try {
     await screenshot(device+"-timezones",width,height);
     await evaluate("$('zonePicker').open=false");
   }
+  const oldClock=snapshot.clock;
+  snapshot.clock={synchronized:true,epoch:Date.UTC(2026,11,7,5,54)/1000,offset_minutes:330,
+    offset:"UTC+05:30",time:"11:24:00 AM",date:"2026-12-07",last_sync:Date.UTC(2026,11,7,5,54)/1000};
+  for (const [device,width,height] of modes) {
+    await dimensions(device,width,height);
+    await openDashboard("192.168.4.1");
+    await evaluate("page('calendar')");
+    await until("calendarDrawn.has($('calendarPreview')) && $('calendarStatus').textContent.includes('Following')");
+    assert.match(await evaluate("$('calendarCaption').textContent"),/Day Mode/);
+    assert.equal(await evaluate("calendarNight({sync:true},new Date('2026-12-07T18:00Z'))"),true);
+    assert.equal(await evaluate("$('calendarNight').disabled"),true);
+    assert.equal(await evaluate("$('calendar').querySelector('form,input[type=password]')"),null);
+    await screenshot(device+"-calendar-live",width,height);
+  }
+  await click("calendarSync");
+  await click("calendarNight");
+  await evaluate("$('calendarFormat').value='24';$('calendarFormat').dispatchEvent(new Event('change'))");
+  await click("calendarSave");
+  await until("!state.calendar.sync && state.calendar.night && state.calendar.h24");
+  await openDashboard("192.168.4.1");
+  await evaluate("page('calendar')");
+  await until("$('calendarFormat').value==='24' && $('calendarCaption').textContent.includes('Night Mode')");
+  snapshot.calendar.showing=true;
+  await click("calendarEnabled");
+  await click("calendarSave");
+  await until("!state.calendar.enabled && !state.calendar.showing");
+  snapshot.calendar={enabled:true,sync:true,night:false,h24:false,showing:false};
+  snapshot.clock=oldClock;
   await evaluate("page('appearance');$('orb').click()");
   await until("state.character==='orb' && $('orb').getAttribute('aria-pressed')==='true'");
   await evaluate("page('animation');$('orb_quality').value='2';$('orb_quality').onchange();$('saveOrb').click()");
@@ -346,7 +382,7 @@ try {
   await evaluate("page('animation');$('resetOrb').click()");
   await until("state.orb.quality===1 && state.orb.pulse && state.orb.rings");
   await evaluate("page('appearance')");
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.lookName')].map(x=>x.textContent)"),["Aura","Auron","Aura Orb"]);
+  assert.deepEqual(await evaluate("[...$('appearance').querySelectorAll('.lookName')].map(x=>x.textContent)"),["Aura","Auron","Aura Orb"]);
   assert.equal(await evaluate("/Aura Classic|Aura Purple/.test(document.body.textContent)"),false);
   await click("auron");
   await until("state.character==='auron' && $('heroImage').src.endsWith('/aura-auron.webp')");

@@ -2,6 +2,7 @@
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_music.h"
 #include "aura_voice.h"
+#include "calendar_settings.h"
 #include "voice_policy.h"
 #endif
 #include "assets.h"
@@ -1075,6 +1076,9 @@ void Application::HandleWakeWordDetectedEvent() {
 }
 
 void Application::BeginWakeWordInvoke(const std::string& wake_word) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    aura::calendar::Leave();
+#endif
     // Must run in the main task with the device in idle state
 #if CONFIG_SEND_WAKE_WORD_DATA
     audio_service_.EncodeWakeWord();

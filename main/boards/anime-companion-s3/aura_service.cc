@@ -467,6 +467,23 @@ void Online(bool connected) {
     if (connected && worker)
         xTaskNotifyGive(worker);
 }
+bool ReadCalendarTime(calendar::DateTime& date) {
+    std::unique_lock lock(mu, std::try_to_lock);
+    if (!lock)
+        return false;
+    date = {};
+    if (synchronized_at.load() != 0) {
+        const auto now = time(nullptr);
+        tm local{};
+        apply_zone(cfg.zone, now);
+        if (localtime_r(&now, &local)) {
+            date = {local.tm_year + 1900, local.tm_mon + 1, local.tm_mday,
+                    local.tm_wday, local.tm_hour, local.tm_min};
+        }
+    }
+    return true;
+}
+
 cJSON* Clock() {
     std::lock_guard lock(mu);
     ++clock_calls;

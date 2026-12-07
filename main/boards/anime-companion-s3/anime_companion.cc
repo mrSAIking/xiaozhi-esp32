@@ -3,6 +3,7 @@
 #include "application.h"
 #include "assets/lang_config.h"
 #include "aura_service.h"
+#include "calendar_settings.h"
 #include "avatar_display.h"
 #include <algorithm>
 #include <iterator>
@@ -55,6 +56,7 @@ public:
         if (skip_provisioning_audio_)
             ESP_LOGI("AnimeBoard", "Silent provisioning comparison selected; release BOOT");
 #endif
+        aura::calendar::Restore();
         Settings preferences(kAvatarSettings);
         visual_ = orb::RestoreVisual(preferences.GetInt("visual_v1", -1));
         orb_settings_ = orb::Settings::Decode(preferences.GetInt("orb_v1",0));
@@ -445,12 +447,30 @@ private:
                     continue;
                 if (i == 2) {
                     if (edge == aura::Edge::Press && !settings_queued_.exchange(true)) {
-                        music::Stop();
                         Application::GetInstance().Schedule([this] {
-                            if (IsInWifiConfigMode())
-                                ReturnToStation();
-                            else
-                                EnterWifiConfigMode();
+                            const auto state = Application::GetInstance().GetDeviceState();
+                            const bool standby = state == kDeviceStateIdle && !music::active;
+                            const bool allow_calendar = aura::calendar::Available() &&
+                                state != kDeviceStateStarting && !display_.CalendarBlocked();
+                            using aura::calendar::Press;
+                            switch (aura::calendar::NextPress(allow_calendar,
+                                                              aura::calendar::Selected(),
+                                                              IsInWifiConfigMode(), standby)) {
+                                case Press::ShowCalendar:
+                                    aura::calendar::Select();
+                                    break;
+                                case Press::OpenSettings:
+                                    aura::calendar::Leave();
+                                    music::Stop();
+                                    EnterWifiConfigMode();
+                                    break;
+                                case Press::CloseSettings:
+                                    aura::calendar::Leave();
+                                    ReturnToStation();
+                                    break;
+                                case Press::Ignore:
+                                    break;
+                            }
                             settings_queued_ = false;
                         });
                     }

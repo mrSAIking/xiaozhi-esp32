@@ -16,6 +16,7 @@
 #include "assets.h"
 #include "assets/lang_config.h"
 #include "aura_service.h"
+#include "calendar_settings.h"
 #include "lvgl_font.h"
 
 extern "C" const uint8_t boot_pixels[] asm("_binary_aura_boot_rgb565_start");
@@ -151,6 +152,7 @@ void AvatarDisplay::SetStatus(const char* status) {
         return;  // Keep the previous server error visible while the retry is in progress.
     recovery_ = status && std::strcmp(status, Lang::Strings::ERROR) == 0;
     activation_prompt_ = status && std::strcmp(status, Lang::Strings::ACTIVATION) == 0;
+    calendar_blocked_.store(recovery_ || activation_prompt_);
     if (system_title_ && (activation_prompt_ || recovery_))
         lv_label_set_text(system_title_, activation_prompt_ ? "Activation" : "Recovery");
     LcdDisplay::SetStatus(status);
@@ -591,6 +593,13 @@ void AvatarDisplay::Tick() {
     const auto state = app.GetDeviceState();
     const auto now_us = esp_timer_get_time();
     const int64_t ms = now_us / 1000;
+    const bool standby = state == kDeviceStateIdle && !recovery_ && !activation_prompt_ &&
+                         !music::active && !app.IsListeningStartPending();
+    const bool calendar_selected = aura::calendar::Selected();
+    if (calendar_selected && !standby)
+        aura::calendar::Leave();
+    if (!aura::calendar::KeepCalendar(calendar_selected, standby))
+        calendar_.Close(setup_screen_);
     if (volume_until_ && ms >= volume_until_) {
         lv_obj_add_flag(volume_box_, LV_OBJ_FLAG_HIDDEN);
         volume_until_ = 0;
@@ -638,6 +647,18 @@ void AvatarDisplay::Tick() {
     }
 
     const auto assets = asset_state_.load();
+    if (standby && aura::calendar::Selected()) {
+        if (assets == AssetState::Ready) {
+            LeaveOrb();
+            if (purple_pixels_)
+                ReleaseCharacter();
+            if (calendar_.Tick(ms))
+                return;
+        }
+        aura::calendar::Failed();
+        calendar_.Close(setup_screen_);
+        ShowNotification("Calendar unavailable", 3000);
+    }
     if (request.visual != orb::Visual::Orb && assets != AssetState::Ready) {
         const bool pending = assets == AssetState::Pending;
         SystemMessage(pending ? "Character assets pending" : "Character assets unavailable",

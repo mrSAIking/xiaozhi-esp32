@@ -1259,7 +1259,9 @@ if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
         "${avatar_root}/purple/*.rgba" "${avatar_root}/purple/*.rgb565" "${avatar_root}/purple/*/manifest.json"
         "${avatar_root}/auron/*.rgba" "${avatar_root}/auron/*.rgb565" "${avatar_root}/auron/*/manifest.json")
     set(aura_web_images "${aura_web}/aura_auron.webp" "${aura_web}/aura_purple.webp"
-        "${aura_web}/aura_orb.webp" "${aura_web}/project-aura-logo.png")
+        "${aura_web}/aura_orb.webp" "${aura_web}/project-aura-logo.png"
+        "${aura_web}/calendar-day.png" "${aura_web}/calendar-night.png"
+        "${aura_web}/calendar-day.rgb565" "${aura_web}/calendar-night.rgb565")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${avatar_inputs} ${aura_web_images} "${packer}")
     idf_build_get_property(idf_python PYTHON)
     execute_process(COMMAND "${idf_python}" "${packer}" "${avatar_root}" "${avatar_out}" "${aura_web}"
