@@ -17,6 +17,7 @@
 #include "assets/lang_config.h"
 #include "aura_service.h"
 #include "calendar_settings.h"
+#include "aura_timer.h"
 #include "lvgl_font.h"
 
 extern "C" const uint8_t boot_pixels[] asm("_binary_aura_boot_rgb565_start");
@@ -412,6 +413,7 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 }
 
 void AvatarDisplay::RefreshComplete() {
+    timer_screen_.RefreshComplete(esp_timer_get_time());
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;
@@ -593,13 +595,17 @@ void AvatarDisplay::Tick() {
     const auto state = app.GetDeviceState();
     const auto now_us = esp_timer_get_time();
     const int64_t ms = now_us / 1000;
-    const bool standby = state == kDeviceStateIdle && !recovery_ && !activation_prompt_ &&
-                         !music::active && !app.IsListeningStartPending();
-    const bool calendar_selected = aura::calendar::Selected();
-    if (calendar_selected && !standby)
-        aura::calendar::Leave();
-    if (!aura::calendar::KeepCalendar(calendar_selected, standby))
+    using aura::timer::View;
+    const bool available = !recovery_ && !activation_prompt_ && !music::active;
+    const bool standby = available && state == kDeviceStateIdle && !app.IsListeningStartPending();
+    const bool quiet_listening = available && state == kDeviceStateListening &&
+                                 !app.IsListeningStartPending() && !app.IsVoiceDetected();
+    const auto timer = aura::timer::Status();
+    const auto view = aura::timer::Visible(timer, standby, quiet_listening, aura::calendar::Available());
+    if (view != View::Calendar)
         calendar_.Close(setup_screen_);
+    if (view != View::Timer)
+        timer_screen_.Close(setup_screen_);
     if (volume_until_ && ms >= volume_until_) {
         lv_obj_add_flag(volume_box_, LV_OBJ_FLAG_HIDDEN);
         volume_until_ = 0;
@@ -647,7 +653,18 @@ void AvatarDisplay::Tick() {
     }
 
     const auto assets = asset_state_.load();
-    if (standby && aura::calendar::Selected()) {
+    if (view == View::Timer && timer.sequence != timer_display_failed_) {
+        LeaveOrb();
+        if (purple_pixels_)
+            ReleaseCharacter();
+        if (timer_screen_.Tick(timer, now_us, aura::timer::Animate()))
+            return;
+        timer_display_failed_ = timer.sequence;
+        timer_screen_.Close(setup_screen_);
+        ESP_LOGW("AuraTimer", "Timer screen allocation failed");
+        ShowNotification("Timer display unavailable", 3000);
+    }
+    if (view == View::Calendar) {
         if (assets == AssetState::Ready) {
             LeaveOrb();
             if (purple_pixels_)
@@ -656,6 +673,7 @@ void AvatarDisplay::Tick() {
                 return;
         }
         aura::calendar::Failed();
+        aura::timer::Select(View::Ai);
         calendar_.Close(setup_screen_);
         ShowNotification("Calendar unavailable", 3000);
     }

@@ -36,6 +36,9 @@ public:
     virtual void EnableOutput(bool enable);
 
     virtual void OutputData(std::vector<int16_t>& data);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    void OutputSamples(const int16_t* data, int samples) { Write(data, samples); }
+#endif
     virtual bool InputData(std::vector<int16_t>& data);
     virtual void Start();
 

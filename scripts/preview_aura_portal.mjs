@@ -17,6 +17,7 @@ const motion={aura:{...auraDefaults},auron:{...auronDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
+  timer:{status:"inactive",running:false,duration_seconds:0,remaining_seconds:0,alarm_seconds:10,animate:true},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
@@ -73,6 +74,14 @@ const server = createServer(async (req, res) => {
         }
       }
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
+      if (p.action==="timer_start") {
+        assert.equal(p.duration_seconds,90);
+        Object.assign(snapshot.timer,{status:"running",running:true,duration_seconds:90,remaining_seconds:90});
+      }
+      if (p.action==="timer_cancel")
+        Object.assign(snapshot.timer,{status:"cancelled",running:false,duration_seconds:0,remaining_seconds:0});
+      if (p.action==="timer_preferences")
+        Object.assign(snapshot.timer,{alarm_seconds:p.alarm_seconds,animate:p.animate});
       if (p.action === "calendar") {
         const {enabled,sync,night,h24}=p;
         assert.ok([enabled,sync,night,h24].every(x=>typeof x==="boolean"));
@@ -303,7 +312,7 @@ try {
   }
 
   const modes=[["desktop",1360,960],["mobile",412,915]];
-  const pages=["overview","appearance","animation","music","voice","wifi","webSearch","weather","calendar","time","advanced"];
+  const pages=["overview","appearance","animation","music","voice","wifi","webSearch","weather","timer","calendar","time","advanced"];
   async function dimensions(device,width,height) {
     await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:device==="mobile"});
   }
@@ -345,6 +354,17 @@ try {
     await screenshot(device+"-timezones",width,height);
     await evaluate("$('zonePicker').open=false");
   }
+  await evaluate("page('timer');$('timerMinutes').value='1';$('timerSeconds').value='30'");
+  await click("timerStart");
+  await until("state.timer.running && $('timerRemaining').textContent==='00:01:30'");
+  await click("timerCancel");
+  await until("state.timer.status==='cancelled' && $('timerRemaining').textContent==='00:00:00'");
+  await evaluate("$('timerAlarm').value='8';$('timerAlarm').oninput();$('timerAnimate').click()");
+  await click("timerSavePrefs");
+  await until("state.timer.alarm_seconds===8 && !state.timer.animate");
+  await openDashboard("192.168.4.1");
+  await evaluate("page('timer')");
+  assert.equal(await evaluate("$('timerAlarm').value==='8' && !$('timerAnimate').checked"),true);
   const oldClock=snapshot.clock;
   async function assertTftMatch(sample) {
     if (!process.env.AURA_TFT_PREVIEWS) return;

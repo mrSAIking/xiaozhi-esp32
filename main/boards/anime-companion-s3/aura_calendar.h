@@ -31,10 +31,6 @@ constexpr Press NextPress(bool enabled, bool shown, bool settings, bool standby)
     return standby ? Press::ShowCalendar : Press::Ignore;
 }
 
-constexpr bool KeepCalendar(bool selected, bool standby) {
-    return selected && standby;
-}
-
 struct DateTime {
     int year = 0, month = 0, day = 0, weekday = 0, hour = 0, minute = 0;
     constexpr bool Valid() const {

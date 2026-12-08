@@ -1,23 +1,19 @@
 #include "calendar_mocks.h"
 #include "calendar_screen.h"
 #include "calendar_settings.h"
+#include "timer_screen.h"
 
 using namespace aura::calendar;
 
 int main() {
     Restore();
-    assert(Available() && !Selected() && Current().sync && !Current().h24);
-    Select();
-    assert(Selected());
-    Leave();
-    assert(!Selected());
+    assert(Available() && Current().sync && !Current().h24);
 
     const cJSON on{true}, off{false}, custom{false, &off, &off, &on, &on};
     fail_commit = true;
-    Select();
-    assert(Configure(&custom) && Selected() && !writes);
+    assert(Configure(&custom) && Available() && !writes);
     fail_commit = false;
-    assert(!Configure(&custom) && !Available() && !Selected() && writes == 1);
+    assert(!Configure(&custom) && !Available() && writes == 1);
     Restore();
     assert(!Current().enabled && !Current().sync && Current().night && Current().h24);
     assert(!Configure(&custom) && writes == 1);
@@ -39,7 +35,6 @@ int main() {
     assert(!allocated);
     fail_object = false;
     for (int i = 0; i < 4; ++i) {
-        Select();
         clock_value = {};
         assert(calendar.Tick(4) && displayed == &screen);
         const int load_count = copies;
@@ -55,11 +50,31 @@ int main() {
         clock_value.hour = 18;
         clock_value.minute = 0;
         assert(calendar.Tick(3104) && invalidated == -1 && copies == load_count + 1);
-        Leave();
         calendar.Close(&fallback);
-        assert(!allocated && displayed == &fallback && !Selected());
+        assert(!allocated && displayed == &fallback);
     }
     Failed();
-    Select();
-    assert(!Available() && !Selected());
+    assert(!Available());
+
+    aura::timer::Controller countdown;
+    aura::timer::TimerScreen timer_screen;
+    assert(countdown.Start(60, 0));
+    fail_alloc = true;
+    assert(!timer_screen.Tick(countdown.Read(100), 100, true));
+    timer_screen.Close(&fallback);
+    assert(allocated == 0);
+    fail_alloc = false;
+    fail_object = true;
+    assert(!timer_screen.Tick(countdown.Read(100), 100, true));
+    timer_screen.Close(&fallback);
+    assert(allocated == 0 && displayed == &fallback);
+    fail_object = false;
+    for (int i = 0; i < 4; ++i) {
+        const int64_t now = i * aura::timer::kSecond;
+        assert(timer_screen.Tick(countdown.Read(now + 1), now + 1, true));
+        assert(allocated == 1 && displayed == &screen);
+        timer_screen.RefreshComplete(now + 100000);
+        timer_screen.Close(&fallback);
+        assert(allocated == 0 && displayed == &fallback);
+    }
 }

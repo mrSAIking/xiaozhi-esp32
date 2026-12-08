@@ -8,6 +8,7 @@
 #include "purple_compositor.h"
 #include "avatar_startup.h"
 #include "calendar_screen.h"
+#include "timer_screen.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
 
@@ -52,6 +53,8 @@ private:
     bool Lock(int) override;
     void Tick();
     aura::calendar::Screen calendar_;
+    aura::timer::TimerScreen timer_screen_;
+    uint32_t timer_display_failed_ = 0;
     bool CreateOverlays();
     void PlayerTick(int64_t ms);
     bool OrbTick(int64_t now, orb::Signals signals);

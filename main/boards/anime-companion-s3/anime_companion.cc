@@ -4,6 +4,7 @@
 #include "assets/lang_config.h"
 #include "aura_service.h"
 #include "calendar_settings.h"
+#include "aura_timer.h"
 #include "avatar_display.h"
 #include <algorithm>
 #include <iterator>
@@ -57,6 +58,8 @@ public:
             ESP_LOGI("AnimeBoard", "Silent provisioning comparison selected; release BOOT");
 #endif
         aura::calendar::Restore();
+        aura::timer::Init();
+        aura::timer::RegisterTools();
         Settings preferences(kAvatarSettings);
         visual_ = orb::RestoreVisual(preferences.GetInt("visual_v1", -1));
         orb_settings_ = orb::Settings::Decode(preferences.GetInt("orb_v1",0));
@@ -79,11 +82,11 @@ public:
                  half_body_ ? "half_body" : "full_body", white_ ? "white" : "black");
         boot_.OnPressDown([this]{
             const uint32_t now=esp_timer_get_time()/1000;
-            if(music::Stop()){music_press_=true;music_press_ms_=now;}
-            else if(now-music_press_ms_>750) music_press_=false;
+            if(aura::timer::Dismiss() || music::Stop()){handled_press_=true;handled_press_ms_=now;}
+            else if(now-handled_press_ms_>750) handled_press_=false;
         });
         boot_.OnClick([this]() {
-            if(music_press_.exchange(false)||music::Stop())return;
+            if(handled_press_.exchange(false)||aura::timer::Dismiss()||music::Stop())return;
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
                 app.Schedule([this] { EnterWifiConfigMode(); });
@@ -92,7 +95,7 @@ public:
             }
         });
         boot_.OnDoubleClick([this]() {
-            if(music_press_.exchange(false)||music::Stop())return;
+            if(handled_press_.exchange(false)||aura::timer::Dismiss()||music::Stop())return;
             Application::GetInstance().Schedule([this]() {
                 std::lock_guard lock(controls_);
                 if (visual_ == orb::Visual::Orb) {
@@ -433,8 +436,8 @@ private:
         subtitles_ = value;
         display_.SetTextMode(value);
     }
-    std::atomic<bool> music_press_{false};
-    uint32_t music_press_ms_=0; // Only used by the button event task.
+    std::atomic<bool> handled_press_{false};
+    uint32_t handled_press_ms_=0; // Only used by the button event task.
     void PollButtons() {
         aura::ControlButton keys[3];
         const gpio_num_t pins_used[] = {pins::volume_up, pins::volume_down, pins::settings};
@@ -453,19 +456,25 @@ private:
                             const bool allow_calendar = aura::calendar::Available() &&
                                 state != kDeviceStateStarting && !display_.CalendarBlocked();
                             using aura::calendar::Press;
+                            using aura::timer::View;
+                            const auto timer = aura::timer::Status();
+                            const bool calendar_view = timer.view == View::Calendar &&
+                                timer.state != aura::timer::Phase::Completed && allow_calendar;
+                            const bool changing_auxiliary_view = standby ||
+                                (state == kDeviceStateListening && timer.between_turns && !music::active);
                             switch (aura::calendar::NextPress(allow_calendar,
-                                                              aura::calendar::Selected(),
-                                                              IsInWifiConfigMode(), standby)) {
+                                                              calendar_view, IsInWifiConfigMode(),
+                                                              changing_auxiliary_view)) {
                                 case Press::ShowCalendar:
-                                    aura::calendar::Select();
+                                    aura::timer::Select(View::Calendar);
                                     break;
                                 case Press::OpenSettings:
-                                    aura::calendar::Leave();
+                                    aura::timer::Select(View::Ai);
                                     music::Stop();
                                     EnterWifiConfigMode();
                                     break;
                                 case Press::CloseSettings:
-                                    aura::calendar::Leave();
+                                    aura::timer::Select(View::Ai);
                                     ReturnToStation();
                                     break;
                                 case Press::Ignore:

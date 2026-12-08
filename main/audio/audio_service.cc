@@ -6,6 +6,7 @@
 #include "aura_reference.h"
 #endif
 #include <esp_log.h>
+#include <algorithm>
 #include <cstring>
 
 #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
@@ -356,14 +357,19 @@ void AudioService::AudioOutputTask() {
         const int64_t dma_us =
             1000000LL * (AUDIO_CODEC_DMA_DESC_NUM - 1) * AUDIO_CODEC_DMA_FRAME_NUM / rate;
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-        if (!task.music_generation)
+        if (!task.music_generation && !task.timer_chime)
 #endif
         playback_meter_.Submit(task.pcm.data(), task.pcm.size(), rate, esp_timer_get_time(), dma_us,
                                generation);
 #endif
-        codec_->OutputData(task.pcm);
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-        if (debug_statistics_.playback_count == 0) {
+        if (task.timer_chime)
+            OutputTimerChime(task.timer_chime);
+        else
+#endif
+            codec_->OutputData(task.pcm);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        if (!task.timer_chime && debug_statistics_.playback_count == 0) {
             ESP_LOGI(TAG, "First I2S write returned: %u mono samples at %d Hz",
                      unsigned(task.pcm.size()), codec_->output_sample_rate());
         }
@@ -785,6 +791,7 @@ void AudioService::EnableVoiceProcessing(bool enable) {
             audio_engine_->EnableVoiceProcessing(false);
         }
         xEventGroupClearBits(event_group_, AS_EVENT_AUDIO_PROCESSOR_RUNNING);
+        voice_detected_ = false;
     }
 }
 
@@ -854,10 +861,69 @@ bool AudioService::IsPlaybackIdle() {
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 bool AudioService::SpeakerDrained() { return aura_ref::Drained(); }
+
+bool AudioService::QueueTimerChime() {
+    std::lock_guard lock(audio_queue_mutex_);
+    if (service_stopped_ || music_owned_ || !IsPlaybackDrainedLocked())
+        return false;
+    AudioTask task{};
+    task.type = kAudioTaskTypeDecodeToPlaybackQueue;
+    task.timer_chime = timer_chime_generation_.load();
+    audio_playback_queue_.push_back(std::move(task));
+    playback_drained_notified_ = false;
+    audio_queue_cv_.notify_all();
+    return true;
+}
+
+void AudioService::StopTimerChime() {
+    bool drained = false;
+    {
+        std::lock_guard lock(audio_queue_mutex_);
+        if (++timer_chime_generation_ == 0)
+            timer_chime_generation_ = 1;
+        const auto queued = audio_playback_queue_.size();
+        for (size_t i = 0; i < queued; ++i) {
+            auto task = std::move(audio_playback_queue_.front());
+            audio_playback_queue_.pop_front();
+            if (!task.timer_chime)
+                audio_playback_queue_.push_back(std::move(task));
+        }
+        drained = MarkPlaybackDrainedLocked();
+        audio_queue_cv_.notify_all();
+    }
+    if (drained && callbacks_.on_playback_drained)
+        callbacks_.on_playback_drained();
+}
+
+void AudioService::OutputTimerChime(uint32_t generation) {
+    // A gentle two-note chime at the board's native 24 kHz rate. Use the same
+    // output task, volume ramp, DMA descriptors and AEC reference as speech.
+    constexpr int kRate = 24000;
+    constexpr int16_t sine[] = {0, 624, 1225, 1778, 2263, 2661, 2956, 3139,
+        3200, 3139, 2956, 2661, 2263, 1778, 1225, 624,
+        0, -624, -1225, -1778, -2263, -2661, -2956, -3139,
+        -3200, -3139, -2956, -2661, -2263, -1778, -1225, -624};
+    if (codec_->output_sample_rate() != kRate)
+        return;
+    std::array<int16_t, kRate / 100> pcm;
+    for (int chunk = 0; chunk < 23 && timer_chime_generation_ == generation; ++chunk) {
+        const bool high = chunk >= 11;
+        const int index = high ? chunk - 11 : chunk;
+        const int length = high ? 12 : 8;
+        const unsigned step = (high ? 880u : 660u) * 65536 / kRate;
+        for (int i = 0; i < int(pcm.size()); ++i) {
+            const int sample = index * int(pcm.size()) + i;
+            const int fade = std::clamp(std::min(sample, length * int(pcm.size()) - sample - 1), 0, 240);
+            pcm[i] = sine[(unsigned(sample) * step >> 11) & 31] * fade / 240;
+        }
+        codec_->OutputSamples(pcm.data(), pcm.size());
+    }
+}
 void AudioService::OwnMusicOutput(bool own){
     std::lock_guard lock(audio_queue_mutex_);
     if(music_owned_==own)return;
     music_owned_=own;
+    ++timer_chime_generation_;
     ++playback_generation_;
     audio_decode_queue_.clear();audio_playback_queue_.clear();
     playback_meter_.Reset(playback_generation_);
@@ -886,6 +952,7 @@ void AudioService::ResetDecoder() {
         std::lock_guard<std::mutex> lock(audio_queue_mutex_);
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         if(music_owned_)return;
+        ++timer_chime_generation_;
 #endif
         ++playback_generation_;
 #if CONFIG_AUDIO_PLAYBACK_METER

@@ -108,6 +108,7 @@ struct AudioTask {
     std::vector<int16_t> pcm;
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     uint32_t music_generation = 0;
+    uint32_t timer_chime = 0;
 #endif
     uint32_t timestamp = 0;
     uint32_t playback_id = 0;
@@ -144,6 +145,8 @@ public:
     void OwnMusicOutput(bool own);
     bool QueueMusic(std::vector<int16_t>&& pcm);
     uint32_t MusicTimeMs();
+    bool QueueTimerChime();
+    void StopTimerChime();
 #endif
 #if CONFIG_AUDIO_PLAYBACK_METER
     float GetPlaybackRms(int64_t now_us) const { return playback_meter_.Read(now_us); }
@@ -216,6 +219,8 @@ private:
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     OrbInputMeter orb_input_;
     bool music_owned_ = false;
+    std::atomic<uint32_t> timer_chime_generation_{1};
+    void OutputTimerChime(uint32_t generation);
     uint32_t music_reported_ms_ = 0;
     uint64_t music_samples_ = 0;
     int64_t music_write_us_ = 0;
@@ -230,7 +235,7 @@ private:
     FixedQueue<uint32_t, MAX_TIMESTAMPS_IN_QUEUE> timestamp_queue_;
 
     bool audio_engine_initialized_ = false;
-    bool voice_detected_ = false;
+    std::atomic<bool> voice_detected_{false};
 #if CONFIG_USE_DEVICE_AEC
     bool device_aec_enabled_ = true;
 #else

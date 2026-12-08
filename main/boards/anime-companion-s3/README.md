@@ -105,3 +105,17 @@ The Appearance page offers Aura, Auron and Aura Orb. Aura is the default. Existi
 Auron’s original artwork is stored in `character/auron/original.png`. The asset authoring script builds independent eye and mouth patches for both viewing sizes and both backgrounds. The renderer reuses the premultiplied foreground sampler and publishes the completed body pose with the current facial patches intact. GitHub Actions generates host animations driven by scripted RMS and verifies Auron’s banks inside `generated_assets.bin`.
 
 Update `xiaozhi.bin` and the matching `generated_assets.bin` together. Use sector-only writes to the current OTA slot and the assets partition to preserve NVS.
+
+### Voice timer and display tools
+
+The existing Xiaozhi MCP `tools/list` exchange advertises the timer and display commands.
+The server AI converts natural-language durations to whole seconds and calls the device tools
+`self.timer.start`, `self.timer.cancel`, `self.timer.get_status` and `self.display.set_mode`.
+The display tool accepts `ai`, `calendar` and `timer`. Timer Mode requires an active countdown
+or an undismissed completion. Calendar must be enabled. Reconnect Xiaozhi after flashing so it
+discovers the new tools. The device is the source of truth for time remaining.
+
+The countdown uses the ESP32's monotonic clock and continues without Wi-Fi. The local chime
+waits for standby and an idle speaker when music or conversation is active. BOOT dismisses
+the completion alarm. The dashboard saves alarm length and ring animation in NVS. An active
+countdown resets on reboot.

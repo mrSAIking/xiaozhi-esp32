@@ -8,10 +8,7 @@ namespace aura::calendar {
 void Restore();
 Settings Current();
 bool Available();
-bool Selected();
-void Select();
-void Leave();
 void Failed();
 const char* Configure(const cJSON* input);
-void Snapshot(cJSON* state);
+void Snapshot(cJSON* state, bool selected);
 }  // namespace aura::calendar

@@ -19,7 +19,7 @@ class CalendarIntegration(unittest.TestCase):
     def test_wake_event_leaves_calendar_before_opening_conversation(self):
         source = (ROOT / "main/application.cc").read_text(encoding="utf-8")
         invoke = definition(source, "void Application::BeginWakeWordInvoke(")
-        self.assertLess(invoke.index("aura::calendar::Leave()"), invoke.index("SetDeviceState(kDeviceStateConnecting)"))
+        self.assertLess(invoke.index("aura::timer::OnWake()"), invoke.index("SetDeviceState(kDeviceStateConnecting)"))
         buttons = (BOARD / "anime_companion.cc").read_text(encoding="utf-8")
         self.assertIn("aura::calendar::NextPress(", definition(buttons, "void PollButtons()"))
         tick = definition((BOARD / "avatar_display.cc").read_text(encoding="utf-8"),
@@ -41,7 +41,7 @@ class CalendarIntegration(unittest.TestCase):
         msvc = Path(compiler[0]).stem.lower() == "cl"
         with tempfile.TemporaryDirectory() as path:
             build = Path(path)
-            for name in ("calendar_settings.cc", "calendar_screen.cc"):
+            for name in ("calendar_settings.cc", "calendar_screen.cc", "timer_screen.cc"):
                 shutil.copyfile(BOARD / name, build / name)
             for name in ("lvgl.h", "assets.h", "aura_service.h", "nvs.h", "cJSON.h",
                          "esp_heap_caps.h", "esp_log.h", "src/misc/cache/instance/lv_image_cache.h"):
@@ -57,7 +57,8 @@ class CalendarIntegration(unittest.TestCase):
                          "/Fe"+str(output)]
             else:
                 flags = ["-std=c++17", "-pthread", *["-I"+str(p) for p in includes], "-o", str(output)]
-            sources = [driver, build / "calendar_settings.cc", build / "calendar_screen.cc"]
+            sources = [driver, build / "calendar_settings.cc", build / "calendar_screen.cc",
+                       build / "timer_screen.cc"]
             compiled = subprocess.run(compiler + flags + [str(p) for p in sources], cwd=build,
                                       capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)

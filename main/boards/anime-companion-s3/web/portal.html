@@ -65,6 +65,11 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 .keyToken{-webkit-text-security:disc}.keyToken[data-revealed=true]{-webkit-text-security:none}
 .keyEye{padding:8px 10px}.keyEye .icon{display:block}.keyEye .eyeOff,.keyEye[aria-pressed=true] .eyeOpen{display:none}.keyEye[aria-pressed=true] .eyeOff{display:inline}
 .keyActions{margin-top:7px}.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#timerRemaining{font-variant-numeric:tabular-nums}
+.timerFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.timerFields legend{margin:0}.timerFields label{margin-top:8px}.timerFields input{display:block;padding-inline:7px}
+@media(max-width:720px){#timer>.grid{grid-template-columns:minmax(0,1fr)}}
+
 /* Calendar Showcase */
 .calendarLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:20px;align-items:start;max-width:850px}
 .calendarControls{margin:0}.calendarControls label{display:flex;align-items:center;gap:10px}.calendarControls .formatLabel{display:block}
@@ -82,7 +87,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 <aside>
   <img class="brand" width="166" src="/project-aura-logo.png" alt="Project Aura">
   <button id="mobileNav" class="btn menuButton" aria-expanded="false" aria-controls="nav"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18 M3 12h18 M3 18h18"/></svg> Menu</button>
-  <nav class="nav" id="nav" aria-label="Device settings"><button data-page="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg>Overview</button><button data-page="appearance"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.1"/></svg>Appearance</button><button data-page="animation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Animation</button><button data-page="music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12 M9 17c-1-2-6-1-6 2s6 2 6-1 M20 14c-1-2-6-1-6 2s6 2 6-1"/></svg>Music</button><button data-page="voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg>Voice Control</button><button data-page="wifi"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1"/></svg>Wi-Fi</button><button data-page="webSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg>Web Search</button><button data-page="weather"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 0 9z"/></svg>Weather</button><button data-page="calendar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01"/></svg>Calendar Showcase</button><button data-page="time"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2"/></svg>Date &amp; Time</button><button data-page="advanced"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8 M3 17h10m4 0h4 M9 4h4v6H9z M13 14h4v6h-4z"/></svg>Advanced</button></nav>
+  <nav class="nav" id="nav" aria-label="Device settings"><button data-page="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg>Overview</button><button data-page="appearance"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.1"/></svg>Appearance</button><button data-page="animation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Animation</button><button data-page="music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12 M9 17c-1-2-6-1-6 2s6 2 6-1 M20 14c-1-2-6-1-6 2s6 2 6-1"/></svg>Music</button><button data-page="voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg>Voice Control</button><button data-page="wifi"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1"/></svg>Wi-Fi</button><button data-page="webSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg>Web Search</button><button data-page="weather"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 0 9z"/></svg>Weather</button><button data-page="timer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M9 2h6m-3 0v3m5 2 2-2m-7 4v5l3 1"/></svg>Timer</button><button data-page="calendar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01"/></svg>Calendar Showcase</button><button data-page="time"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2"/></svg>Date &amp; Time</button><button data-page="advanced"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8 M3 17h10m4 0h4 M9 4h4v6H9z M13 14h4v6h-4z"/></svg>Advanced</button></nav>
   <span class="status pending" id="connection" role="status">Connecting</span>
 </aside>
 <main class="pane">
@@ -237,6 +242,33 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
   </article>
 </section>
 
+<section id="timer" hidden>
+  <div class="grid">
+    <div class="box">
+      <h2>Countdown</h2>
+      <p><strong class="big" id="timerRemaining">00:00:00</strong></p>
+      <p id="timerState" role="status">No active timer</p>
+      <fieldset class="timerFields">
+        <legend>Set duration</legend>
+        <label>Hours <input id="timerHours" type="number" inputmode="numeric" min="0" max="1" step="1" value="0"></label>
+        <label>Minutes <input id="timerMinutes" type="number" inputmode="numeric" min="0" max="59" step="1" value="5"></label>
+        <label>Seconds <input id="timerSeconds" type="number" inputmode="numeric" min="0" max="59" step="1" value="0"></label>
+      </fieldset>
+      <div class="actions">
+        <button type="button" class="btn primary" id="timerStart">Start timer</button>
+        <button type="button" class="btn" id="timerCancel">Cancel timer</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>Timer settings</h2>
+      <label for="timerAlarm">Alarm duration (seconds)</label>
+      <input id="timerAlarm" type="number" inputmode="numeric" min="1" max="30" step="1" value="10">
+      <label><input id="timerAnimate" class="switch" type="checkbox" checked> Animate ring glow</label>
+      <p>The countdown runs on Aura and resets when the device restarts.</p>
+      <button type="button" class="btn primary" id="timerSavePrefs">Save settings</button>
+    </div>
+  </div>
+</section>
 <section id="calendar" hidden>
   <div class="calendarLayout">
     <div class="box calendarControls">
@@ -300,7 +332,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 
 "use strict";
 const $ = id => document.getElementById(id);
-const pages = ["overview","appearance","animation","music","voice","wifi","webSearch","weather","time","calendar","advanced","done"];
+const pages = ["overview","appearance","animation","music","voice","wifi","webSearch","weather","time","timer","calendar","advanced","done"];
 const names = {aura:"Aura",auron:"Auron",orb:"Aura Orb"};
 const edited = new Map();
 const mark = group => edited.set(group,(edited.get(group) || 0)+1);
@@ -387,6 +419,7 @@ function page(id) {
   showFrame();
   if (id==="time" && connected) loadZones();
   if (id==="calendar") tickCalendar();
+  if (id==="timer" && connected) schedule(0);
 }
 $("mobileNav").onclick=()=> $("mobileNav").setAttribute("aria-expanded", $("nav").classList.toggle("open"));
 for (const button of document.querySelectorAll("[data-page],[data-go]")) {
@@ -424,7 +457,9 @@ async function act(btn,payload,fill=false) {
     const detail={
       search:"City lookup requested.",
       sync:"Time synchronization requested.",
-      music_refresh:"Catalog refresh requested."
+      music_refresh:"Catalog refresh requested.",
+      timer_start:"Timer started.",
+      timer_cancel:"Timer cancelled."
     }[payload.action];
     message(detail || (payload.action==="weather" && saved.enabled && !saved.station_connected
       ?"Settings saved. Weather will update when Aura joins home Wi-Fi.":"Settings saved."));
@@ -466,7 +501,8 @@ async function refresh() {
     }
   } finally {
     inFlight=false;
-    schedule(failures?Math.min(15000,2000*2**Math.min(failures-1,3)):3000);
+    schedule(failures?Math.min(15000,2000*2**Math.min(failures-1,3)):
+      section==="timer" && state?.timer?.running ? 1000 : 3000);
   }
 }
 window.addEventListener("online",()=>schedule(0));
@@ -773,9 +809,47 @@ $("saveWeather").onclick=()=>act($("saveWeather"),{
 },true);
 $("saveTime").onclick=()=>act($("saveTime"),{action:"time",zone,automatic:$("automatic").checked,h24:$("format").value==="24"},true);
 $("sync").onclick=()=>act($("sync"),{action:"sync"});
+const timerOptions=["timerAlarm","timerAnimate"];
+for (const id of timerOptions) $(id).oninput=()=>mark("timer_preferences");
+$("timerStart").onclick=()=>{
+  const inputs=["timerHours","timerMinutes","timerSeconds"].map($);
+  if(inputs.some(input=>!input.checkValidity())) {
+    message("Enter whole hours, minutes and seconds.",true);
+    return;
+  }
+  const [h,m,s]=inputs.map(input=>Number(input.value));
+  const duration=h*3600+m*60+s;
+  if(duration<1 || duration>3600) {
+    message("Set a duration from 1 second to 1 hour.",true);
+    return;
+  }
+  act($("timerStart"),{action:"timer_start",duration_seconds:duration});
+};
+$("timerCancel").onclick=()=>act($("timerCancel"),{action:"timer_cancel"});
+$("timerSavePrefs").onclick=()=>{
+  const input=$("timerAlarm");
+  if(!input.value || !input.checkValidity()) {
+    message("Set an alarm duration from 1 to 30 seconds.",true);
+    return;
+  }
+  act($("timerSavePrefs"),{action:"timer_preferences",alarm_seconds:Number(input.value),
+    animate:$("timerAnimate").checked},true);
+};
+function showTimer(timer) {
+  const s=Math.max(0, timer?.remaining_seconds||0);
+  $("timerRemaining").textContent=[Math.floor(s/3600),Math.floor(s/60)%60,s%60]
+    .map(n=>String(n).padStart(2,"0")).join(":");
+  $("timerState").textContent=({running:"Timer running",completed:"Time’s up",
+    cancelled:"Timer cancelled"})[timer?.status]||"No active timer";
+  if(timer && !edited.has("timer_preferences")) {
+    $("timerAlarm").value=timer.alarm_seconds;
+    $("timerAnimate").checked=timer.animate;
+  }
+}
 function updateActionAvailability(s) {
   for (const [id,ready] of [["search",s.station_connected],["sync",s.station_connected],
-      ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching]]) {
+      ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching],
+      ["timerCancel",s.timer?.running || s.timer?.status==="completed"]]) {
     $(id).disabled=!ready || $(id).classList.contains("busy");
   }
 }
@@ -987,6 +1061,7 @@ function render(s) {
     manualNight=s.calendar.night;
   }
   tickCalendar();
+  showTimer(s.timer);
   if(!edited.has("time")) {
     zone=s.zone;
     $("zoneLabel").textContent=zoneName(zone);

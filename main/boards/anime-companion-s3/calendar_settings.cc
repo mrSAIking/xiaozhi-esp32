@@ -10,7 +10,7 @@ namespace aura::calendar {
 namespace {
 constexpr char kNamespace[] = "aura_calendar";
 constexpr char kKey[] = "settings_v1";
-constexpr uint32_t kSettings = 0x1f, kSelected = 0x100, kFailed = 0x200;
+constexpr uint32_t kSettings = 0x1f, kFailed = 0x200;
 std::atomic<uint32_t> state{Settings{}.Encode()};
 std::mutex save_mutex;
 
@@ -44,21 +44,6 @@ bool Available() {
     return !(value & kFailed) && Settings::Decode(value & kSettings).enabled;
 }
 
-bool Selected() {
-    const auto value = state.load();
-    return (value & (kSelected | kFailed)) == kSelected &&
-           Settings::Decode(value & kSettings).enabled;
-}
-
-void Select() {
-    auto value = state.load();
-    while (!(value & kFailed) && Settings::Decode(value & kSettings).enabled) {
-        if (state.compare_exchange_weak(value, value | kSelected))
-            return;
-    }
-}
-
-void Leave() { state.fetch_and(~kSelected); }
 void Failed() { state.fetch_or(kFailed); }
 
 const char* Configure(const cJSON* input) {
@@ -80,15 +65,11 @@ const char* Configure(const cJSON* input) {
             return "Could not save Calendar Showcase settings";
         }
     }
-    do {
-        const auto selected = next.enabled && !(value & kFailed) ? value & kSelected : 0u;
-        if (state.compare_exchange_weak(value, encoded | selected))
-            break;
-    } while (true);
+    state.store(encoded);
     return nullptr;
 }
 
-void Snapshot(cJSON* state_json) {
+void Snapshot(cJSON* state_json, bool selected) {
     const auto settings = Current();
     auto* json = cJSON_AddObjectToObject(state_json, "calendar");
     if (!json)
@@ -97,6 +78,6 @@ void Snapshot(cJSON* state_json) {
     cJSON_AddBoolToObject(json, "sync", settings.sync);
     cJSON_AddBoolToObject(json, "night", settings.night);
     cJSON_AddBoolToObject(json, "h24", settings.h24);
-    cJSON_AddBoolToObject(json, "showing", Selected());
+    cJSON_AddBoolToObject(json, "showing", selected && Available());
 }
 }  // namespace aura::calendar

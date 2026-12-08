@@ -9,9 +9,6 @@ int main() {
     static_assert(NextPress(true, false, true, false) == Press::CloseSettings);
     static_assert(NextPress(false, false, false, true) == Press::OpenSettings);
     static_assert(NextPress(true, false, false, false) == Press::Ignore);
-    static_assert(!KeepCalendar(false, true));
-    static_assert(!KeepCalendar(true, false));
-    static_assert(KeepCalendar(true, true));
     static_assert(Settings::Decode(0).Encode() == Settings{}.Encode());
     constexpr Settings custom{false, false, true, true};
     static_assert(Settings::Decode(custom.Encode()).night);

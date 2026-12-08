@@ -10,6 +10,7 @@
 #include "application.h"
 #include "aura_service.h"
 #include "calendar_settings.h"
+#include "aura_timer.h"
 #include "esp_http_server.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
@@ -164,8 +165,13 @@ esp_err_t Api(httpd_req_t* r) {
             error = aura::ApplyOrb(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "appearance"))
             error = aura::ApplyAppearance(j);
-        else if (cJSON_IsString(action) && !strcmp(action->valuestring, "calendar"))
+        else if (cJSON_IsString(action) && !strcmp(action->valuestring, "calendar")) {
             error = aura::calendar::Configure(j);
+            if (!error && !aura::calendar::Current().enabled &&
+                aura::timer::Status().view == aura::timer::View::Calendar)
+                aura::timer::Select(aura::timer::View::Ai);
+        } else if (cJSON_IsString(action) && !strncmp(action->valuestring, "timer_", 6))
+            error = aura::timer::Command(j);
         else
             error = aura::Command(j, home);
         cJSON_Delete(j);
@@ -178,7 +184,8 @@ esp_err_t Api(httpd_req_t* r) {
 
     voice::Snapshot(state);
     aura::AddAppearance(state);
-    aura::calendar::Snapshot(state);
+    aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
+    aura::timer::AddStatus(state);
     aura::SearchSnapshot(state, false);
     AddNetworkState(state);
     }
