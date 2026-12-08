@@ -41,7 +41,7 @@ Settings Current() { return Settings::Decode(state.load() & kSettings); }
 
 bool Available() {
     const auto value = state.load();
-    return !(value & kFailed) && Settings::Decode(value & kSettings).enabled;
+    return !(value & kFailed);
 }
 
 void Failed() { state.fetch_or(kFailed); }

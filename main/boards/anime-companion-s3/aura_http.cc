@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <memory>
 #include "appearance.h"
 #include "assets.h"
 #include "aura_search.h"
@@ -11,6 +12,9 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "aura_timer.h"
+#include "saver_settings.h"
+#include "saver_store.h"
+#include <esp_heap_caps.h>
 #include "esp_http_server.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
@@ -115,12 +119,15 @@ void AddNetworkState(cJSON* state) {
     for (const auto& network : SsidManager::GetInstance().GetSsidList())
         cJSON_AddItemToArray(saved, cJSON_CreateString(network.ssid.c_str()));
 }
-esp_err_t Api(httpd_req_t* r) {
-    bool home = Home(r);
+bool PortalHost(httpd_req_t* r) {
     auto host = Header(r, "Host");
     if (host.ends_with(":80"))
         host.resize(host.size() - 3);
-    if ((host.empty() || (host != Address(false) && host != Address(true) && host != "project-aura.local")))
+    return !host.empty() && (host == Address(false) || host == Address(true) || host == "project-aura.local");
+}
+esp_err_t Api(httpd_req_t* r) {
+    bool home = Home(r);
+    if (!PortalHost(r))
         return Deny(r, "403 Forbidden", "Open the device IP or project-aura.local");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     cJSON* page=nullptr;
@@ -165,11 +172,16 @@ esp_err_t Api(httpd_req_t* r) {
             error = aura::ApplyOrb(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "appearance"))
             error = aura::ApplyAppearance(j);
-        else if (cJSON_IsString(action) && !strcmp(action->valuestring, "calendar")) {
+        else if (cJSON_IsString(action) && !strcmp(action->valuestring, "calendar"))
             error = aura::calendar::Configure(j);
-            if (!error && !aura::calendar::Current().enabled &&
-                aura::timer::Status().view == aura::timer::View::Calendar)
+        else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver")) {
+            error = aura::saver::Configure(j);
+            if (!error && !aura::saver::Current().enabled &&
+                aura::timer::IsSaver(aura::timer::Status().view))
                 aura::timer::Select(aura::timer::View::Ai);
+        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver_show")) {
+            if (!aura::timer::Select(aura::timer::View::ScreenSaver))
+                error = "Enable Screen Saver before opening it";
         } else if (cJSON_IsString(action) && !strncmp(action->valuestring, "timer_", 6))
             error = aura::timer::Command(j);
         else
@@ -186,6 +198,7 @@ esp_err_t Api(httpd_req_t* r) {
     aura::AddAppearance(state);
     aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
     aura::timer::AddStatus(state);
+    aura::saver::Snapshot(state);
     aura::SearchSnapshot(state, false);
     AddNetworkState(state);
     }
@@ -198,7 +211,91 @@ esp_err_t Api(httpd_req_t* r) {
     cJSON_free(raw);
     return e;
 }
+esp_err_t Media(httpd_req_t* r) {
+    using namespace aura::saver;
+    if (!PortalHost(r))
+        return Deny(r, "403 Forbidden", "Open the local Aura dashboard");
+    if (r->method != HTTP_GET && Header(r, "X-Aura-Request") != "1")
+        return Deny(r, "403 Forbidden", "Invalid media request");
+    char query[48]{}, type[8]{}, preview[4]{};
+    if (httpd_req_get_url_query_str(r, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "kind", type, sizeof(type)) != ESP_OK ||
+        (std::strcmp(type, "image") && std::strcmp(type, "video")))
+        return Deny(r, "400 Bad Request", "Choose image or video media");
+    const auto kind = std::strcmp(type, "image") == 0 ? Kind::Image : Kind::Video;
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    if (r->method == HTTP_DELETE) {
+        if (!DeleteMedia(kind))
+            return Deny(r, "500 Internal Server Error", "Media deletion failed");
+        return httpd_resp_sendstr(r, "{}");
+    }
+    if (r->method == HTTP_POST) {
+        if (Header(r, "Content-Type") != "application/octet-stream")
+            return Deny(r, "400 Bad Request", "Expected processed Aura media");
+        if (!StorageAvailable())
+            return Deny(r, "503 Service Unavailable", "Media storage is unavailable");
+        const size_t size = r->content_len;
+        if (!ValidStorageLength(kind, size))
+            return Deny(r, "413 Content Too Large", "Media exceeds the flash slot");
+        std::unique_ptr<uint8_t, decltype(&heap_caps_free)> data(
+            static_cast<uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), heap_caps_free);
+        if (!data)
+            return Deny(r, "503 Service Unavailable", "Not enough PSRAM to receive this media");
+        for (size_t done = 0; done < size;) {
+            const auto count = httpd_req_recv(r, reinterpret_cast<char*>(data.get()) + done,
+                                             std::min<size_t>(4096, size-done));
+            if (count <= 0)
+                return ESP_FAIL;  // The committed media stays available after an interrupted transfer.
+            done += count;
+        }
+        if (const char* error = SaveMedia(kind, data.get(), size))
+            return Deny(r, "400 Bad Request", error);
+        return httpd_resp_sendstr(r, "{}");
+    }
+
+    const auto record = StoredInfo(kind);
+    if (!record.info.bytes)
+        return httpd_resp_send_404(r);
+    size_t offset = 0, remaining = record.info.bytes;
+    if (httpd_query_key_value(query, "preview", preview, sizeof(preview)) == ESP_OK &&
+        std::strcmp(preview, "1") == 0) {
+        uint8_t bytes[4];
+        if (!ReadMedia(kind, record.revision, kFileHeader, bytes, sizeof(bytes)))
+            return httpd_resp_send_404(r);
+        offset = kFileHeader + 4 * record.info.frames;
+        remaining = U32(bytes);
+        if (offset > record.info.bytes || remaining > record.info.bytes-offset ||
+            remaining < 16 || remaining > kMaxJpeg)
+            return httpd_resp_send_404(r);
+        httpd_resp_set_type(r, "image/jpeg");
+    } else {
+        httpd_resp_set_type(r, "application/octet-stream");
+        httpd_resp_set_hdr(r, "Content-Disposition",
+                           kind == Kind::Image ? "attachment; filename=aura-image.aura" :
+                                                 "attachment; filename=aura-video.aura");
+    }
+    char chunk[768];
+    while (remaining) {
+        const auto count = std::min(remaining, sizeof(chunk));
+        if (!ReadMedia(kind, record.revision, offset, chunk, count) ||
+            httpd_resp_send_chunk(r, chunk, count) != ESP_OK)
+            return ESP_FAIL;
+        offset += count;
+        remaining -= count;
+    }
+    return httpd_resp_send_chunk(r, nullptr, 0);
+}
+
 esp_err_t Routes(httpd_handle_t s, bool home) {
+    for (const auto method : {HTTP_GET, HTTP_POST, HTTP_DELETE}) {
+        httpd_uri_t media{};
+        media.uri = "/aura-media";
+        media.method = method;
+        media.handler = Media;
+        auto err = httpd_register_uri_handler(s, &media);
+        if (err != ESP_OK)
+            return err;
+    }
     for (auto url : {"/", "/done.html", "/api/aura"}) {
         httpd_uri_t u{};
         u.uri = url;
@@ -266,7 +363,7 @@ void Manage(void*) {
             if (ready && desired.load() && !lan) {
                 httpd_config_t c = HTTPD_DEFAULT_CONFIG();
                 c.stack_size = 7168;
-                c.max_uri_handlers = 12;
+                c.max_uri_handlers = 16;
                 c.open_fn=localSocket;
                 c.max_open_sockets = 3;
                 c.lru_purge_enable = true;

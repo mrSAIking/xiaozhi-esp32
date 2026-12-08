@@ -1,4 +1,8 @@
 #include "assets.h"
+#include <algorithm>
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+#include "saver_format.h"
+#endif
 #include <cstring>
 #include "application.h"
 #include "board.h"
@@ -19,6 +23,14 @@
 
 #define TAG "Assets"
 #define PARTITION_LABEL "assets"
+
+static size_t FirmwareAssetCapacity(const esp_partition_t* partition) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    return std::min<size_t>(partition->size, aura::saver::kFirmwareLimit);
+#else
+    return partition->size;
+#endif
+}
 
 struct mmap_assets_table {
     char asset_name[32];   /*!< Name of the asset */
@@ -178,8 +190,8 @@ bool Assets::LvglStrategy::InitializePartition(Assets* assets) {
     }
 
     const uint32_t stored_files = header[0], stored_chksum = header[1], stored_len = header[2];
-    if (!stored_files || assets->partition_->size < sizeof(header) ||
-        stored_len > assets->partition_->size - sizeof(header) ||
+    const auto capacity = FirmwareAssetCapacity(assets->partition_);
+    if (!stored_files || capacity < sizeof(header) || stored_len > capacity - sizeof(header) ||
         stored_files > stored_len / sizeof(mmap_assets_table)) {
         ESP_LOGE(TAG, "Invalid assets header: count=%lu, payload=%lu, partition=%lu",
                  stored_files, stored_len, assets->partition_->size);
@@ -189,8 +201,8 @@ bool Assets::LvglStrategy::InitializePartition(Assets* assets) {
     constexpr uint32_t kMmuPageSize = 64 * 1024;
     uint32_t map_size = 12 + stored_len;
     map_size = (map_size + kMmuPageSize - 1) & ~(kMmuPageSize - 1);
-    if (map_size > assets->partition_->size) {
-        map_size = assets->partition_->size;
+    if (map_size > capacity) {
+        map_size = capacity;
     }
 
     int free_pages = spi_flash_mmap_get_free_pages(SPI_FLASH_MMAP_DATA);
@@ -554,9 +566,11 @@ bool Assets::Download(std::string url,
         return false;
     }
 
-    if (content_length > partition_->size) {
-        ESP_LOGE(TAG, "Assets file size (%u) is larger than partition size (%lu)", content_length,
-                 partition_->size);
+    if (!partition_)
+        return false;
+    const size_t capacity = FirmwareAssetCapacity(partition_);
+    if (content_length > capacity) {
+        ESP_LOGE(TAG, "Assets file size (%zu) exceeds firmware asset capacity (%zu)", content_length, capacity);
         return false;
     }
 
@@ -627,15 +641,19 @@ bool Assets::Download(std::string url,
         if ((size_t)n > buf_pos) {
             size_t write_len = (size_t)n - buf_pos;
             size_t write_end_offset = HEADER_SIZE + total_written + write_len;
+            if (write_end_offset > content_length || write_end_offset > capacity) {
+                ESP_LOGE(TAG, "Asset response exceeds its validated length");
+                break;
+            }
             size_t needed_sectors = (write_end_offset + SECTOR_SIZE - 1) / SECTOR_SIZE;
             // Erase sectors
             bool erase_failed = false;
             while (current_sector < needed_sectors) {
                 size_t sector_start = current_sector * SECTOR_SIZE;
                 size_t sector_end = sector_start + SECTOR_SIZE;
-                if (sector_end > partition_->size) {
-                    ESP_LOGE(TAG, "Sector end (%u) exceeds partition size (%lu)", sector_end,
-                             partition_->size);
+                if (sector_end > capacity) {
+                    ESP_LOGE(TAG, "Sector end (%zu) exceeds firmware asset capacity (%zu)", sector_end,
+                             capacity);
                     erase_failed = true;
                     break;
                 }

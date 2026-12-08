@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import json
+import re
 import sys
 import struct
 from build_default_assets import read_assets_entries
@@ -40,6 +41,15 @@ def check(build, table):
         if not data or merged[start:start+len(data)] != data:
             raise ValueError(f"Merged firmware is missing {path} at {offset}")
         by_offset[start] = len(data)
+
+    header = Path("main/boards/anime-companion-s3/saver_format.h").read_text()
+    reserved = int(re.search(r"^#define AURA_FIRMWARE_ASSET_LIMIT (0x[0-9a-f]+)$", header, re.M)[1], 16)
+    asset_start, asset_size = slots["assets"]
+    media_start = asset_start + reserved
+    if ((asset_start, asset_size) != (0x920000, 0x6e0000) or reserved % 65536
+            or reserved >= asset_size or by_offset[asset_start] > reserved or len(merged) > media_start):
+        raise ValueError("Firmware assets or merged write overlap reserved user media")
+    print(f"- Firmware asset cap: {reserved:,} bytes. User media at 0x{media_start:x}: {asset_size-reserved:,} bytes.")
 
     asset_path = next(build / path for offset, path in flashed.items()
                       if int(offset, 0) == slots["assets"][0])

@@ -18,6 +18,8 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "aura_timer.h"
+#include "saver_settings.h"
+#include "saver_store.h"
 #include "lvgl_font.h"
 
 extern "C" const uint8_t boot_pixels[] asm("_binary_aura_boot_rgb565_start");
@@ -413,7 +415,9 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 }
 
 void AvatarDisplay::RefreshComplete() {
-    timer_screen_.RefreshComplete(esp_timer_get_time());
+    const auto now = esp_timer_get_time();
+    timer_screen_.RefreshComplete(now);
+    media_.Refreshed(now);
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;
@@ -601,7 +605,19 @@ void AvatarDisplay::Tick() {
     const bool quiet_listening = available && state == kDeviceStateListening &&
                                  !app.IsListeningStartPending() && !app.IsVoiceDetected();
     const auto timer = aura::timer::Status();
-    const auto view = aura::timer::Visible(timer, standby, quiet_listening, aura::calendar::Available());
+    const auto saver = aura::saver::Current();
+    auto view = aura::timer::Visible(timer, standby, quiet_listening, saver.enabled);
+    using aura::saver::Kind;
+    using aura::saver::Style;
+    if (aura::timer::IsSaver(view)) {
+        const auto style = view == View::ScreenSaver ? saver.style : view == View::Video ? Style::Video :
+            view == View::Image ? Style::Image : Style::Calendar;
+        const auto effective = aura::saver::EffectiveStyle(style);
+        view = effective == Style::Video ? View::Video : effective == Style::Image ? View::Image : View::Calendar;
+    }
+    const bool media = view == View::Video || view == View::Image;
+    if (!media)
+        media_.Close(setup_screen_);
     if (view != View::Calendar)
         calendar_.Close(setup_screen_);
     if (view != View::Timer)
@@ -615,6 +631,7 @@ void AvatarDisplay::Tick() {
         notice_until_ = 0;
     }
     if(music::active){
+        aura::saver::SetActive("ai");
         LeaveOrb();
         if (purple_pixels_) ReleaseCharacter();
         PlayerTick(ms);
@@ -634,6 +651,7 @@ void AvatarDisplay::Tick() {
     const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
                                               recovery_, activation_prompt_);
     if (screen != avatar::Screen::Visual) {
+        aura::saver::SetActive("ai");
         LeaveOrb();
         if (purple_pixels_) ReleaseCharacter();
         retry_bank_ms_ = 0;
@@ -657,26 +675,56 @@ void AvatarDisplay::Tick() {
         LeaveOrb();
         if (purple_pixels_)
             ReleaseCharacter();
-        if (timer_screen_.Tick(timer, now_us, aura::timer::Animate()))
+        if (timer_screen_.Tick(timer, now_us, aura::timer::Animate())) {
+            aura::saver::SetActive("timer");
             return;
+        }
         timer_display_failed_ = timer.sequence;
         timer_screen_.Close(setup_screen_);
         ESP_LOGW("AuraTimer", "Timer screen allocation failed");
         ShowNotification("Timer display unavailable", 3000);
     }
+    if (media && assets == AssetState::Ready) {
+        LeaveOrb();
+        if (purple_pixels_)
+            ReleaseCharacter();
+        const auto kind = view == View::Video ? Kind::Video : Kind::Image;
+        const auto revision = aura::saver::Revision(kind);
+        if (loaded_media_ != int(kind) || media_revision_ != revision) {
+            media_.Close(setup_screen_);
+            loaded_media_ = int(kind);
+            media_revision_ = revision;
+        }
+        const auto result = media_.Tick(kind);
+        if (result == aura::saver::Presentation::Visible) {
+            aura::saver::SetActive(view == View::Video ? "video" : "image");
+            return;
+        }
+        if (result == aura::saver::Presentation::Waiting) {
+            aura::saver::SetActive("ai");
+            return;
+        }
+        media_.Close(setup_screen_);
+        aura::timer::Select(View::Calendar);
+        view = View::Calendar;
+        ShowNotification("Media unavailable", 2500);
+    }
     if (view == View::Calendar) {
-        if (assets == AssetState::Ready) {
+        if (assets == AssetState::Ready && aura::calendar::Available()) {
             LeaveOrb();
             if (purple_pixels_)
                 ReleaseCharacter();
-            if (calendar_.Tick(ms))
+            if (calendar_.Tick(ms)) {
+                aura::saver::SetActive("calendar");
                 return;
+            }
         }
         aura::calendar::Failed();
         aura::timer::Select(View::Ai);
         calendar_.Close(setup_screen_);
         ShowNotification("Calendar unavailable", 3000);
     }
+    aura::saver::SetActive("ai");
     if (request.visual != orb::Visual::Orb && assets != AssetState::Ready) {
         const bool pending = assets == AssetState::Pending;
         SystemMessage(pending ? "Character assets pending" : "Character assets unavailable",

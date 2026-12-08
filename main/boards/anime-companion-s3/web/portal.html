@@ -70,6 +70,17 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 .timerFields legend{margin:0}.timerFields label{margin-top:8px}.timerFields input{display:block;padding-inline:7px}
 @media(max-width:720px){#timer>.grid{grid-template-columns:minmax(0,1fr)}}
 
+/* Screen Saver */
+.saverChooser{max-width:850px}.saverChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.saverChoices button{text-align:left;min-width:0}.saverChoices small{display:block;font-weight:400}.saverChoices [aria-pressed=true]{border-color:var(--hi);background:var(--input)}
+.saverStudio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:start;gap:20px;max-width:850px}.saverControls{min-width:0}
+.saverPairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.saverControls progress{width:100%;margin-top:12px;accent-color:var(--accent)}
+.saverFrame{margin:0;position:sticky;top:18px;min-width:0}.saverFrame canvas,.saverFrame img,.saverFrame>span{display:block;width:100%;aspect-ratio:2/3;border:1px solid var(--line);border-radius:14px;background:var(--input)}
+.saverFrame canvas{touch-action:none;cursor:grab}.saverFrame canvas:active{cursor:grabbing}.saverFrame img{object-fit:cover}
+.saverFrame>span{display:grid;place-items:center;color:var(--muted)}.saverFrame figcaption{text-align:center;color:var(--muted);margin:8px 0}
+@media(max-width:740px){.saverStudio{grid-template-columns:minmax(0,1fr)}.saverFrame{position:static;grid-row:1;width:min(100%,260px);margin:auto}}
+@media(max-width:400px){.saverChoices small{display:none}}
+
 /* Calendar Showcase */
 .calendarLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:20px;align-items:start;max-width:850px}
 .calendarControls{margin:0}.calendarControls label{display:flex;align-items:center;gap:10px}.calendarControls .formatLabel{display:block}
@@ -87,7 +98,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 <aside>
   <img class="brand" width="166" src="/project-aura-logo.png" alt="Project Aura">
   <button id="mobileNav" class="btn menuButton" aria-expanded="false" aria-controls="nav"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18 M3 12h18 M3 18h18"/></svg> Menu</button>
-  <nav class="nav" id="nav" aria-label="Device settings"><button data-page="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg>Overview</button><button data-page="appearance"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.1"/></svg>Appearance</button><button data-page="animation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Animation</button><button data-page="music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12 M9 17c-1-2-6-1-6 2s6 2 6-1 M20 14c-1-2-6-1-6 2s6 2 6-1"/></svg>Music</button><button data-page="voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg>Voice Control</button><button data-page="wifi"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1"/></svg>Wi-Fi</button><button data-page="webSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg>Web Search</button><button data-page="weather"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 0 9z"/></svg>Weather</button><button data-page="timer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M9 2h6m-3 0v3m5 2 2-2m-7 4v5l3 1"/></svg>Timer</button><button data-page="calendar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01"/></svg>Calendar Showcase</button><button data-page="time"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2"/></svg>Date &amp; Time</button><button data-page="advanced"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8 M3 17h10m4 0h4 M9 4h4v6H9z M13 14h4v6h-4z"/></svg>Advanced</button></nav>
+  <nav class="nav" id="nav" aria-label="Device settings"><button data-page="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg>Overview</button><button data-page="appearance"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.1"/></svg>Appearance</button><button data-page="animation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Animation</button><button data-page="music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12 M9 17c-1-2-6-1-6 2s6 2 6-1 M20 14c-1-2-6-1-6 2s6 2 6-1"/></svg>Music</button><button data-page="voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg>Voice Control</button><button data-page="wifi"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1"/></svg>Wi-Fi</button><button data-page="webSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg>Web Search</button><button data-page="weather"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 0 9z"/></svg>Weather</button><button data-page="timer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M9 2h6m-3 0v3m5 2 2-2m-7 4v5l3 1"/></svg>Timer</button><button data-page="calendar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21h8m-4-4v4M6 13l3-3 3 2 4-4 2 2"/></svg>Screen Saver</button><button data-page="time"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2"/></svg>Date &amp; Time</button><button data-page="advanced"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8 M3 17h10m4 0h4 M9 4h4v6H9z M13 14h4v6h-4z"/></svg>Advanced</button></nav>
   <span class="status pending" id="connection" role="status">Connecting</span>
 </aside>
 <main class="pane">
@@ -270,11 +281,23 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
   </div>
 </section>
 <section id="calendar" hidden>
-  <div class="calendarLayout">
+  <div class="box saverChooser">
+    <label><input id="saverEnabled" class="switch" type="checkbox"> Enable Screen Saver</label>
+    <div class="saverChoices" role="group" aria-label="Default Screen Saver">
+      <button type="button" class="btn" data-saver="0"><strong>Calendar Showcase</strong><small>Clock and monthly calendar</small></button>
+      <button type="button" class="btn" data-saver="1"><strong>Upload Video</strong><small>Silent loop</small></button>
+      <button type="button" class="btn" data-saver="2"><strong>Image Saver</strong><small>Custom wallpaper</small></button>
+    </div>
+    <p id="saverActive" role="status"></p>
+    <div class="actions">
+      <button type="button" class="btn primary" id="saverSave">Save default</button>
+      <button type="button" class="btn" id="saverApply">Open on Aura</button>
+    </div>
+  </div>
+  <div id="saverCalendar" class="calendarLayout">
     <div class="box calendarControls">
       <h2>Display settings</h2>
-      <label><input id="calendarEnabled" class="switch" type="checkbox"> Enable Calendar Showcase</label>
-      <p>Press Aura’s Settings button to cycle through your character, calendar, and Wi-Fi settings.</p>
+      <p>Calendar settings follow Aura’s local clock and timezone.</p>
       <label><input id="calendarSync" class="switch" type="checkbox" aria-describedby="calendarSchedule"> Sync Day &amp; Night</label>
       <small id="calendarSchedule">Day runs from 06:00 to 18:00 in Aura’s timezone.</small>
       <div class="calendarChoices" role="group" aria-label="Manual calendar theme">
@@ -295,6 +318,60 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <figure class="calendarPreview">
       <canvas id="calendarPreview" width="320" height="480" aria-label="Live calendar preview"></canvas>
       <figcaption id="calendarCaption">Calendar preview</figcaption>
+    </figure>
+  </div>
+  <div id="saverStudio" class="saverStudio" hidden>
+    <div class="box saverControls">
+      <h2 id="saverMediaTitle">Edit media</h2>
+      <p id="saverStorage"></p>
+      <fieldset id="saverEditorFields">
+        <label for="saverFile">Choose or replace media</label>
+        <input id="saverFile" type="file">
+        <label for="saverBackup">Restore an Aura media backup</label>
+        <input id="saverBackup" type="file" accept=".aura,application/octet-stream">
+        <div class="actions">
+          <a id="saverDownload" class="link" download hidden>Download backup</a>
+          <button type="button" id="saverDelete" class="btn" hidden>Delete saved media</button>
+        </div>
+        <div id="saverAdjustments" hidden>
+          <div class="saverPairs">
+            <label>Framing <select id="saverFit"><option value="fill">Fill</option><option value="fit">Fit</option></select></label>
+            <label>Padding <input id="saverPad" type="color" value="#000000"></label>
+          </div>
+          <label for="saverZoom">Zoom</label>
+          <input id="saverZoom" type="range" min="1" max="4" value="1" step=".01">
+          <div class="actions">
+            <button type="button" class="btn" id="saverRotate">Rotate 90°</button>
+            <button type="button" class="btn" id="saverReset">Reset crop</button>
+          </div>
+          <div id="saverTrim" hidden>
+            <h2>Trim video</h2>
+            <label for="saverSeek">Preview position</label><input id="saverSeek" type="range" value="0" min="0" step=".01">
+            <label for="saverStart">Start <output id="saverStartText"></output></label><input id="saverStart" type="range" value="0" min="0" step=".01">
+            <label for="saverEnd">End <output id="saverEndText"></output></label><input id="saverEnd" type="range" min="0" step=".01">
+            <button type="button" class="btn" id="saverPlay">Play trimmed clip</button>
+            <p id="saverDuration"></p>
+            <h2>Video compression</h2>
+            <div class="saverPairs">
+              <label>Resolution <select id="saverQuality"><option value="0">Low · 160 × 240</option><option value="1">Balanced · 240 × 360</option><option value="2">High · 320 × 480</option></select></label>
+              <label>Frames per second <input id="saverFps" type="number" min="1" max="10" value="5"></label>
+            </div>
+            <label><input id="saverLoop" type="checkbox" class="switch" checked> Loop video</label>
+          </div>
+          <label for="saverJpeg">JPEG quality <output id="saverJpegText"></output></label>
+          <input id="saverJpeg" type="range" min="20" max="90" value="48">
+          <p id="saverEstimate"></p>
+          <button type="button" class="btn primary" id="saverUpload">Apply and Save</button>
+        </div>
+      </fieldset>
+      <progress id="saverProgress" value="0" max="100" hidden></progress>
+      <p id="saverProgressText" role="status"></p>
+    </div>
+    <figure class="saverFrame">
+      <canvas id="saverCanvas" width="320" height="480" hidden aria-label="Final 320 by 480 crop preview"></canvas>
+      <img id="saverStored" alt="Saved Screen Saver thumbnail" hidden>
+      <span id="saverEmpty">Choose media to preview</span>
+      <figcaption id="saverFrameCaption">320 × 480 display preview</figcaption>
     </figure>
   </div>
 </section>
@@ -418,7 +495,7 @@ function page(id) {
   $("mobileNav").setAttribute("aria-expanded","false");
   showFrame();
   if (id==="time" && connected) loadZones();
-  if (id==="calendar") tickCalendar();
+  if (id==="calendar") { updateSaver(); tickCalendar(); }
   if (id==="timer" && connected) schedule(0);
 }
 $("mobileNav").onclick=()=> $("mobileNav").setAttribute("aria-expanded", $("nav").classList.toggle("open"));
@@ -865,7 +942,7 @@ const calendarImages = [];
 const calendarDrawn = new WeakMap();
 let manualNight = false;
 function calendarOptions() {
-  return {action:"calendar",enabled:$("calendarEnabled").checked,sync:$("calendarSync").checked,
+  return {action:"calendar",enabled:state?.calendar?.enabled??true,sync:$("calendarSync").checked,
     night:manualNight,h24:$("calendarFormat").value==="24"};
 }
 function calendarNight(options,date) {
@@ -944,7 +1021,7 @@ function drawCalendar(canvas, night, date, h24) {
   }
 }
 function tickCalendar() {
-  if (section!=="calendar" || document.hidden) return;
+  if (section!=="calendar" || saverStyle!==0 || document.hidden) return;
   const date=clockAnchor?new Date((clockAnchor.epoch+clockAnchor.shift)*1000+performance.now()-clockAnchor.start):null;
   const draft=calendarOptions(), saved=state?.calendar||draft;
   const active=calendarNight(saved,date)?"Night Mode":"Day Mode";
@@ -961,13 +1038,358 @@ function tickCalendar() {
   drawCalendar($("calendarNightThumb"),true,date,draft.h24);
   drawCalendar($("calendarPreview"),night,date,draft.h24);
 }
-for (const id of ["calendarEnabled","calendarSync","calendarFormat"]) {
+for (const id of ["calendarSync","calendarFormat"]) {
   $(id).onchange=()=>{mark("calendar");tickCalendar();};
 }
 $("calendarDay").onclick=()=>{manualNight=false;mark("calendar");tickCalendar();};
 $("calendarNight").onclick=()=>{manualNight=true;mark("calendar");tickCalendar();};
 $("calendarSave").onclick=()=>act($("calendarSave"),calendarOptions(),true);
 setInterval(tickCalendar,500);
+
+const saverSizes=[[160,240,3],[240,360,5],[320,480,8]];
+const saverNames=["Calendar Showcase","Upload Video","Image Saver"];
+let saverStyle=0, saverSource=null, saverUrl="", saverBusy=false, saverWork=0, saverEstimateTimer;
+let saverTransform={x:0,y:0,angle:0};
+const saverCrop=$("saverCanvas");
+const saverKind=()=>saverStyle===1?"video":"image";
+const saverRoute=(kind,preview=false)=>"/aura-media?kind="+kind+(preview?"&preview=1":"");
+const saverBytes=n=>n<1024?n+" B":(n/1024).toFixed(1)+" KiB";
+const saverMark=()=>mark("saver");
+function updateSaver(options=state?.saver) {
+  if(options&&!edited.has("saver")) {
+    if(saverStyle!==options.style && saverSource) clearSaverEditor();
+    saverStyle=options.style;
+    $("saverEnabled").checked=options.enabled;
+    $("saverLoop").checked=options.loop;
+    $("saverQuality").value=options.quality;
+    $("saverFps").value=options.fps;
+    $("saverJpeg").value=options.jpeg;
+  }
+  $("saverActive").textContent="Active on Aura: "+({calendar:saverNames[0],video:"Video",image:"Image",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
+  document.querySelectorAll("[data-saver]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.saver)===saverStyle)));
+  $("saverCalendar").hidden=saverStyle!==0;
+  $("saverStudio").hidden=saverStyle===0;
+  $("saverApply").disabled=!$("saverEnabled").checked;
+  if (!saverStyle) return;
+  const kind=saverKind(), slot=options?.[kind]||{};
+  $("saverMediaTitle").textContent=kind==="video"?"Edit video":"Edit image";
+  $("saverFile").accept=kind==="video"?".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime":".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
+  $("saverDelete").textContent="Delete "+kind;
+  $("saverStorage").textContent=slot.capacity ? saverBytes(slot.capacity)+" "+kind+" capacity · "+saverBytes(slot.bytes||0)+" saved" : "Media storage is unavailable";
+  $("saverStored").hidden=Boolean(saverSource)||!slot.bytes;
+  $("saverEmpty").hidden=Boolean(saverSource)||Boolean(slot.bytes);
+  if(slot.bytes) {
+    const preview=saverRoute(kind,true)+"&rev="+slot.revision;
+    if($("saverStored").getAttribute("src")!==preview) $("saverStored").src=preview;
+  } else $("saverStored").removeAttribute("src");
+  $("saverDelete").hidden=!slot.bytes;
+  $("saverDownload").hidden=!slot.bytes;
+  $("saverDownload").href=saverRoute(kind);
+}
+function saverOptions() {
+  return {action:"saver",enabled:$("saverEnabled").checked,style:saverStyle,
+    quality:Number($("saverQuality").value),fps:Number($("saverFps").value),
+    jpeg:Number($("saverJpeg").value),loop:$("saverLoop").checked};
+}
+function clearSaverEditor() {
+  ++saverWork;
+  if (saverSource instanceof HTMLVideoElement) saverSource.pause();
+  if(saverUrl) URL.revokeObjectURL(saverUrl);
+  saverSource=null; saverUrl="";
+  $("saverFile").value="";
+  saverCrop.hidden=true;
+  $("saverAdjustments").hidden=true;
+  $("saverProgress").hidden=true;
+  $("saverProgressText").textContent="";
+}
+function saveProgress(pct,text) {
+  $("saverProgress").hidden=false;
+  $("saverProgress").value=pct;
+  $("saverProgressText").textContent=text;
+}
+document.querySelectorAll("[data-saver]").forEach(button=>button.onclick=()=>{
+  if(saverBusy) return;
+  const style=Number(button.dataset.saver);
+  if(style!==saverStyle) clearSaverEditor();
+  saverStyle=style;
+  saverMark();
+  updateSaver();
+  tickCalendar();
+});
+$("saverEnabled").oninput=()=>{saverMark();updateSaver();};
+$("saverSave").onclick=()=>act($("saverSave"),saverOptions(),true);
+$("saverApply").onclick=async()=>{
+  if(saverBusy||!connected) return;
+  try {
+    await saveSaverChoices();
+    render(await api({action:"saver_show"}));
+    message("Screen Saver selected.");
+  }catch(error){message(error.message,true);}
+};
+async function saveSaverChoices() {
+  const result=await api(saverOptions());
+  edited.delete("saver");
+  render(result);
+}
+function saverCropGeometry(width,height,angle,fit,zoom,x,y) {
+  const swapped=angle%180!==0, w=swapped?height:width, h=swapped?width:height;
+  const factor=(fit?Math.min(320/w,480/h):Math.max(320/w,480/h))*zoom;
+  const clamp=(v,bound)=>Math.max(-bound,Math.min(bound,v));
+  const dx=clamp(x,fit?160:Math.max(0,(w*factor-320)/2));
+  const dy=clamp(y,fit?240:Math.max(0,(h*factor-480)/2));
+  return {factor,x:dx,y:dy};
+}
+function drawSaver(canvas=saverCrop) {
+  if(!saverSource) return;
+  const width=saverSource.videoWidth||saverSource.naturalWidth,
+        height=saverSource.videoHeight||saverSource.naturalHeight;
+  const g=saverCropGeometry(width,height,saverTransform.angle,$("saverFit").value==="fit",
+      Number($("saverZoom").value),saverTransform.x,saverTransform.y);
+  const ctx=canvas.getContext("2d");
+  ctx.save();
+  ctx.scale(canvas.width/320,canvas.height/480);
+  ctx.fillStyle=$("saverPad").value;
+  ctx.fillRect(0,0,320,480);
+  ctx.translate(160+g.x,240+g.y);
+  ctx.rotate(saverTransform.angle*Math.PI/180);
+  ctx.scale(g.factor,g.factor);
+  ctx.drawImage(saverSource,-width/2,-height/2,width,height);
+  ctx.restore();
+}
+let saverDrag=null;
+saverCrop.onpointerdown=e=>{
+  if(saverBusy||!saverSource)return;
+  saverCrop.setPointerCapture(e.pointerId);
+  saverDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+};
+saverCrop.onpointermove=e=>{
+  if(saverDrag?.id!==e.pointerId||saverBusy)return;
+  const rect=saverCrop.getBoundingClientRect();
+  saverTransform.x+=(e.clientX-saverDrag.x)*320/rect.width;
+  saverTransform.y+=(e.clientY-saverDrag.y)*480/rect.height;
+  saverDrag.x=e.clientX;saverDrag.y=e.clientY;
+  drawSaver();
+};
+saverCrop.onpointercancel=saverCrop.onpointerup=()=>{saverDrag=null;updateSaverEstimate();};
+$("saverRotate").onclick=()=>{
+  saverTransform.angle=(saverTransform.angle+90)%360;
+  saverTransform.x=saverTransform.y=0;
+  drawSaver();updateSaverEstimate();
+};
+$("saverReset").onclick=()=>{
+  saverTransform={x:0,y:0,angle:0};$("saverZoom").value=1;
+  drawSaver();updateSaverEstimate();
+};
+for(const id of ["saverZoom","saverFit","saverPad"]) $(id).oninput=()=>{
+  if(id==="saverFit") saverTransform.x=saverTransform.y=0;
+  drawSaver();updateSaverEstimate();
+};
+for(const id of ["saverJpeg","saverFps","saverLoop"]) $(id).oninput=()=>{saverMark();updateSaverEstimate();};
+$("saverQuality").onchange=()=>{
+  $("saverFps").value=saverSizes[Number($("saverQuality").value)][2];
+  saverMark();updateSaverEstimate();
+};
+function saverEvent(media,name,timeout=8000) {
+  return new Promise((resolve,reject)=>{
+    const done=()=>{
+      clearTimeout(timer);media.removeEventListener(name,ok);media.removeEventListener("error",bad);
+    };
+    const ok=()=>{done();resolve();}, bad=()=>{done();reject(new Error("This media format or frame could not be decoded."));};
+    const timer=setTimeout(bad,timeout);
+    media.addEventListener(name,ok,{once:true});media.addEventListener("error",bad,{once:true});
+  });
+}
+async function saverSeekTo(video,seconds) {
+  if(Math.abs(video.currentTime-seconds)<.001 && video.readyState>=2) return;
+  const event=saverEvent(video,Math.abs(video.currentTime-seconds)<.001?"loadeddata":"seeked");
+  video.currentTime=seconds;
+  await event;
+}
+$("saverFile").onchange=async()=>{
+  const file=$("saverFile").files[0];
+  if(!file||saverBusy)return;
+  const kind=saverKind();
+  if(!(kind==="video"?/\.(mp4|webm|mov)$/i:/\.(jpg|jpeg|png|webp)$/i).test(file.name)) {
+    message(kind==="video"?"Choose MP4, WebM, or a browser-supported MOV.":"Choose JPG, PNG or WebP.",true);
+    return;
+  }
+  clearSaverEditor();
+  const job=saverWork;
+  saverUrl=URL.createObjectURL(file);
+  try {
+    const source=kind==="video"?document.createElement("video"):new Image();
+    if(kind==="video") {
+      source.muted=true;source.playsInline=true;source.preload="auto";
+      const meta=saverEvent(source,"loadedmetadata");
+      source.src=saverUrl;await meta;
+      if(!Number.isFinite(source.duration)||!source.duration||!source.videoWidth) throw new Error("The video has no readable timeline.");
+      await saverSeekTo(source,0);
+      if(job!==saverWork)return;
+      for(const id of ["saverSeek","saverStart","saverEnd"]) $(id).max=source.duration;
+      $("saverSeek").value=$("saverStart").value=0;
+      $("saverEnd").value=source.duration;
+    } else {
+      source.src=saverUrl;await source.decode();
+      if(job!==saverWork)return;
+    }
+    saverSource=source;
+    saverTransform={x:0,y:0,angle:0};$("saverZoom").value=1;
+    $("saverTrim").hidden=kind!=="video";
+    $("saverAdjustments").hidden=saverCrop.hidden=false;
+    updateSaver();drawSaver();updateSaverEstimate();message();
+  } catch(error) {
+    if(job===saverWork) {
+      clearSaverEditor();updateSaver();
+      message("Could not decode this file in your browser.",true);
+    }
+  }
+};
+function saverTrim() {
+  const start=Number($("saverStart").value), end=Number($("saverEnd").value);
+  return {start,end,length:end-start};
+}
+async function previewSaverAt(time) {
+  if(!(saverSource instanceof HTMLVideoElement)||saverBusy)return;
+  try {
+    saverSource.pause();
+    await saverSeekTo(saverSource,time);
+    $("saverSeek").value=time;
+    drawSaver();updateSaverEstimate();
+  } catch(error){message(error.message,true);}
+}
+$("saverSeek").oninput=()=>previewSaverAt(Number($("saverSeek").value));
+$("saverStart").oninput=()=>{updateSaverEstimate();previewSaverAt(saverTrim().start);};
+$("saverEnd").oninput=()=>{updateSaverEstimate();previewSaverAt(Math.max(0,saverTrim().end-.03));};
+$("saverPlay").onclick=async()=>{
+  if(!(saverSource instanceof HTMLVideoElement)||saverBusy)return;
+  const src=saverSource, trim=saverTrim();
+  if(!src.paused){src.pause();return;}
+  if(trim.length<=0){message("Choose an end time after the start.",true);return;}
+  try{
+    await saverSeekTo(src,trim.start);await src.play();
+    const refresh=()=>{
+      if(src!==saverSource||src.paused||saverBusy)return;
+      if(src.currentTime>=trim.end){src.pause();return;}
+      $("saverSeek").value=src.currentTime;
+      drawSaver();requestAnimationFrame(refresh);
+    };
+    refresh();
+  }catch(error){message("This browser could not play the selected clip.",true);}
+};
+function saverJpegOf(canvas) {
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
+    if(blob?.type==="image/jpeg")resolve(blob);
+    else reject(new Error("JPEG export is unavailable in this browser."));
+  },"image/jpeg",Number($("saverJpeg").value)/100));
+}
+function saverOutput(video) {
+  const canvas=document.createElement("canvas");
+  [canvas.width,canvas.height]=video?saverSizes[Number($("saverQuality").value)]:[320,480];
+  return canvas;
+}
+function updateSaverEstimate() {
+  const video=saverSource instanceof HTMLVideoElement;
+  if(!saverSource)return;
+  const trim=saverTrim(), fps=Number($("saverFps").value);
+  $("saverJpegText").textContent=$("saverJpeg").value+"%";
+  $("saverStartText").textContent=trim.start.toFixed(2)+" s";
+  $("saverEndText").textContent=trim.end.toFixed(2)+" s";
+  $("saverDuration").textContent=video?saverSource.duration.toFixed(2)+" s source · "+Math.max(0,trim.length).toFixed(2)+" s selected":"";
+  clearTimeout(saverEstimateTimer);
+  if(video&&(trim.length>60+.000001||trim.length<=0)) {
+    $("saverEstimate").textContent="Select a clip longer than zero and no more than 60 seconds.";
+    $("saverUpload").disabled=true;
+    return;
+  }
+  $("saverUpload").disabled=false;
+  saverEstimateTimer=setTimeout(async()=>{
+    if(!saverSource||saverBusy)return;
+    try {
+      const canvas=saverOutput(video);
+      drawSaver(canvas);
+      const jpg=await saverJpegOf(canvas);
+      const frames=video?Math.ceil(trim.length*fps):1;
+      const capacity=state?.saver?.[saverKind()]?.capacity||0;
+      const estimate=16+(jpg.size+4)*frames;
+      const max=video&&fps>0?Math.min(60,Math.floor((capacity-16)/((jpg.size+4)*fps))):0;
+      $("saverEstimate").textContent=canvas.width+" × "+canvas.height+" · Estimated "+saverBytes(estimate)+
+        (video&&max>0?" · About "+max+" s at this frame size":"")+
+        (estimate>capacity?". Try a shorter clip, lower FPS, or lower JPEG quality.":"");
+    }catch{}
+  },240);
+}
+function packSaver(canvas,frames,fps,duration) {
+  const prefix=new ArrayBuffer(16+4*frames.length), header=new DataView(prefix);
+  header.setUint32(0,0x314d5541,true);
+  header.setUint16(4,canvas.width,true);header.setUint16(6,canvas.height,true);
+  header.setUint16(8,fps,true);header.setUint16(10,frames.length,true);header.setUint32(12,duration,true);
+  frames.forEach((f,i)=>header.setUint32(16+i*4,f.size,true));
+  return new Blob([prefix,...frames],{type:"application/octet-stream"});
+}
+function sendSaver(kind,blob) {
+  return new Promise((resolve,reject)=>{
+    const req=new XMLHttpRequest();
+    req.open("POST",saverRoute(kind));req.timeout=120000;
+    req.setRequestHeader("X-Aura-Request","1");req.setRequestHeader("Content-Type","application/octet-stream");
+    req.upload.onprogress=e=>{if(e.lengthComputable)saveProgress(e.loaded/e.total*100,"Uploading "+saverBytes(e.loaded)+" of "+saverBytes(e.total));};
+    req.onload=()=>req.status===200?resolve():reject(new Error(req.responseText||"Upload failed."));
+    req.onerror=req.ontimeout=req.onabort=()=>reject(new Error("Upload interrupted. Reconnect and retry."));
+    req.send(blob);
+  });
+}
+async function saverUpload(kind,backup=null) {
+  if(saverBusy||!connected)return;
+  saverBusy=true;$("saverEditorFields").disabled=true;++writing;
+  try {
+    const capacity=state?.saver?.[kind]?.capacity||0;
+    if(!capacity)throw new Error("Media storage is unavailable.");
+    let blob=backup;
+    if(!backup) {
+      const video=kind==="video", src=saverSource, trim=saverTrim(),
+            fps=video?Number($("saverFps").value):0;
+      if(!src)throw new Error("Choose a media file first.");
+      if(video&&(trim.length<=0||trim.length>60+.000001))
+        throw new Error("Select a clip no longer than 60 seconds.");
+      if(video&&(!Number.isInteger(fps)||fps<1||fps>10))throw new Error("Set a frame rate from 1 to 10.");
+      if(video)src.pause();
+      const duration=video?Math.max(1,Math.round(trim.length*1000)):0;
+      const count=video?Math.ceil(duration*fps/1000):1, frames=[], canvas=saverOutput(video);
+      let bytes=16+4*count;
+      for(let i=0;i<count;i++) {
+        if(video)await saverSeekTo(src,Math.min(trim.end-.001,trim.start+i/fps));
+        drawSaver(canvas);
+        const jpg=await saverJpegOf(canvas);frames.push(jpg);bytes+=jpg.size;
+        if(bytes>capacity)throw new Error("Encoded media exceeds "+saverBytes(capacity)+". Try lower JPEG quality, lower FPS, or a shorter clip.");
+        saveProgress(Math.round(100*(i+1)/count),"Encoding "+(i+1)+" / "+count+" · "+saverBytes(bytes));
+      }
+      blob=packSaver(canvas,frames,fps,duration);
+    }
+    if(blob.size>capacity)throw new Error("Backup exceeds the reserved media slot.");
+    saveProgress(0,"Encoded size "+saverBytes(blob.size)+". Uploading to Aura.");
+    await sendSaver(kind,blob);
+    await saveSaverChoices();
+    if ($("saverEnabled").checked) render(await api({action:"saver_show"}));
+    saveProgress(100,"Saved "+saverBytes(blob.size)+" on Aura.");message("Screen Saver media saved.");
+  }catch(error){
+    $("saverProgressText").textContent=error.message;message(error.message,true);
+  } finally {
+    --writing;saverBusy=false;$("saverEditorFields").disabled=false;
+  }
+}
+$("saverUpload").onclick=()=>saverUpload(saverKind());
+$("saverBackup").onchange=()=>{
+  const file=$("saverBackup").files[0];if(file)saverUpload(saverKind(),file);
+  $("saverBackup").value="";
+};
+$("saverDelete").onclick=async()=>{
+  const kind=saverKind();
+  if(saverBusy||!confirm("Delete the saved "+kind+" from Aura?"))return;
+  try {
+    const answer=await fetch(saverRoute(kind),{method:"DELETE",headers:{"X-Aura-Request":"1"}});
+    if(!answer.ok)throw new Error("Could not delete saved media.");
+    render(await api());message("Saved "+kind+" deleted.");
+  }catch(error){message(error.message,true);}
+};
 
 function tickClock() {
   if (!clockAnchor || document.hidden) return;
@@ -1055,11 +1477,11 @@ function render(s) {
     tickClock();
   }
   if(s.calendar && !edited.has("calendar")) {
-    $("calendarEnabled").checked=s.calendar.enabled;
     $("calendarSync").checked=s.calendar.sync;
     $("calendarFormat").value=s.calendar.h24?"24":"12";
     manualNight=s.calendar.night;
   }
+  updateSaver(s.saver);
   tickCalendar();
   showTimer(s.timer);
   if(!edited.has("time")) {

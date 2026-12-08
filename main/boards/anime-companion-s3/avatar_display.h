@@ -9,6 +9,7 @@
 #include "avatar_startup.h"
 #include "calendar_screen.h"
 #include "timer_screen.h"
+#include "saver_screen.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
 
@@ -53,6 +54,9 @@ private:
     bool Lock(int) override;
     void Tick();
     aura::calendar::Screen calendar_;
+    aura::saver::MediaScreen media_;
+    int loaded_media_ = -1;
+    uint32_t media_revision_ = 0;
     aura::timer::TimerScreen timer_screen_;
     uint32_t timer_display_failed_ = 0;
     bool CreateOverlays();

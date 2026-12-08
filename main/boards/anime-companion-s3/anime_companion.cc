@@ -4,6 +4,8 @@
 #include "assets/lang_config.h"
 #include "aura_service.h"
 #include "calendar_settings.h"
+#include "saver_settings.h"
+#include "saver_store.h"
 #include "aura_timer.h"
 #include "avatar_display.h"
 #include <algorithm>
@@ -58,6 +60,8 @@ public:
             ESP_LOGI("AnimeBoard", "Silent provisioning comparison selected; release BOOT");
 #endif
         aura::calendar::Restore();
+        aura::saver::InitSettings(aura::calendar::Current().enabled);
+        aura::saver::InitStorage();
         aura::timer::Init();
         aura::timer::RegisterTools();
         Settings preferences(kAvatarSettings);
@@ -453,12 +457,12 @@ private:
                         Application::GetInstance().Schedule([this] {
                             const auto state = Application::GetInstance().GetDeviceState();
                             const bool standby = state == kDeviceStateIdle && !music::active;
-                            const bool allow_calendar = aura::calendar::Available() &&
+                            const bool allow_calendar = aura::saver::Current().enabled &&
                                 state != kDeviceStateStarting && !display_.CalendarBlocked();
                             using aura::calendar::Press;
                             using aura::timer::View;
                             const auto timer = aura::timer::Status();
-                            const bool calendar_view = timer.view == View::Calendar &&
+                            const bool calendar_view = aura::timer::IsSaver(timer.view) &&
                                 timer.state != aura::timer::Phase::Completed && allow_calendar;
                             const bool changing_auxiliary_view = standby ||
                                 (state == kDeviceStateListening && timer.between_turns && !music::active);
@@ -466,7 +470,7 @@ private:
                                                               calendar_view, IsInWifiConfigMode(),
                                                               changing_auxiliary_view)) {
                                 case Press::ShowCalendar:
-                                    aura::timer::Select(View::Calendar);
+                                    aura::timer::Select(View::ScreenSaver);
                                     break;
                                 case Press::OpenSettings:
                                     aura::timer::Select(View::Ai);

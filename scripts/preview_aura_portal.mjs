@@ -1,6 +1,6 @@
 // Browser-level smoke test and reproducible screenshots using a local Chromium installation.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,6 +17,8 @@ const motion={aura:{...auraDefaults},auron:{...auronDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
+  saver:{enabled:true,style:0,loop:true,quality:1,fps:5,jpeg:48,active:"ai",
+    image:{capacity:94208,bytes:0,revision:0},video:{capacity:684032,bytes:0,revision:0}},
   timer:{status:"inactive",running:false,duration_seconds:0,remaining_seconds:0,alarm_seconds:10,animate:true},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
@@ -53,8 +55,51 @@ function keyStatus(on, token) {
 }
 const results=[{name:"London",state:"England",country:"GB",lat:51.5073,lon:-0.1276},
   {name:"London",state:"Ontario",country:"CA",lat:42.9849,lon:-81.2453}];
+const uploaded=new Map();
+let rejectMedia=false;
 const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
+  if (route === "/aura-media") {
+    const query=new URL(req.url,"http://localhost").searchParams, kind=query.get("kind"), slot=snapshot.saver[kind];
+    assert.ok(["image","video"].includes(kind));
+    if(req.method==="POST") {
+      assert.equal(req.headers["x-aura-request"],"1");
+      assert.equal(req.headers["content-type"],"application/octet-stream");
+      const chunks=[];
+      for await(const part of req)chunks.push(part);
+      const encoded=Buffer.concat(chunks);
+      assert.equal(encoded.readUInt32LE(0),0x314d5541);
+      assert.ok(encoded.length<=slot.capacity);
+      const [w,h,fps,count]=[4,6,8,10].map(i=>encoded.readUInt16LE(i));
+      const duration=encoded.readUInt32LE(12);
+      if(kind==="image")assert.deepEqual([w,h,fps,count,duration],[320,480,0,1,0]);
+      else assert.deepEqual([w,h,fps,count,duration],[240,360,5,10,2000]);
+      let pos=16+4*count;
+      const first=encoded.subarray(pos,pos+encoded.readUInt32LE(16));
+      for(let i=0;i<count;i++) {
+        const bytes=encoded.readUInt32LE(16+i*4);
+        assert.equal(encoded.readUInt16BE(pos),0xffd8);
+        assert.equal(encoded.readUInt16BE(pos+bytes-2),0xffd9);
+        pos+=bytes;
+      }
+      assert.equal(pos,encoded.length);
+      if(rejectMedia) {res.writeHead(503,{"Content-Type":"text/plain"});return res.end("Upload interrupted");}
+      Object.assign(slot,{bytes:encoded.length,revision:slot.revision+1});
+      uploaded.set(kind,{encoded,first});
+      await writeFile(path.join(previewOutput,"saver-"+kind+"-encoded.aura"),encoded);
+      res.writeHead(200,{"Content-Type":"application/json"});return res.end("{}");
+    }
+    if(req.method==="DELETE") {
+      assert.equal(req.headers["x-aura-request"],"1");
+      uploaded.delete(kind);slot.bytes=0;++slot.revision;
+      res.writeHead(200,{"Content-Type":"application/json"});return res.end("{}");
+    }
+    const media=uploaded.get(kind);
+    if(!media){res.writeHead(404);return res.end();}
+    const thumbnail=query.has("preview");
+    res.writeHead(200,{"Content-Type":thumbnail?"image/jpeg":"application/octet-stream"});
+    return res.end(thumbnail?media.first:media.encoded);
+  }
   if (route === "/api/aura") {
     if(delayed && req.method==="GET") await pause(200);
     assert.equal(req.headers.authorization, undefined);
@@ -82,6 +127,16 @@ const server = createServer(async (req, res) => {
         Object.assign(snapshot.timer,{status:"cancelled",running:false,duration_seconds:0,remaining_seconds:0});
       if (p.action==="timer_preferences")
         Object.assign(snapshot.timer,{alarm_seconds:p.alarm_seconds,animate:p.animate});
+      if(p.action==="saver"){
+        const {action,...settings}=p;
+        Object.assign(snapshot.saver,settings);
+        if(!settings.enabled)snapshot.saver.active="ai";
+      }
+      if(p.action==="saver_show"){
+        assert.equal(snapshot.saver.enabled,true);
+        const requested=["calendar","video","image"][snapshot.saver.style];
+        snapshot.saver.active=uploaded.has(requested)?requested:"calendar";
+      }
       if (p.action === "calendar") {
         const {enabled,sync,night,h24}=p;
         assert.ok([enabled,sync,night,h24].every(x=>typeof x==="boolean"));
@@ -406,10 +461,80 @@ try {
   await openDashboard("192.168.4.1");
   await evaluate("page('calendar')");
   await until("$('calendarFormat').value==='24' && $('calendarCaption').textContent.includes('Night Mode')");
-  snapshot.calendar.showing=true;
-  await click("calendarEnabled");
-  await click("calendarSave");
-  await until("!state.calendar.enabled && !state.calendar.showing");
+  snapshot.saver.active="calendar";
+  await click("saverEnabled");
+  await click("saverSave");
+  await until("!state.saver.enabled && state.saver.active==='ai'");
+  assert.equal(snapshot.calendar.enabled,true);
+  await click("saverEnabled");
+  await click("saverSave");
+  await until("state.saver.enabled");
+  await dimensions(...modes[0]);
+  const captureSaver=async name=>{
+    for(const [device,width,height] of modes){
+      await dimensions(device,width,height);
+      await screenshot(device+"-saver-"+name,width,height);
+    }
+    await dimensions(...modes[0]);
+  };
+  await captureSaver("main");
+  await evaluate("document.querySelector('[data-saver=\"2\"]').click()");
+  const addImage="async (bad=false) => {"+
+    "const art=document.createElement('canvas');art.width=480;art.height=300;const ctx=art.getContext('2d');"+
+    "const g=ctx.createLinearGradient(0,0,480,300);g.addColorStop(0,'#72d2fa');g.addColorStop(1,'#593392');"+
+    "ctx.fillStyle=g;ctx.fillRect(0,0,480,300);ctx.fillStyle='#fff1bc';ctx.beginPath();ctx.arc(240,115,63,0,2*Math.PI);ctx.fill();"+
+    "for(let i=0;i<4;i++){ctx.fillStyle=['#464a93','#343974','#222a56','#171a38'][i];ctx.beginPath();ctx.moveTo(0,300);"+
+    "ctx.lineTo(155,140+i*30);ctx.lineTo(240,220+i*18);ctx.lineTo(335,137+i*38);ctx.lineTo(480,298);ctx.fill();}"+
+    "const dt=new DataTransfer();const png=await new Promise(r=>art.toBlob(r,'image/png'));"+
+    "dt.items.add(bad?new File(['invalid'],'sample.txt',{type:'text/plain'}):new File([png],'twilight.png',{type:'image/png'}));"+
+    "$('saverFile').files=dt.files;$('saverFile').dispatchEvent(new Event('change'));}";
+  await evaluate("("+addImage+")(true)");
+  await until("saverSource===null && $('saverCanvas').hidden");
+  await evaluate("("+addImage+")()");
+  await until("saverSource && !$('saverCanvas').hidden && $('saverEstimate').textContent.includes('320 × 480')");
+  assert.equal(await evaluate("saverCrop.width/saverCrop.height"),2/3);
+  assert.deepEqual(await evaluate("saverCropGeometry(480,300,0,true,1,0,0)"),{factor:320/480,x:0,y:0});
+  assert.deepEqual(await evaluate("saverCropGeometry(480,300,90,false,1,999,999)"),{factor:320/300,x:0,y:16});
+  await evaluate("$('saverFit').value='fit';$('saverFit').oninput()");
+  assert.deepEqual(await evaluate("[...saverCrop.getContext('2d').getImageData(0,0,1,1).data]"),[0,0,0,255]);
+  await evaluate("$('saverFit').value='fill';$('saverFit').oninput()");
+  await captureSaver("image");
+  rejectMedia=true;
+  await click("saverUpload");
+  await until("$('saverProgressText').textContent.includes('Upload interrupted')");
+  assert.equal(uploaded.has("image"),false);
+  rejectMedia=false;
+  await click("saverUpload");
+  await until("state.saver.image.bytes && state.saver.active==='image' && !saverBusy");
+  const backup=await evaluate("fetch(saverRoute('image')).then(r=>r.arrayBuffer()).then(b=>b.byteLength)");
+  assert.equal(backup,uploaded.get("image").encoded.length);
+  await openDashboard("project-aura.local");
+  await evaluate("page('calendar')");
+  await until("saverStyle===2 && $('saverStored').complete && $('saverStored').naturalWidth===320");
+
+  await evaluate("document.querySelector('[data-saver=\"1\"]').click()");
+  const movie=path.resolve(previewOutput,"fixture.webm");
+  execFileSync(process.env.FFMPEG || "ffmpeg",["-loglevel","error","-y","-f","lavfi","-i",
+      "testsrc2=size=480x320:rate=10","-t","3","-an","-c:v","libvpx","-b:v","70k",movie]);
+  const videoBase64=(await readFile(movie)).toString("base64");
+  await rm(movie);
+  await evaluate("(()=>{const bytes=Uint8Array.from(atob("+JSON.stringify(videoBase64)+"),c=>c.charCodeAt(0));"+
+    "const dt=new DataTransfer();dt.items.add(new File([bytes],'motion.webm',{type:'video/webm'}));"+
+    "$('saverFile').files=dt.files;$('saverFile').dispatchEvent(new Event('change'));})()");
+  await until("saverSource instanceof HTMLVideoElement && !$('saverTrim').hidden");
+  await evaluate("$('saverEnd').max=90;$('saverEnd').value=61;updateSaverEstimate()");
+  await until("$('saverUpload').disabled && $('saverEstimate').textContent.includes('60 seconds')");
+  await evaluate("$('saverEnd').max=3;$('saverEnd').value=2.5;$('saverStart').value=.5;updateSaverEstimate();previewSaverAt(.5)");
+  await until("!$('saverUpload').disabled && $('saverDuration').textContent.includes('2.00 s selected') && $('saverEstimate').textContent.includes('240 × 360')");
+  await captureSaver("video");
+  await click("saverUpload");
+  await until("state.saver.video.bytes && state.saver.active==='video' && !saverBusy");
+  assert.ok(uploaded.has("image") && uploaded.has("video"));
+  await evaluate("window.confirm=()=>true");
+  await click("saverDelete");
+  await until("state.saver.video.bytes===0");
+  assert.ok(uploaded.has("image") && !uploaded.has("video"));
+  snapshot.saver={...snapshot.saver,style:0,active:"ai"};
   snapshot.calendar={enabled:true,sync:true,night:false,h24:false,showing:false};
   snapshot.clock=oldClock;
   await evaluate("page('appearance');$('orb').click()");

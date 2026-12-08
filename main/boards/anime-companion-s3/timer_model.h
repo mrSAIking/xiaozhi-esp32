@@ -11,7 +11,10 @@ constexpr int kMaxAlarm = 30;
 constexpr int64_t kChimeMicros = 230000;
 
 enum class Phase { Inactive, Running, Completed, Cancelled };
-enum class View { Ai, Calendar, Timer };
+enum class View { Ai, Calendar, Timer, ScreenSaver, Video, Image };
+constexpr bool IsSaver(View mode) {
+    return mode == View::Calendar || mode == View::ScreenSaver || mode == View::Video || mode == View::Image;
+}
 enum class Alarm { None, Chime, Stop };
 
 struct Snapshot {
@@ -65,7 +68,7 @@ public:
     }
 
     void Wake() {
-        if (view_ == View::Calendar)
+        if (IsSaver(view_))
             view_ = View::Ai;
         pending_reply_ = between_turns_ = wake_from_preview_ = false;
     }
@@ -140,8 +143,8 @@ constexpr View Visible(Snapshot status, bool standby, bool quiet_listening, bool
         return View::Ai;
     if (status.view == View::Timer)
         return status.state == Phase::Running ? View::Timer : View::Ai;
-    if (status.view == View::Calendar && calendar_available)
-        return View::Calendar;
+    if (IsSaver(status.view) && calendar_available)
+        return status.view;
     return View::Ai;
 }
 

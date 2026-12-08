@@ -2,6 +2,8 @@
 
 #include "application.h"
 #include "calendar_settings.h"
+#include "saver_settings.h"
+#include "saver_store.h"
 #include "aura_music.h"
 #include "mcp_server.h"
 #include <atomic>
@@ -54,6 +56,9 @@ const char* ViewName(View view) {
     switch (view) {
         case View::Calendar: return "calendar";
         case View::Timer: return "timer";
+        case View::ScreenSaver: return "screensaver";
+        case View::Video: return "video";
+        case View::Image: return "image";
         default: return "ai";
     }
 }
@@ -121,7 +126,11 @@ Snapshot Status() {
 }
 
 bool Select(View view) {
-    if (view == View::Calendar && !calendar::Available())
+    if (IsSaver(view) && !saver::Current().enabled)
+        return false;
+    if ((view == View::Video && !saver::Has(saver::Kind::Video)) ||
+        (view == View::Image && !saver::Has(saver::Kind::Image)) ||
+        (view == View::Calendar && !calendar::Available()))
         return false;
     std::lock_guard lock(mutex);
     return timer.SetView(view, esp_timer_get_time());
@@ -226,17 +235,29 @@ void RegisterTools() {
         "Read the local countdown. Call for how much time is left and use the actual remaining seconds.",
         PropertyList{}, [](const PropertyList&) -> ToolResult { return Report(); });
     mcp.AddTool("self.display.set_mode",
-        "Show Aura's clock/calendar (calendar), return to the selected AI character or Orb (ai), "
-        "or show an existing countdown (timer). This only switches the screen. Say the acknowledgement before it switches.",
-        PropertyList({Property("mode", kPropertyTypeString).SetMaxLength(8)}),
+        "Switch Aura's screen. Modes: ai (selected character or Orb), calendar (clock), "
+        "screensaver (saved default), video (uploaded silent clip), image (wallpaper), timer "
+        "(existing countdown). Temporarily changing the screen keeps the saved Screen Saver.",
+        PropertyList({Property("mode", kPropertyTypeString).SetMaxLength(11)}),
         [](const PropertyList& props) -> ToolResult {
             const auto mode = props["mode"].value<std::string>();
-            if (mode != "ai" && mode != "calendar" && mode != "timer")
-                return std::unexpected("Display mode must be ai, calendar or timer");
-            const auto view = mode == "ai" ? View::Ai : mode == "calendar" ? View::Calendar : View::Timer;
+            View view = View::Ai;
+            if (mode == "calendar") view = View::Calendar;
+            else if (mode == "screensaver") view = View::ScreenSaver;
+            else if (mode == "video") view = View::Video;
+            else if (mode == "image") view = View::Image;
+            else if (mode == "timer") view = View::Timer;
+            else if (mode != "ai")
+                return std::unexpected("Choose ai, calendar, screensaver, video, image or timer");
             if (!Select(view)) {
+                if (IsSaver(view) && !saver::Current().enabled)
+                    return std::unexpected("Screen Saver is disabled in the dashboard");
+                if (view == View::Video)
+                    return std::unexpected("Upload a valid Screen Saver video first");
+                if (view == View::Image)
+                    return std::unexpected("Upload a valid Screen Saver image first");
                 if (view == View::Calendar)
-                    return std::unexpected("Calendar Showcase is disabled or unavailable");
+                    return std::unexpected("Calendar Showcase is unavailable");
                 return std::unexpected("Start a countdown before opening Timer Mode");
             }
             return Report();

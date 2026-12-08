@@ -13,7 +13,7 @@ int main() {
     fail_commit = true;
     assert(Configure(&custom) && Available() && !writes);
     fail_commit = false;
-    assert(!Configure(&custom) && !Available() && writes == 1);
+    assert(!Configure(&custom) && !Current().enabled && writes == 1);
     Restore();
     assert(!Current().enabled && !Current().sync && Current().night && Current().h24);
     assert(!Configure(&custom) && writes == 1);
