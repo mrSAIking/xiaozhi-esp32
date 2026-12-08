@@ -24,7 +24,7 @@ jobs:
       - name: Validate character banks and host behavior
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends libcjson-dev libmbedtls-dev
+          apt-get install -y --no-install-recommends libcjson-dev libmbedtls-dev libssl-dev pkg-config
           source "$IDF_PATH/export.sh"
           python -m pip install Pillow numpy
           python character/scripts/validate_assets.py
