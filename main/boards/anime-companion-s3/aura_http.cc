@@ -222,12 +222,11 @@ esp_err_t Media(httpd_req_t* r) {
     char query[48]{}, type[8]{}, preview[4]{};
     if (httpd_req_get_url_query_str(r, query, sizeof(query)) != ESP_OK ||
         httpd_query_key_value(query, "kind", type, sizeof(type)) != ESP_OK ||
-        (std::strcmp(type, "image") && std::strcmp(type, "video")))
-        return Deny(r, "400 Bad Request", "Choose image or video media");
-    const auto kind = std::strcmp(type, "image") == 0 ? Kind::Image : Kind::Video;
+        std::strcmp(type, "image") != 0)
+        return httpd_resp_send_404(r);
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     if (r->method == HTTP_DELETE) {
-        if (!DeleteMedia(kind))
+        if (!DeleteImage())
             return Deny(r, "500 Internal Server Error", "Media deletion failed");
         return httpd_resp_sendstr(r, "{}");
     }
@@ -237,7 +236,7 @@ esp_err_t Media(httpd_req_t* r) {
         if (!StorageAvailable())
             return Deny(r, "503 Service Unavailable", "Media storage is unavailable");
         const size_t size = r->content_len;
-        if (!ValidStorageLength(kind, size))
+        if (!ValidStorageLength(size))
             return Deny(r, "413 Content Too Large", "Media exceeds the flash slot");
         std::unique_ptr<uint8_t, decltype(&heap_caps_free)> data(
             static_cast<uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), heap_caps_free);
@@ -250,36 +249,28 @@ esp_err_t Media(httpd_req_t* r) {
                 return ESP_FAIL;  // The committed media stays available after an interrupted transfer.
             done += count;
         }
-        if (const char* error = SaveMedia(kind, data.get(), size))
+        if (const char* error = SaveImage(data.get(), size))
             return Deny(r, "400 Bad Request", error);
         return httpd_resp_sendstr(r, "{}");
     }
 
-    const auto record = StoredInfo(kind);
-    if (!record.info.bytes)
+    const auto record = StoredInfo();
+    if (!record.bytes)
         return httpd_resp_send_404(r);
-    size_t offset = 0, remaining = record.info.bytes;
+    size_t offset = 0, remaining = record.bytes;
     if (httpd_query_key_value(query, "preview", preview, sizeof(preview)) == ESP_OK &&
         std::strcmp(preview, "1") == 0) {
-        uint8_t bytes[4];
-        if (!ReadMedia(kind, record.revision, kFileHeader, bytes, sizeof(bytes)))
-            return httpd_resp_send_404(r);
-        offset = kFileHeader + 4 * record.info.frames;
-        remaining = U32(bytes);
-        if (offset > record.info.bytes || remaining > record.info.bytes-offset ||
-            remaining < 16 || remaining > kMaxJpeg)
-            return httpd_resp_send_404(r);
+        offset = kJpegOffset;
+        remaining -= offset;
         httpd_resp_set_type(r, "image/jpeg");
     } else {
         httpd_resp_set_type(r, "application/octet-stream");
-        httpd_resp_set_hdr(r, "Content-Disposition",
-                           kind == Kind::Image ? "attachment; filename=aura-image.aura" :
-                                                 "attachment; filename=aura-video.aura");
+        httpd_resp_set_hdr(r, "Content-Disposition", "attachment; filename=aura-image.aura");
     }
     char chunk[768];
     while (remaining) {
         const auto count = std::min(remaining, sizeof(chunk));
-        if (!ReadMedia(kind, record.revision, offset, chunk, count) ||
+        if (!ReadImage(record.revision, offset, chunk, count) ||
             httpd_resp_send_chunk(r, chunk, count) != ESP_OK)
             return ESP_FAIL;
         offset += count;
@@ -353,6 +344,7 @@ esp_err_t localSocket(httpd_handle_t,int fd){
     return ESP_FAIL;
 }
 void Manage(void*) {
+    bool legacy_checked = false;
     for (;;) {
         wifi_mode_t mode = WIFI_MODE_NULL;
         const bool ready = WifiManager::GetInstance().IsConnected() &&
@@ -393,6 +385,11 @@ void Manage(void*) {
         }
         if (restore_media.exchange(false))
             aura::saver::InitStorage();
+        if (!legacy_checked && aura::saver::StorageAvailable() &&
+            Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+            legacy_checked = true;
+            aura::saver::RetireLegacyClip();
+        }
         vTaskDelay(pdMS_TO_TICKS(750));
     }
 }

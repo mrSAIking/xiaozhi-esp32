@@ -55,7 +55,6 @@ private:
     void Tick();
     aura::calendar::Screen calendar_;
     aura::saver::MediaScreen media_;
-    int loaded_media_ = -1;
     uint32_t media_revision_ = 0;
     aura::timer::TimerScreen timer_screen_;
     uint32_t timer_display_failed_ = 0;

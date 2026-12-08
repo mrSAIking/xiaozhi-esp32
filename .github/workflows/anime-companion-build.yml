@@ -32,7 +32,7 @@ jobs:
           python scripts/aura_calendar_art.py --check
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_calendar_test.cc -o /tmp/test-calendar
           /tmp/test-calendar
-          g++ -std=c++17 -pthread -Iscripts/tests/saver_mocks -Imain/boards/anime-companion-s3 scripts/tests/aura_saver_test.cc main/boards/anime-companion-s3/saver_store.cc -o /tmp/test-saver
+          g++ -std=c++17 -pthread -Iscripts/tests/saver_mocks -Imain/boards/anime-companion-s3 scripts/tests/aura_saver_test.cc main/boards/anime-companion-s3/saver_store.cc main/boards/anime-companion-s3/saver_screen.cc -o /tmp/test-saver
           /tmp/test-saver
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_timer_test.cc -o /tmp/test-timer
           /tmp/test-timer
@@ -146,8 +146,7 @@ jobs:
       - name: Render TFT previews and verify dashboard controls
         run: |
           python3 -m venv "$RUNNER_TEMP/calendar-preview-env"
-          "$RUNNER_TEMP/calendar-preview-env/bin/python" -m pip install Pillow imageio-ffmpeg
-          export FFMPEG="$("$RUNNER_TEMP/calendar-preview-env/bin/python" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+          "$RUNNER_TEMP/calendar-preview-env/bin/python" -m pip install Pillow
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/aura_calendar_preview.cc -o /tmp/calendar-preview
           "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/aura_calendar_preview.py /tmp/calendar-preview previews/calendar
           export BROWSER="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"

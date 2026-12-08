@@ -37,9 +37,10 @@ class AvatarStartupTests(unittest.TestCase):
         self.assertLess(start.index("WifiBoard::StartNetwork()"), start.index("RestoreMediaAfterNetworkStart()"))
         control = definition((BOARD / "aura_http.cc").read_text(encoding="utf-8"), "void Manage(void*)")
         self.assertLess(control.index("restore_media.exchange(false)"), control.index("InitStorage()"))
+        self.assertLess(control.index("GetDeviceState() == kDeviceStateIdle"), control.index("RetireLegacyClip()"))
         tick = definition(DISPLAY.read_text(encoding="utf-8"), "void AvatarDisplay::Tick()")
         self.assertLess(tick.index("avatar::StartupScreen("), tick.index("aura::timer::Status()"))
-        self.assertLess(tick.index("avatar::StartupScreen("), tick.index("media_.Tick(kind)"))
+        self.assertLess(tick.index("avatar::StartupScreen("), tick.index("media_.Tick(revision)"))
 
 
     def test_execute_startup_selection_and_framebuffer_allocation(self):

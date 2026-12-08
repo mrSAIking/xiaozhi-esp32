@@ -11,9 +11,9 @@ constexpr int kMaxAlarm = 30;
 constexpr int64_t kChimeMicros = 230000;
 
 enum class Phase { Inactive, Running, Completed, Cancelled };
-enum class View { Ai, Calendar, Timer, ScreenSaver, Video, Image };
+enum class View { Ai, Calendar, Timer, ScreenSaver, Image };
 constexpr bool IsSaver(View mode) {
-    return mode == View::Calendar || mode == View::ScreenSaver || mode == View::Video || mode == View::Image;
+    return mode == View::Calendar || mode == View::ScreenSaver || mode == View::Image;
 }
 enum class Alarm { None, Chime, Stop };
 

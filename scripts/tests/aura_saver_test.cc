@@ -1,6 +1,11 @@
 #include "saver_format.h"
 #include "saver_settings.h"
 #include "saver_store.h"
+#include "saver_screen.h"
+#include <esp_heap_caps.h>
+#include <esp_jpeg_dec.h>
+#include <freertos/task.h>
+#include <utility>
 #include <esp_partition.h>
 #include <algorithm>
 #include <cstring>
@@ -37,7 +42,8 @@ static std::vector<uint8_t> Media(unsigned w, unsigned h, unsigned fps, unsigned
 namespace {
 esp_partition_t layout{kAssetOffset, kAssetSize, false};
 std::vector<uint8_t> flash(kAssetSize,255);
-unsigned writes = 0;
+constexpr size_t kLegacyOffset = 0x638000;
+unsigned writes = 0, legacy_erases = 0;
 bool interrupt = false;
 bool boot_scan = false;
 
@@ -51,8 +57,10 @@ const esp_partition_t* esp_partition_find_first(int, int, const char*) { return 
 size_t esp_partition_get_main_flash_sector_size() { return kSector; }
 int esp_partition_read(const esp_partition_t*, size_t offset, void* data, size_t len) {
     if (boot_scan) {
-        assert(!StorageAvailable() && !Has(Kind::Image) && !Has(Kind::Video));
-        assert(StoredInfo(Kind::Image).info.bytes == 0);
+        if (offset < kLegacyOffset)
+            assert(!StorageAvailable() && !Revision() && !StoredInfo().bytes);
+        else
+            assert(StorageAvailable() && Revision());
     }
     assert(offset <= flash.size() && len <= flash.size()-offset);
     std::memcpy(data,flash.data()+offset,len);
@@ -60,6 +68,7 @@ int esp_partition_read(const esp_partition_t*, size_t offset, void* data, size_t
 }
 int esp_partition_write(const esp_partition_t* part, size_t offset, const void* data, size_t len) {
     Boundary(part,offset,len);
+    assert(offset + len <= kLegacyOffset);
     ++writes;
     const auto* src=static_cast<const uint8_t*>(data);
     if (interrupt && offset % kSector == 0 && len == sizeof(Commit)) {
@@ -75,71 +84,57 @@ int esp_partition_write(const esp_partition_t* part, size_t offset, const void* 
 int esp_partition_erase_range(const esp_partition_t* part, size_t offset, size_t len) {
     Boundary(part,offset,len);
     assert(offset % kSector == 0 && len % kSector == 0);
+    if (offset == kLegacyOffset) {
+        assert(len == kAssetSize-kLegacyOffset && StorageAvailable() && Revision());
+        ++legacy_erases;
+    } else {
+        assert(offset == kFirmwareLimit && len <= kImageSlot);
+    }
     ++writes;
     std::fill_n(flash.begin()+offset,len,255);
     return ESP_OK;
 }
 
 int main() {
-    static_assert(kFirmwareLimit % 65536 == 0);
-    static_assert(kFirmwareLimit + kMediaBytes == kAssetSize);
-    static_assert(Offset(Kind::Image)+Slot(Kind::Image) == Offset(Kind::Video));
-    static_assert(Offset(Kind::Video)+Slot(Kind::Video) == kAssetSize);
-    static_assert(Capacity(Kind::Image) == 94208 && Capacity(Kind::Video) == 684032);
-    static_assert(!ValidStorageLength(Kind::Image, Capacity(Kind::Image)+1));
-    assert(Crc32("123456789", 9) == 0xcbf43926u);
+    constexpr uint32_t old = 0xa5000000u | 1 | 2 | (1u << 2) | (2u << 4) | (8u << 6) | (62u << 10);
+    static_assert(Settings::Decode(old, false).style == Style::Calendar);
+    static_assert(Settings::Decode(old, false).enabled && Settings::Decode(old, false).jpeg == 62);
+    static_assert(Settings::Decode((old & ~13u) | 8u, true).style == Style::Image);
+    static_assert(!Settings::Decode((old & ~13u) | 8u, true).enabled);
+    static_assert(Settings::Decode((old & ~12u) | 12u, true).style == Style::Calendar);
+    static_assert(!Settings::Decode(0, false).enabled && Settings::Decode(0, true).style == Style::Calendar);
+    constexpr Settings saved{false, Style::Image, 62};
+    static_assert(Settings::Decode(saved.Encode(), true).Encode() == saved.Encode());
 
+    static_assert(kFirmwareLimit % 65536 == 0 && kFirmwareLimit + kImageSlot == kLegacyOffset);
+    static_assert(kImageCapacity == 94208 && !ValidStorageLength(kImageCapacity + 1));
+    assert(Crc32("123456789", 9) == 0xcbf43926u);
     const auto image = Media(320,480,0,0,1);
-    auto info = Validate(image.data(),image.size(),Kind::Image);
-    assert(info.w == 320 && info.h == 480 && info.frames == 1);
-    assert(!Validate(image.data(),image.size(),Kind::Video).frames);
-    for (size_t n = 0; n < image.size(); ++n)
-        assert(!Validate(image.data(),n,Kind::Image).frames);
+    assert(ValidImage(image.data(),image.size()));
+    for (size_t n=0; n<image.size(); ++n)
+        assert(!ValidImage(image.data(),n));
     auto broken = image;
     broken[4] ^= 1;
-    assert(!Validate(broken.data(),broken.size(),Kind::Image).frames);
+    assert(!ValidImage(broken.data(),broken.size()));
     broken = image;
     broken[16] ^= 1;
-    assert(!Validate(broken.data(),broken.size(),Kind::Image).frames);
+    assert(!ValidImage(broken.data(),broken.size()));
     broken = image;
     broken.back() = 0;
-    assert(!Validate(broken.data(),broken.size(),Kind::Image).frames);
-    const auto crc = Crc32(image.data(),image.size());
-    assert(crc != Crc32(broken.data(),broken.size()));
-    Commit commit{kCommitMagic,uint32_t(image.size()),crc,~(kCommitMagic^uint32_t(image.size())^crc)};
-    assert(commit.Valid(Kind::Image));
-    ++commit.bytes;
-    assert(!commit.Valid(Kind::Image));
+    assert(!ValidImage(broken.data(),broken.size()));
+    const auto legacy_clip = Media(160,240,3,1000,3);
+    assert(!ValidImage(legacy_clip.data(),legacy_clip.size()));
 
-    const auto video = Media(160,240,3,60000,180);
-    info = Validate(video.data(),video.size(),Kind::Video);
-    assert(info.frames == 180);
-    assert(FrameAt(info,59999999,true) == 179);
-    assert(FrameAt(info,60000000,true) == 0 && FrameAt(info,60000000,false) == 179);
-    assert(FrameAt(info,333999,true) == 0 && FrameAt(info,334000,true) == 1);
-    auto too_long = Media(160,240,3,60001,181);
-    assert(!Validate(too_long.data(),too_long.size(),Kind::Video).frames);
-    std::vector<uint16_t> small(160*240);
-    small[0] = 0x0330;
-    small.back() = 0xc14c;
-    Scale565(small.data(),info,[](unsigned x,unsigned y,uint16_t c) {
-        assert(c == ((x < 2 && y < 2) ? 0x0330 : (x >= 318 && y >= 478) ? 0xc14c : 0));
-    });
-
-    static_assert(!Settings::Decode(0,false).enabled && Settings::Decode(0,true).style == Style::Calendar);
-    constexpr Settings saved{false,false,Style::Video,2,8,62};
-    constexpr auto rebooted = Settings::Decode(saved.Encode(),true);
-    static_assert(rebooted.Encode() == saved.Encode());
     using aura::timer::View;
     aura::timer::Controller controller;
     assert(controller.Start(20,0));
-    for (auto screen : {View::Calendar,View::Image,View::Video,View::ScreenSaver}) {
+    for (auto screen : {View::Calendar,View::Image,View::ScreenSaver}) {
         assert(controller.SetView(screen,2));
         assert(controller.Read(2).view == screen);
         controller.Wake();
         assert(controller.Read(3).view == View::Ai && controller.Read(3).remaining == 20);
     }
-    assert(controller.SetView(View::Video,10));
+    assert(controller.SetView(View::Image,10));
     assert(controller.TryAlarm(20*aura::timer::kSecond,true,5) == aura::timer::Alarm::Chime);
 
     InitStorage();
@@ -154,31 +149,87 @@ int main() {
     assert(!StorageAvailable());
     layout.encrypted = false;
     InitStorage();
-    assert(StorageAvailable() && !Has(Kind::Image) && !Has(Kind::Video));
+    assert(StorageAvailable() && !Revision());
     const auto asset_crc = Crc32(flash.data(),kFirmwareLimit);
-    assert(!SaveMedia(Kind::Image,image.data(),image.size()));
-    assert(Has(Kind::Image));
-    const auto image_rev = StoredInfo(Kind::Image).revision;
-    assert(SaveMedia(Kind::Image,broken.data(),broken.size()) && writes == 3 && Revision(Kind::Image)==image_rev);
-    assert(!SaveMedia(Kind::Video,video.data(),video.size()) && Has(Kind::Video));
+    assert(!SaveImage(image.data(),image.size()) && Revision());
+    const auto image_rev = Revision();
+    assert(SaveImage(broken.data(),broken.size()) && writes == 3 && Revision() == image_rev);
+    assert(SaveImage(legacy_clip.data(),legacy_clip.size()) && writes == 3);
+
+    const auto stage_legacy = [](const auto& blob) {
+        const uint32_t bytes = blob.size(), crc = Crc32(blob.data(),blob.size());
+        const Commit header{kCommitMagic,bytes,crc,~(kCommitMagic^bytes^crc)};
+        std::memcpy(flash.data()+kLegacyOffset,&header,sizeof(header));
+        std::memcpy(flash.data()+kLegacyOffset+kSector,blob.data(),blob.size());
+    };
+    stage_legacy(image);  // A committed still in the old slot is not a clip.
+    InitStorage();
+    RetireLegacyClip();
+    assert(Revision() && legacy_erases == 0);
+    auto malformed_clip = legacy_clip;
+    Put(malformed_clip,kFileHeader,1,4);
+    stage_legacy(malformed_clip);
+    InitStorage();
+    RetireLegacyClip();
+    assert(Revision() && legacy_erases == 0);
+    stage_legacy(legacy_clip);
+    flash[kLegacyOffset+kSector+legacy_clip.size()-2] ^= 1;
+    InitStorage();
+    RetireLegacyClip();
+    assert(Revision() && legacy_erases == 0);
+
+    stage_legacy(legacy_clip);
     boot_scan = true;
     InitStorage();
+    assert(Revision() && legacy_erases == 0);
+    RetireLegacyClip();
     boot_scan = false;
-    assert(Has(Kind::Image) && Has(Kind::Video));
+    assert(Revision() && legacy_erases == 1);
+    assert(std::all_of(flash.begin()+kLegacyOffset,flash.end(),[](uint8_t v) { return v == 255; }));
+    InitStorage();
+    RetireLegacyClip();
+    assert(Revision() && legacy_erases == 1);  // A reboot does not erase a second time.
     std::vector<uint8_t> downloaded(image.size());
-    assert(ReadMedia(Kind::Image,Revision(Kind::Image),0,downloaded.data(),downloaded.size()));
-    assert(downloaded==image && !ReadMedia(Kind::Image,0,0,downloaded.data(),downloaded.size()));
-    assert(!ReadMedia(Kind::Image,Revision(Kind::Image),image.size(),downloaded.data(),1));
+    assert(ReadImage(Revision(),0,downloaded.data(),downloaded.size()));
+    assert(downloaded == image && !ReadImage(0,0,downloaded.data(),downloaded.size()));
+    assert(!ReadImage(Revision(),image.size(),downloaded.data(),1));
+
+    MediaScreen screen;
+    lv_obj_t fallback;
+    lv_screen_load(&fallback);
+    const auto run_decode = [] {
+        const auto task = std::exchange(saver_task, nullptr);
+        assert(task);
+        task(saver_task_arg);
+    };
+    const size_t framebuffer = kWidth * kHeight * sizeof(uint16_t);
+    assert(screen.Tick(Revision()) == Presentation::Waiting && saver_allocated == 0);
+    run_decode();
+    assert(saver_allocated == framebuffer && saver_peak == framebuffer + image.size() - kJpegOffset);
+    assert(screen.Tick(Revision()) == Presentation::Visible && lv_screen_active() != &fallback);
+    assert(screen.Tick(Revision()) == Presentation::Visible && !saver_task && saver_allocated == framebuffer);
+    screen.Close(&fallback);
+    assert(!saver_allocated && lv_screen_active() == &fallback);
+    assert(screen.Tick(Revision()) == Presentation::Waiting);
+    run_decode();
+    screen.Close(&fallback);  // Closed before LVGL consumes the decoded image.
+    assert(!saver_allocated);
+    assert(screen.Tick(Revision()) == Presentation::Waiting);
+    screen.Close(&fallback);  // Closed before the worker even starts.
+    run_decode();
+    assert(!saver_allocated);
+    saver_decode_failure = true;
+    assert(screen.Tick(Revision()) == Presentation::Waiting);
+    run_decode();
+    assert(screen.Tick(Revision()) == Presentation::Failed && !saver_allocated);
+    screen.Close(&fallback);
+
     interrupt = true;
-    assert(SaveMedia(Kind::Image,image.data(),image.size()) && !Has(Kind::Image));
+    assert(SaveImage(image.data(),image.size()) && !Revision());
     InitStorage();
-    assert(!Has(Kind::Image) && Has(Kind::Video));
-    flash[Offset(Kind::Video)+kSector+video.size()-2] ^= 1;
+    assert(!Revision());
+    interrupt = false;
+    assert(!SaveImage(image.data(),image.size()) && DeleteImage());
     InitStorage();
-    assert(!Has(Kind::Video));
-    interrupt=false;
-    assert(!SaveMedia(Kind::Video,video.data(),video.size()));
-    assert(DeleteMedia(Kind::Video));
-    InitStorage();
-    assert(!Has(Kind::Video) && Crc32(flash.data(),kFirmwareLimit) == asset_crc);
+    assert(!Revision() && Crc32(flash.data(),kFirmwareLimit) == asset_crc);
 }

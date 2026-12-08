@@ -71,7 +71,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 @media(max-width:720px){#timer>.grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Screen Saver */
-.saverChooser{max-width:850px}.saverChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.saverChooser{max-width:850px}.saverChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .saverChoices button{text-align:left;min-width:0}.saverChoices small{display:block;font-weight:400}.saverChoices [aria-pressed=true]{border-color:var(--hi);background:var(--input)}
 .saverStudio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:start;gap:20px;max-width:850px}.saverControls{min-width:0}
 .saverPairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.saverControls progress{width:100%;margin-top:12px;accent-color:var(--accent)}
@@ -285,8 +285,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <label><input id="saverEnabled" class="switch" type="checkbox"> Enable Screen Saver</label>
     <div class="saverChoices" role="group" aria-label="Default Screen Saver">
       <button type="button" class="btn" data-saver="0"><strong>Calendar Showcase</strong><small>Clock and monthly calendar</small></button>
-      <button type="button" class="btn" data-saver="1"><strong>Upload Video</strong><small>Silent loop</small></button>
-      <button type="button" class="btn" data-saver="2"><strong>Image Saver</strong><small>Custom wallpaper</small></button>
+      <button type="button" class="btn" data-saver="2"><strong>Custom Image</strong><small>Custom wallpaper</small></button>
     </div>
     <p id="saverActive" role="status"></p>
     <div class="actions">
@@ -322,16 +321,16 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
   </div>
   <div id="saverStudio" class="saverStudio" hidden>
     <div class="box saverControls">
-      <h2 id="saverMediaTitle">Edit media</h2>
+      <h2>Edit image</h2>
       <p id="saverStorage"></p>
       <fieldset id="saverEditorFields">
-        <label for="saverFile">Choose or replace media</label>
-        <input id="saverFile" type="file">
-        <label for="saverBackup">Restore an Aura media backup</label>
+        <label for="saverFile">Choose or replace image</label>
+        <input id="saverFile" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        <label for="saverBackup">Restore an image backup</label>
         <input id="saverBackup" type="file" accept=".aura,application/octet-stream">
         <div class="actions">
           <a id="saverDownload" class="link" download hidden>Download backup</a>
-          <button type="button" id="saverDelete" class="btn" hidden>Delete saved media</button>
+          <button type="button" id="saverDelete" class="btn" hidden>Delete saved image</button>
         </div>
         <div id="saverAdjustments" hidden>
           <div class="saverPairs">
@@ -343,20 +342,6 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
           <div class="actions">
             <button type="button" class="btn" id="saverRotate">Rotate 90°</button>
             <button type="button" class="btn" id="saverReset">Reset crop</button>
-          </div>
-          <div id="saverTrim" hidden>
-            <h2>Trim video</h2>
-            <label for="saverSeek">Preview position</label><input id="saverSeek" type="range" value="0" min="0" step=".01">
-            <label for="saverStart">Start <output id="saverStartText"></output></label><input id="saverStart" type="range" value="0" min="0" step=".01">
-            <label for="saverEnd">End <output id="saverEndText"></output></label><input id="saverEnd" type="range" min="0" step=".01">
-            <button type="button" class="btn" id="saverPlay">Play trimmed clip</button>
-            <p id="saverDuration"></p>
-            <h2>Video compression</h2>
-            <div class="saverPairs">
-              <label>Resolution <select id="saverQuality"><option value="0">Low · 160 × 240</option><option value="1">Balanced · 240 × 360</option><option value="2">High · 320 × 480</option></select></label>
-              <label>Frames per second <input id="saverFps" type="number" min="1" max="10" value="5"></label>
-            </div>
-            <label><input id="saverLoop" type="checkbox" class="switch" checked> Loop video</label>
           </div>
           <label for="saverJpeg">JPEG quality <output id="saverJpegText"></output></label>
           <input id="saverJpeg" type="range" min="20" max="90" value="48">
@@ -370,7 +355,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <figure class="saverFrame">
       <canvas id="saverCanvas" width="320" height="480" hidden aria-label="Final 320 by 480 crop preview"></canvas>
       <img id="saverStored" alt="Saved Screen Saver thumbnail" hidden>
-      <span id="saverEmpty">Choose media to preview</span>
+      <span id="saverEmpty">Choose an image to preview</span>
       <figcaption id="saverFrameCaption">320 × 480 display preview</figcaption>
     </figure>
   </div>
@@ -1046,54 +1031,44 @@ $("calendarNight").onclick=()=>{manualNight=true;mark("calendar");tickCalendar()
 $("calendarSave").onclick=()=>act($("calendarSave"),calendarOptions(),true);
 setInterval(tickCalendar,500);
 
-const saverSizes=[[160,240,3],[240,360,5],[320,480,8]];
-const saverNames=["Calendar Showcase","Upload Video","Image Saver"];
 let saverStyle=0, saverSource=null, saverUrl="", saverBusy=false, saverWork=0, saverEstimateTimer;
 let saverTransform={x:0,y:0,angle:0};
 const saverCrop=$("saverCanvas");
-const saverKind=()=>saverStyle===1?"video":"image";
-const saverRoute=(kind,preview=false)=>"/aura-media?kind="+kind+(preview?"&preview=1":"");
+const saverRoute=(preview=false)=>"/aura-media?kind=image"+(preview?"&preview=1":"");
 const saverBytes=n=>n<1024?n+" B":(n/1024).toFixed(1)+" KiB";
 const saverMark=()=>mark("saver");
 function updateSaver(options=state?.saver) {
   if(options&&!edited.has("saver")) {
-    if(saverStyle!==options.style && saverSource) clearSaverEditor();
-    saverStyle=options.style;
+    const style=options.style===2?2:0;
+    if(saverStyle!==style && saverSource) clearSaverEditor();
+    saverStyle=style;
     $("saverEnabled").checked=options.enabled;
-    $("saverLoop").checked=options.loop;
-    $("saverQuality").value=options.quality;
-    $("saverFps").value=options.fps;
     $("saverJpeg").value=options.jpeg;
   }
-  $("saverActive").textContent="Active on Aura: "+({calendar:saverNames[0],video:"Video",image:"Image",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
+  $("saverActive").textContent="Active on Aura: "+({calendar:"Calendar Showcase",image:"Custom Image",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
   document.querySelectorAll("[data-saver]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.saver)===saverStyle)));
   $("saverCalendar").hidden=saverStyle!==0;
   $("saverStudio").hidden=saverStyle===0;
   $("saverApply").disabled=!$("saverEnabled").checked;
   if (!saverStyle) return;
-  const kind=saverKind(), slot=options?.[kind]||{};
-  $("saverMediaTitle").textContent=kind==="video"?"Edit video":"Edit image";
-  $("saverFile").accept=kind==="video"?".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime":".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
-  $("saverDelete").textContent="Delete "+kind;
-  $("saverStorage").textContent=slot.capacity ? saverBytes(slot.capacity)+" "+kind+" capacity · "+saverBytes(slot.bytes||0)+" saved" : "Media storage is unavailable";
+  const slot=options?.image||{};
+  $("saverStorage").textContent=slot.capacity ? saverBytes(slot.capacity)+" image capacity · "+saverBytes(slot.bytes||0)+" saved" : "Image storage is unavailable";
   $("saverStored").hidden=Boolean(saverSource)||!slot.bytes;
   $("saverEmpty").hidden=Boolean(saverSource)||Boolean(slot.bytes);
   if(slot.bytes) {
-    const preview=saverRoute(kind,true)+"&rev="+slot.revision;
+    const preview=saverRoute(true)+"&rev="+slot.revision;
     if($("saverStored").getAttribute("src")!==preview) $("saverStored").src=preview;
   } else $("saverStored").removeAttribute("src");
   $("saverDelete").hidden=!slot.bytes;
   $("saverDownload").hidden=!slot.bytes;
-  $("saverDownload").href=saverRoute(kind);
+  $("saverDownload").href=saverRoute();
 }
 function saverOptions() {
   return {action:"saver",enabled:$("saverEnabled").checked,style:saverStyle,
-    quality:Number($("saverQuality").value),fps:Number($("saverFps").value),
-    jpeg:Number($("saverJpeg").value),loop:$("saverLoop").checked};
+    jpeg:Number($("saverJpeg").value)};
 }
 function clearSaverEditor() {
   ++saverWork;
-  if (saverSource instanceof HTMLVideoElement) saverSource.pause();
   if(saverUrl) URL.revokeObjectURL(saverUrl);
   saverSource=null; saverUrl="";
   $("saverFile").value="";
@@ -1141,8 +1116,7 @@ function saverCropGeometry(width,height,angle,fit,zoom,x,y) {
 }
 function drawSaver(canvas=saverCrop) {
   if(!saverSource) return;
-  const width=saverSource.videoWidth||saverSource.naturalWidth,
-        height=saverSource.videoHeight||saverSource.naturalHeight;
+  const width=saverSource.naturalWidth, height=saverSource.naturalHeight;
   const g=saverCropGeometry(width,height,saverTransform.angle,$("saverFit").value==="fit",
       Number($("saverZoom").value),saverTransform.x,saverTransform.y);
   const ctx=canvas.getContext("2d");
@@ -1184,57 +1158,23 @@ for(const id of ["saverZoom","saverFit","saverPad"]) $(id).oninput=()=>{
   if(id==="saverFit") saverTransform.x=saverTransform.y=0;
   drawSaver();updateSaverEstimate();
 };
-for(const id of ["saverJpeg","saverFps","saverLoop"]) $(id).oninput=()=>{saverMark();updateSaverEstimate();};
-$("saverQuality").onchange=()=>{
-  $("saverFps").value=saverSizes[Number($("saverQuality").value)][2];
-  saverMark();updateSaverEstimate();
-};
-function saverEvent(media,name,timeout=8000) {
-  return new Promise((resolve,reject)=>{
-    const done=()=>{
-      clearTimeout(timer);media.removeEventListener(name,ok);media.removeEventListener("error",bad);
-    };
-    const ok=()=>{done();resolve();}, bad=()=>{done();reject(new Error("This media format or frame could not be decoded."));};
-    const timer=setTimeout(bad,timeout);
-    media.addEventListener(name,ok,{once:true});media.addEventListener("error",bad,{once:true});
-  });
-}
-async function saverSeekTo(video,seconds) {
-  if(Math.abs(video.currentTime-seconds)<.001 && video.readyState>=2) return;
-  const event=saverEvent(video,Math.abs(video.currentTime-seconds)<.001?"loadeddata":"seeked");
-  video.currentTime=seconds;
-  await event;
-}
+$("saverJpeg").oninput=()=>{saverMark();updateSaverEstimate();};
 $("saverFile").onchange=async()=>{
   const file=$("saverFile").files[0];
   if(!file||saverBusy)return;
-  const kind=saverKind();
-  if(!(kind==="video"?/\.(mp4|webm|mov)$/i:/\.(jpg|jpeg|png|webp)$/i).test(file.name)) {
-    message(kind==="video"?"Choose MP4, WebM, or a browser-supported MOV.":"Choose JPG, PNG or WebP.",true);
+  if(!/\.(jpg|jpeg|png|webp)$/i.test(file.name)) {
+    message("Choose JPG, PNG or WebP.",true);
     return;
   }
   clearSaverEditor();
   const job=saverWork;
   saverUrl=URL.createObjectURL(file);
   try {
-    const source=kind==="video"?document.createElement("video"):new Image();
-    if(kind==="video") {
-      source.muted=true;source.playsInline=true;source.preload="auto";
-      const meta=saverEvent(source,"loadedmetadata");
-      source.src=saverUrl;await meta;
-      if(!Number.isFinite(source.duration)||!source.duration||!source.videoWidth) throw new Error("The video has no readable timeline.");
-      await saverSeekTo(source,0);
-      if(job!==saverWork)return;
-      for(const id of ["saverSeek","saverStart","saverEnd"]) $(id).max=source.duration;
-      $("saverSeek").value=$("saverStart").value=0;
-      $("saverEnd").value=source.duration;
-    } else {
-      source.src=saverUrl;await source.decode();
-      if(job!==saverWork)return;
-    }
+    const source=new Image();
+    source.src=saverUrl;await source.decode();
+    if(job!==saverWork)return;
     saverSource=source;
     saverTransform={x:0,y:0,angle:0};$("saverZoom").value=1;
-    $("saverTrim").hidden=kind!=="video";
     $("saverAdjustments").hidden=saverCrop.hidden=false;
     updateSaver();drawSaver();updateSaverEstimate();message();
   } catch(error) {
@@ -1244,92 +1184,40 @@ $("saverFile").onchange=async()=>{
     }
   }
 };
-function saverTrim() {
-  const start=Number($("saverStart").value), end=Number($("saverEnd").value);
-  return {start,end,length:end-start};
-}
-async function previewSaverAt(time) {
-  if(!(saverSource instanceof HTMLVideoElement)||saverBusy)return;
-  try {
-    saverSource.pause();
-    await saverSeekTo(saverSource,time);
-    $("saverSeek").value=time;
-    drawSaver();updateSaverEstimate();
-  } catch(error){message(error.message,true);}
-}
-$("saverSeek").oninput=()=>previewSaverAt(Number($("saverSeek").value));
-$("saverStart").oninput=()=>{updateSaverEstimate();previewSaverAt(saverTrim().start);};
-$("saverEnd").oninput=()=>{updateSaverEstimate();previewSaverAt(Math.max(0,saverTrim().end-.03));};
-$("saverPlay").onclick=async()=>{
-  if(!(saverSource instanceof HTMLVideoElement)||saverBusy)return;
-  const src=saverSource, trim=saverTrim();
-  if(!src.paused){src.pause();return;}
-  if(trim.length<=0){message("Choose an end time after the start.",true);return;}
-  try{
-    await saverSeekTo(src,trim.start);await src.play();
-    const refresh=()=>{
-      if(src!==saverSource||src.paused||saverBusy)return;
-      if(src.currentTime>=trim.end){src.pause();return;}
-      $("saverSeek").value=src.currentTime;
-      drawSaver();requestAnimationFrame(refresh);
-    };
-    refresh();
-  }catch(error){message("This browser could not play the selected clip.",true);}
-};
 function saverJpegOf(canvas) {
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
     if(blob?.type==="image/jpeg")resolve(blob);
     else reject(new Error("JPEG export is unavailable in this browser."));
   },"image/jpeg",Number($("saverJpeg").value)/100));
 }
-function saverOutput(video) {
-  const canvas=document.createElement("canvas");
-  [canvas.width,canvas.height]=video?saverSizes[Number($("saverQuality").value)]:[320,480];
-  return canvas;
-}
 function updateSaverEstimate() {
-  const video=saverSource instanceof HTMLVideoElement;
   if(!saverSource)return;
-  const trim=saverTrim(), fps=Number($("saverFps").value);
   $("saverJpegText").textContent=$("saverJpeg").value+"%";
-  $("saverStartText").textContent=trim.start.toFixed(2)+" s";
-  $("saverEndText").textContent=trim.end.toFixed(2)+" s";
-  $("saverDuration").textContent=video?saverSource.duration.toFixed(2)+" s source · "+Math.max(0,trim.length).toFixed(2)+" s selected":"";
   clearTimeout(saverEstimateTimer);
-  if(video&&(trim.length>60+.000001||trim.length<=0)) {
-    $("saverEstimate").textContent="Select a clip longer than zero and no more than 60 seconds.";
-    $("saverUpload").disabled=true;
-    return;
-  }
-  $("saverUpload").disabled=false;
   saverEstimateTimer=setTimeout(async()=>{
     if(!saverSource||saverBusy)return;
+    const job=saverWork;
     try {
-      const canvas=saverOutput(video);
-      drawSaver(canvas);
-      const jpg=await saverJpegOf(canvas);
-      const frames=video?Math.ceil(trim.length*fps):1;
-      const capacity=state?.saver?.[saverKind()]?.capacity||0;
-      const estimate=16+(jpg.size+4)*frames;
-      const max=video&&fps>0?Math.min(60,Math.floor((capacity-16)/((jpg.size+4)*fps))):0;
-      $("saverEstimate").textContent=canvas.width+" × "+canvas.height+" · Estimated "+saverBytes(estimate)+
-        (video&&max>0?" · About "+max+" s at this frame size":"")+
-        (estimate>capacity?". Try a shorter clip, lower FPS, or lower JPEG quality.":"");
+      const jpg=await saverJpegOf(saverCrop);
+      if(job!==saverWork)return;
+      const capacity=state?.saver?.image?.capacity||0;
+      const estimate=20+jpg.size;
+      $("saverEstimate").textContent="320 × 480 · Estimated "+saverBytes(estimate)+
+        (capacity && estimate>capacity?". Try lower JPEG quality.":"");
     }catch{}
   },240);
 }
-function packSaver(canvas,frames,fps,duration) {
-  const prefix=new ArrayBuffer(16+4*frames.length), header=new DataView(prefix);
+function packSaver(jpg) {
+  const prefix=new ArrayBuffer(20), header=new DataView(prefix);
   header.setUint32(0,0x314d5541,true);
-  header.setUint16(4,canvas.width,true);header.setUint16(6,canvas.height,true);
-  header.setUint16(8,fps,true);header.setUint16(10,frames.length,true);header.setUint32(12,duration,true);
-  frames.forEach((f,i)=>header.setUint32(16+i*4,f.size,true));
-  return new Blob([prefix,...frames],{type:"application/octet-stream"});
+  header.setUint16(4,320,true);header.setUint16(6,480,true);
+  header.setUint16(10,1,true);header.setUint32(16,jpg.size,true);
+  return new Blob([prefix,jpg],{type:"application/octet-stream"});
 }
-function sendSaver(kind,blob) {
+function sendSaver(blob) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
-    req.open("POST",saverRoute(kind));req.timeout=120000;
+    req.open("POST",saverRoute());req.timeout=120000;
     req.setRequestHeader("X-Aura-Request","1");req.setRequestHeader("Content-Type","application/octet-stream");
     req.upload.onprogress=e=>{if(e.lengthComputable)saveProgress(e.loaded/e.total*100,"Uploading "+saverBytes(e.loaded)+" of "+saverBytes(e.total));};
     req.onload=()=>req.status===200?resolve():reject(new Error(req.responseText||"Upload failed."));
@@ -1337,57 +1225,42 @@ function sendSaver(kind,blob) {
     req.send(blob);
   });
 }
-async function saverUpload(kind,backup=null) {
+async function saverUpload(backup=null) {
   if(saverBusy||!connected)return;
   saverBusy=true;$("saverEditorFields").disabled=true;++writing;
   try {
-    const capacity=state?.saver?.[kind]?.capacity||0;
-    if(!capacity)throw new Error("Media storage is unavailable.");
+    const capacity=state?.saver?.image?.capacity||0;
+    if(!capacity)throw new Error("Image storage is unavailable.");
     let blob=backup;
-    if(!backup) {
-      const video=kind==="video", src=saverSource, trim=saverTrim(),
-            fps=video?Number($("saverFps").value):0;
-      if(!src)throw new Error("Choose a media file first.");
-      if(video&&(trim.length<=0||trim.length>60+.000001))
-        throw new Error("Select a clip no longer than 60 seconds.");
-      if(video&&(!Number.isInteger(fps)||fps<1||fps>10))throw new Error("Set a frame rate from 1 to 10.");
-      if(video)src.pause();
-      const duration=video?Math.max(1,Math.round(trim.length*1000)):0;
-      const count=video?Math.ceil(duration*fps/1000):1, frames=[], canvas=saverOutput(video);
-      let bytes=16+4*count;
-      for(let i=0;i<count;i++) {
-        if(video)await saverSeekTo(src,Math.min(trim.end-.001,trim.start+i/fps));
-        drawSaver(canvas);
-        const jpg=await saverJpegOf(canvas);frames.push(jpg);bytes+=jpg.size;
-        if(bytes>capacity)throw new Error("Encoded media exceeds "+saverBytes(capacity)+". Try lower JPEG quality, lower FPS, or a shorter clip.");
-        saveProgress(Math.round(100*(i+1)/count),"Encoding "+(i+1)+" / "+count+" · "+saverBytes(bytes));
-      }
-      blob=packSaver(canvas,frames,fps,duration);
+    if(!blob) {
+      if(!saverSource)throw new Error("Choose an image first.");
+      drawSaver();
+      blob=packSaver(await saverJpegOf(saverCrop));
+      if(blob.size>capacity)throw new Error("Image exceeds "+saverBytes(capacity)+". Try lower JPEG quality.");
     }
-    if(blob.size>capacity)throw new Error("Backup exceeds the reserved media slot.");
+    if(blob.size>capacity)throw new Error("Backup exceeds the reserved image slot.");
     saveProgress(0,"Encoded size "+saverBytes(blob.size)+". Uploading to Aura.");
-    await sendSaver(kind,blob);
+    await sendSaver(blob);
     await saveSaverChoices();
     if ($("saverEnabled").checked) render(await api({action:"saver_show"}));
-    saveProgress(100,"Saved "+saverBytes(blob.size)+" on Aura.");message("Screen Saver media saved.");
+    saveProgress(100,"Saved "+saverBytes(blob.size)+" on Aura.");message("Screen Saver image saved.");
   }catch(error){
     $("saverProgressText").textContent=error.message;message(error.message,true);
   } finally {
     --writing;saverBusy=false;$("saverEditorFields").disabled=false;
   }
 }
-$("saverUpload").onclick=()=>saverUpload(saverKind());
+$("saverUpload").onclick=()=>saverUpload();
 $("saverBackup").onchange=()=>{
-  const file=$("saverBackup").files[0];if(file)saverUpload(saverKind(),file);
+  const file=$("saverBackup").files[0];if(file)saverUpload(file);
   $("saverBackup").value="";
 };
 $("saverDelete").onclick=async()=>{
-  const kind=saverKind();
-  if(saverBusy||!confirm("Delete the saved "+kind+" from Aura?"))return;
+  if(saverBusy||!confirm("Delete the saved image from Aura?"))return;
   try {
-    const answer=await fetch(saverRoute(kind),{method:"DELETE",headers:{"X-Aura-Request":"1"}});
-    if(!answer.ok)throw new Error("Could not delete saved media.");
-    render(await api());message("Saved "+kind+" deleted.");
+    const answer=await fetch(saverRoute(),{method:"DELETE",headers:{"X-Aura-Request":"1"}});
+    if(!answer.ok)throw new Error("Could not delete the saved image.");
+    render(await api());clearSaverEditor();updateSaver();message("Saved image deleted.");
   }catch(error){message(error.message,true);}
 };
 

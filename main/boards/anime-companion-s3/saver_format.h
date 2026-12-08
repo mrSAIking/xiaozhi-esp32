@@ -9,48 +9,30 @@ namespace aura::saver {
 constexpr size_t kFirmwareLimit = AURA_FIRMWARE_ASSET_LIMIT;
 constexpr size_t kSector = 4096;
 constexpr uint32_t kAssetOffset = 0x920000, kAssetSize = 0x6e0000;
-constexpr size_t kMediaBytes = kAssetSize - kFirmwareLimit;
 constexpr size_t kImageSlot = 96 * 1024;
-constexpr size_t kVideoSlot = kMediaBytes - kImageSlot;
-constexpr size_t kFileHeader = 16, kMaxJpeg = 94208;
+constexpr size_t kImageCapacity = kImageSlot - kSector;
+constexpr size_t kFileHeader = 16, kJpegOffset = kFileHeader + 4;
+constexpr size_t kMaxJpeg = kImageCapacity - kJpegOffset;
+constexpr uint16_t kWidth = 320, kHeight = 480;
 constexpr uint32_t kMediaMagic = 0x314d5541;  // AUM1 in little endian.
 constexpr uint32_t kCommitMagic = 0x31435341;  // ASC1 in little endian.
+static_assert(kFirmwareLimit % 65536 == 0 && kImageSlot % kSector == 0 &&
+              kFirmwareLimit + kImageSlot <= kAssetSize);
 
-enum class Kind : uint8_t { Image, Video };
-
-constexpr size_t Offset(Kind kind) { return kFirmwareLimit + (kind == Kind::Video ? kImageSlot : 0); }
-constexpr size_t Slot(Kind kind) { return kind == Kind::Image ? kImageSlot : kVideoSlot; }
-constexpr size_t Capacity(Kind kind) { return Slot(kind) - kSector; }
-constexpr bool ValidStorageLength(Kind kind, size_t size) {
-    return size > kFileHeader && size <= Capacity(kind);
+constexpr bool ValidStorageLength(size_t size) {
+    return size > kJpegOffset && size <= kImageCapacity;
 }
-static_assert(kFirmwareLimit % 65536 == 0 && (kImageSlot % kSector == 0) && (kVideoSlot % kSector == 0));
-
 constexpr uint16_t U16(const uint8_t* p) { return uint16_t(p[0]) | uint16_t(p[1]) << 8; }
 constexpr uint32_t U32(const uint8_t* p) { return uint32_t(U16(p)) | uint32_t(U16(p+2)) << 16; }
 constexpr uint16_t BE16(const uint8_t* p) { return uint16_t(p[0]) << 8 | p[1]; }
 
-struct Info {
-    uint16_t w = 0, h = 0, fps = 0, frames = 0;
-    uint32_t duration_ms = 0, bytes = 0;
-};
-
-inline Info ParseHeader(const uint8_t* data, size_t size, Kind kind) {
-    if (!ValidStorageLength(kind, size) || U32(data) != kMediaMagic)
-        return {};
-    Info info{U16(data+4), U16(data+6), U16(data+8), U16(data+10), U32(data+12), uint32_t(size)};
-    const bool dimensions = (info.w == 160 && info.h == 240) ||
-        (info.w == 240 && info.h == 360) || (info.w == 320 && info.h == 480);
-    if (kind == Kind::Image)
-        return info.w == 320 && info.h == 480 && info.frames == 1 && info.fps == 0 &&
-            info.duration_ms == 0 ? info : Info{};
-    if (!dimensions || info.fps < 1 || info.fps > 10 || info.duration_ms < 1 ||
-        info.duration_ms > 60000 || info.frames != (info.duration_ms * info.fps + 999)/1000)
-        return {};
-    return info;
+inline bool ValidImageHeader(const uint8_t* data, size_t size) {
+    return ValidStorageLength(size) && U32(data) == kMediaMagic &&
+        U16(data+4) == kWidth && U16(data+6) == kHeight && U16(data+8) == 0 &&
+        U16(data+10) == 1 && U32(data+12) == 0 && U32(data+kFileHeader) == size-kJpegOffset;
 }
 
-inline bool ValidJpeg(const uint8_t* jpeg, size_t size, Info info) {
+inline bool ValidJpeg(const uint8_t* jpeg, size_t size) {
     // Browser Canvas produces sequential baseline JPEG. Bound every marker before
     // admitting the frame to the decoder and reject unexpected image dimensions.
     if (size < 16 || size > kMaxJpeg || jpeg[0] != 255 || jpeg[1] != 216 ||
@@ -68,7 +50,7 @@ inline bool ValidJpeg(const uint8_t* jpeg, size_t size, Info info) {
             return false;
         if (marker == 0xc0) {
             if (sof || length != 17 || jpeg[i+2] != 8 || jpeg[i+7] != 3 ||
-                BE16(jpeg+i+3) != info.h || BE16(jpeg+i+5) != info.w)
+                BE16(jpeg+i+3) != kHeight || BE16(jpeg+i+5) != kWidth)
                 return false;
             sof = true;
         } else if (marker == 0xda) {
@@ -82,18 +64,8 @@ inline bool ValidJpeg(const uint8_t* jpeg, size_t size, Info info) {
     return false;
 }
 
-inline Info Validate(const uint8_t* data, size_t size, Kind kind) {
-    const auto info = ParseHeader(data, size, kind);
-    size_t offset = kFileHeader + 4 * info.frames;
-    if (info.frames == 0 || offset > size)
-        return {};
-    for (unsigned i = 0; i < info.frames; ++i) {
-        const auto bytes = U32(data + kFileHeader + 4*i);
-        if (bytes > size - offset || !ValidJpeg(data + offset, bytes, info))
-            return {};
-        offset += bytes;
-    }
-    return offset == size ? info : Info{};
+inline bool ValidImage(const uint8_t* data, size_t size) {
+    return ValidImageHeader(data, size) && ValidJpeg(data + kJpegOffset, size - kJpegOffset);
 }
 
 inline uint32_t ExtendCrc(uint32_t crc, const void* data, size_t size) {
@@ -112,26 +84,9 @@ inline uint32_t Crc32(const void* data, size_t size) { return ~ExtendCrc(~0u, da
 
 struct Commit {
     uint32_t magic, bytes, crc, check;
-    bool Valid(Kind kind) const {
-        return magic == kCommitMagic && ValidStorageLength(kind, bytes) && check == ~(magic ^ bytes ^ crc);
+    bool Valid(size_t capacity) const {
+        return magic == kCommitMagic && bytes > kJpegOffset && bytes <= capacity &&
+            check == ~(magic ^ bytes ^ crc);
     }
 };
-
-inline unsigned FrameAt(Info info, uint64_t elapsed_us, bool loop) {
-    if (!info.fps || !info.duration_ms || !info.frames)
-        return 0;
-    const uint64_t elapsed_ms = elapsed_us / 1000;
-    const auto duration = info.duration_ms;
-    const auto ms = loop ? elapsed_ms % duration : elapsed_ms < duration ? elapsed_ms : duration - 1;
-    return unsigned(ms * info.fps / 1000);
-}
-
-template<class Pixel>
-void Scale565(const uint16_t* src, Info info, Pixel put) {
-    for (unsigned y=0; y<480; ++y) {
-        const auto* row = src + (y * info.h / 480) * info.w;
-        for (unsigned x=0; x<320; ++x)
-            put(x, y, row[x * info.w / 320]);
-    }
-}
 }  // namespace aura::saver

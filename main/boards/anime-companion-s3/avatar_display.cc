@@ -417,7 +417,6 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 void AvatarDisplay::RefreshComplete() {
     const auto now = esp_timer_get_time();
     timer_screen_.RefreshComplete(now);
-    media_.Refreshed(now);
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;
@@ -667,15 +666,10 @@ void AvatarDisplay::Tick() {
     const auto timer = aura::timer::Status();
     const auto saver = aura::saver::Current();
     auto view = aura::timer::Visible(timer, standby, quiet_listening, saver.enabled);
-    using aura::saver::Kind;
     using aura::saver::Style;
-    if (aura::timer::IsSaver(view)) {
-        const auto style = view == View::ScreenSaver ? saver.style : view == View::Video ? Style::Video :
-            view == View::Image ? Style::Image : Style::Calendar;
-        const auto effective = aura::saver::EffectiveStyle(style);
-        view = effective == Style::Video ? View::Video : effective == Style::Image ? View::Image : View::Calendar;
-    }
-    const bool media = view == View::Video || view == View::Image;
+    if (view == View::ScreenSaver)
+        view = aura::saver::EffectiveStyle(saver.style) == Style::Image ? View::Image : View::Calendar;
+    const bool media = view == View::Image;
     if (!media)
         media_.Close(setup_screen_);
     if (view != View::Calendar)
@@ -707,16 +701,14 @@ void AvatarDisplay::Tick() {
         LeaveOrb();
         if (purple_pixels_)
             ReleaseCharacter();
-        const auto kind = view == View::Video ? Kind::Video : Kind::Image;
-        const auto revision = aura::saver::Revision(kind);
-        if (loaded_media_ != int(kind) || media_revision_ != revision) {
+        const auto revision = aura::saver::Revision();
+        if (media_revision_ != revision) {
             media_.Close(setup_screen_);
-            loaded_media_ = int(kind);
             media_revision_ = revision;
         }
-        const auto result = media_.Tick(kind);
+        const auto result = revision ? media_.Tick(revision) : aura::saver::Presentation::Failed;
         if (result == aura::saver::Presentation::Visible) {
-            aura::saver::SetActive(view == View::Video ? "video" : "image");
+            aura::saver::SetActive("image");
             return;
         }
         if (result == aura::saver::Presentation::Waiting) {

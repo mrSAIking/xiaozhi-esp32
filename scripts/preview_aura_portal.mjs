@@ -1,6 +1,6 @@
 // Browser-level smoke test and reproducible screenshots using a local Chromium installation.
 import assert from "node:assert/strict";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,8 +17,8 @@ const motion={aura:{...auraDefaults},auron:{...auronDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
-  saver:{enabled:true,style:0,loop:true,quality:1,fps:5,jpeg:48,active:"ai",
-    image:{capacity:94208,bytes:0,revision:0},video:{capacity:684032,bytes:0,revision:0}},
+  saver:{enabled:true,style:0,jpeg:48,active:"ai",
+    image:{capacity:94208,bytes:0,revision:0}},
   timer:{status:"inactive",running:false,duration_seconds:0,remaining_seconds:0,alarm_seconds:10,animate:true},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
@@ -55,13 +55,13 @@ function keyStatus(on, token) {
 }
 const results=[{name:"London",state:"England",country:"GB",lat:51.5073,lon:-0.1276},
   {name:"London",state:"Ontario",country:"CA",lat:42.9849,lon:-81.2453}];
-const uploaded=new Map();
+let uploaded=null;
 let rejectMedia=false;
 const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
   if (route === "/aura-media") {
-    const query=new URL(req.url,"http://localhost").searchParams, kind=query.get("kind"), slot=snapshot.saver[kind];
-    assert.ok(["image","video"].includes(kind));
+    const query=new URL(req.url,"http://localhost").searchParams, slot=snapshot.saver.image;
+    if(query.get("kind")!=="image"){res.writeHead(404);return res.end();}
     if(req.method==="POST") {
       assert.equal(req.headers["x-aura-request"],"1");
       assert.equal(req.headers["content-type"],"application/octet-stream");
@@ -72,29 +72,24 @@ const server = createServer(async (req, res) => {
       assert.ok(encoded.length<=slot.capacity);
       const [w,h,fps,count]=[4,6,8,10].map(i=>encoded.readUInt16LE(i));
       const duration=encoded.readUInt32LE(12);
-      if(kind==="image")assert.deepEqual([w,h,fps,count,duration],[320,480,0,1,0]);
-      else assert.deepEqual([w,h,fps,count,duration],[240,360,5,10,2000]);
-      let pos=16+4*count;
-      const first=encoded.subarray(pos,pos+encoded.readUInt32LE(16));
-      for(let i=0;i<count;i++) {
-        const bytes=encoded.readUInt32LE(16+i*4);
-        assert.equal(encoded.readUInt16BE(pos),0xffd8);
-        assert.equal(encoded.readUInt16BE(pos+bytes-2),0xffd9);
-        pos+=bytes;
-      }
-      assert.equal(pos,encoded.length);
+      assert.deepEqual([w,h,fps,count,duration],[320,480,0,1,0]);
+      const first=encoded.subarray(20);
+      assert.equal(first.length,encoded.readUInt32LE(16));
+      assert.equal(first.readUInt16BE(0),0xffd8);
+      assert.equal(first.readUInt16BE(first.length-2),0xffd9);
       if(rejectMedia) {res.writeHead(503,{"Content-Type":"text/plain"});return res.end("Upload interrupted");}
       Object.assign(slot,{bytes:encoded.length,revision:slot.revision+1});
-      uploaded.set(kind,{encoded,first});
-      await writeFile(path.join(previewOutput,"saver-"+kind+"-encoded.aura"),encoded);
+      uploaded={encoded,first};
+      await writeFile(path.join(previewOutput,"saver-image-encoded.aura"),encoded);
       res.writeHead(200,{"Content-Type":"application/json"});return res.end("{}");
     }
     if(req.method==="DELETE") {
       assert.equal(req.headers["x-aura-request"],"1");
-      uploaded.delete(kind);slot.bytes=0;++slot.revision;
+      uploaded=null;slot.bytes=0;++slot.revision;
+      if(snapshot.saver.active==="image")snapshot.saver.active="calendar";
       res.writeHead(200,{"Content-Type":"application/json"});return res.end("{}");
     }
-    const media=uploaded.get(kind);
+    const media=uploaded;
     if(!media){res.writeHead(404);return res.end();}
     const thumbnail=query.has("preview");
     res.writeHead(200,{"Content-Type":thumbnail?"image/jpeg":"application/octet-stream"});
@@ -134,8 +129,7 @@ const server = createServer(async (req, res) => {
       }
       if(p.action==="saver_show"){
         assert.equal(snapshot.saver.enabled,true);
-        const requested=["calendar","video","image"][snapshot.saver.style];
-        snapshot.saver.active=uploaded.has(requested)?requested:"calendar";
+        snapshot.saver.active=snapshot.saver.style===2 && uploaded?"image":"calendar";
       }
       if (p.action === "calendar") {
         const {enabled,sync,night,h24}=p;
@@ -477,6 +471,9 @@ try {
     }
     await dimensions(...modes[0]);
   };
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-saver] strong')].map(e=>e.textContent)"),
+    ["Calendar Showcase","Custom Image"]);
+  assert.equal(await evaluate("document.querySelector('#saverTrim,#saverFps,#saverPlay')"),null);
   await captureSaver("main");
   await evaluate("document.querySelector('[data-saver=\"2\"]').click()");
   const addImage="async (bad=false) => {"+
@@ -502,38 +499,27 @@ try {
   rejectMedia=true;
   await click("saverUpload");
   await until("$('saverProgressText').textContent.includes('Upload interrupted')");
-  assert.equal(uploaded.has("image"),false);
+  assert.equal(uploaded,null);
   rejectMedia=false;
   await click("saverUpload");
   await until("state.saver.image.bytes && state.saver.active==='image' && !saverBusy");
-  const backup=await evaluate("fetch(saverRoute('image')).then(r=>r.arrayBuffer()).then(b=>b.byteLength)");
-  assert.equal(backup,uploaded.get("image").encoded.length);
+  const backup=await evaluate("fetch(saverRoute()).then(r=>r.arrayBuffer()).then(b=>b.byteLength)");
+  assert.equal(backup,uploaded.encoded.length);
+  assert.equal(await evaluate("fetch('/aura-media?kind=video').then(r=>r.status)"),404);
   await openDashboard("project-aura.local");
   await evaluate("page('calendar')");
   await until("saverStyle===2 && $('saverStored').complete && $('saverStored').naturalWidth===320");
 
-  await evaluate("document.querySelector('[data-saver=\"1\"]').click()");
-  const movie=path.resolve(previewOutput,"fixture.webm");
-  execFileSync(process.env.FFMPEG || "ffmpeg",["-loglevel","error","-y","-f","lavfi","-i",
-      "testsrc2=size=480x320:rate=10","-t","3","-an","-c:v","libvpx","-b:v","70k",movie]);
-  const videoBase64=(await readFile(movie)).toString("base64");
-  await rm(movie);
-  await evaluate("(()=>{const bytes=Uint8Array.from(atob("+JSON.stringify(videoBase64)+"),c=>c.charCodeAt(0));"+
-    "const dt=new DataTransfer();dt.items.add(new File([bytes],'motion.webm',{type:'video/webm'}));"+
-    "$('saverFile').files=dt.files;$('saverFile').dispatchEvent(new Event('change'));})()");
-  await until("saverSource instanceof HTMLVideoElement && !$('saverTrim').hidden");
-  await evaluate("$('saverEnd').max=90;$('saverEnd').value=61;updateSaverEstimate()");
-  await until("$('saverUpload').disabled && $('saverEstimate').textContent.includes('60 seconds')");
-  await evaluate("$('saverEnd').max=3;$('saverEnd').value=2.5;$('saverStart').value=.5;updateSaverEstimate();previewSaverAt(.5)");
-  await until("!$('saverUpload').disabled && $('saverDuration').textContent.includes('2.00 s selected') && $('saverEstimate').textContent.includes('240 × 360')");
-  await captureSaver("video");
-  await click("saverUpload");
-  await until("state.saver.video.bytes && state.saver.active==='video' && !saverBusy");
-  assert.ok(uploaded.has("image") && uploaded.has("video"));
+  const backupBytes=[...uploaded.encoded];
   await evaluate("window.confirm=()=>true");
   await click("saverDelete");
-  await until("state.saver.video.bytes===0");
-  assert.ok(uploaded.has("image") && !uploaded.has("video"));
+  await until("!state.saver.image.bytes && state.saver.active==='calendar'");
+  assert.equal(uploaded,null);
+  await evaluate("(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from("+
+    JSON.stringify(backupBytes)+")],'wallpaper.aura'));"+
+    "$('saverBackup').files=dt.files;$('saverBackup').dispatchEvent(new Event('change'));})()");
+  await until("state.saver.image.bytes && state.saver.active==='image' && !saverBusy");
+  assert.deepEqual([...uploaded.encoded],backupBytes);
   snapshot.saver={...snapshot.saver,style:0,active:"ai"};
   snapshot.calendar={enabled:true,sync:true,night:false,h24:false,showing:false};
   snapshot.clock=oldClock;
