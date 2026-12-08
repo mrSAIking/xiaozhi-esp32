@@ -91,7 +91,6 @@ struct Board { static Board& GetInstance(){static Board b;return b;} Board* GetD
 struct Application {
  State state=kDeviceStateSpeaking; bool aborted=false,pending_listening_start_=true;
  void* activation_task_handle_=nullptr;
- bool activation_network_ready_=false;
  int activation_retry_tick_=0;
  Audio audio_service_; std::unique_ptr<Protocol> protocol_=std::make_unique<Protocol>();
  static Application& GetInstance(){static Application a;return a;}
@@ -159,8 +158,8 @@ int main(){
  assert(b.init_calls==1 && !w.ap && w.starts==4);
  app.state=kDeviceStateActivating;app.activation_task_handle_=&app;
  assert(!app.PrepareForWifiSettings());
- app.activation_task_handle_=nullptr;app.activation_retry_tick_=5;app.activation_network_ready_=true;
- assert(app.PrepareForWifiSettings() && !app.activation_retry_tick_ && !app.activation_network_ready_);
+ app.activation_task_handle_=nullptr;app.activation_retry_tick_=5;
+ assert(app.PrepareForWifiSettings() && !app.activation_retry_tick_);
 }
 '''
         build_and_run(source)

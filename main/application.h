@@ -177,7 +177,6 @@ private:
     std::atomic<CloudLink> cloud_link_{CloudLink::Waiting};
     std::atomic<uint32_t> orb_wake_ms_{0}, orb_transcript_ms_{0};
     bool finish_voice_turn_ = false;  // Main loop owns conversation transitions.
-    bool activation_network_ready_ = false;
     int activation_retry_tick_ = 0;
     void PollActivationRetry();
 #endif

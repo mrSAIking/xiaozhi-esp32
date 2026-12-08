@@ -139,6 +139,7 @@ struct WifiStation {
 namespace Lang::Strings {const char* VERSION="Version",*STANDBY="Standby";}
 namespace Lang::Sounds {int OGG_SUCCESS=1;}
 namespace SystemInfo {void PrintHeapStats(){}}
+namespace aura {bool online=false;bool IsOnline(){return online;}}
 enum class PowerSaveLevel {LOW_POWER};
 struct Board {
  static Board& GetInstance(){static Board b;return b;} Board* GetDisplay(){return this;}
@@ -163,7 +164,6 @@ struct Application {
  void Schedule(std::function<void()> f){f();}DeviceState GetDeviceState(){return state;}
  void SetDeviceState(DeviceState s){state=s;if(s==kDeviceStateIdle) Idle();}
  int clock_ticks_=0,activation_retry_tick_=0;
- bool activation_network_ready_=false;
  void HandleNetworkConnectedEvent();void HandleActivationDoneEvent();void Idle();
  void PollActivationRetry();
  void ActivationTask(){++activations;ota_=std::make_unique<Ota>();HandleActivationDoneEvent();}
@@ -179,7 +179,7 @@ struct Application {
         source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}"
         source += r"""
 int main(){
- Application app; WifiStation station; station.on_connected_=[&](auto){app.HandleNetworkConnectedEvent();};
+ Application app; WifiStation station; station.on_connected_=[&](auto){aura::online=true;app.HandleNetworkConnectedEvent();};
  ip_event_got_ip_t event{nullptr,{{42}}};
  station.IpEventHandler(&station,0,0,&event);assert(app.activations==0);
  event.esp_netif=&station;event.ip_info.ip.addr=0;
@@ -189,9 +189,9 @@ int main(){
  assert(app.state==kDeviceStateActivating && app.activations==0 && !app.activation_task_handle_);
  ++app.clock_ticks_;
  app.PollActivationRetry();assert(app.activations==0);
- fail_activation_task=false;app.activation_network_ready_=false;app.clock_ticks_=10;
+ fail_activation_task=false;aura::online=false;app.clock_ticks_=10;
  app.PollActivationRetry();assert(app.activations==0);
- app.activation_network_ready_=true;app.PollActivationRetry();
+ aura::online=true;app.PollActivationRetry();
  assert(station.was_connected_ && app.activations==1 && app.state==kDeviceStateIdle);
  assert(app.audio_service_.wake && !app.audio_service_.mic && Board::GetInstance().status=="Standby");
 }

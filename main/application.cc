@@ -1,6 +1,7 @@
 #include "application.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_music.h"
+#include "aura_service.h"
 #include "aura_voice.h"
 #include "aura_timer.h"
 #include "voice_policy.h"
@@ -370,9 +371,6 @@ void Application::HandleNetworkConnectedEvent() {
     ESP_LOGI(TAG, "Network connected");
     auto state = GetDeviceState();
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    activation_network_ready_ = true;
-#endif
     if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         || (state == kDeviceStateIdle && !protocol_)
@@ -412,16 +410,15 @@ void Application::HandleNetworkConnectedEvent() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 void Application::PollActivationRetry() {
     const auto state = GetDeviceState();
-    if (activation_network_ready_ && activation_retry_tick_ != 0 && clock_ticks_ >= activation_retry_tick_ &&
+    // Disconnect and connect bits can be coalesced in one application-loop pass.
+    // Consult the current station status rather than the last dispatched bit.
+    if (activation_retry_tick_ != 0 && clock_ticks_ >= activation_retry_tick_ && aura::IsOnline() &&
         (state == kDeviceStateActivating || (state == kDeviceStateIdle && !protocol_)))
         HandleNetworkConnectedEvent();
 }
 #endif
 
 void Application::HandleNetworkDisconnectedEvent() {
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    activation_network_ready_ = false;
-#endif
     Board::GetInstance().GetDisplay()->CancelConversationText();
     // Close current conversation when network disconnected
     auto state = GetDeviceState();
@@ -1718,7 +1715,6 @@ bool Application::PrepareForWifiSettings() {
     if (state == kDeviceStateStarting) return true;
     if (state == kDeviceStateActivating && !activation_task_handle_) {
         activation_retry_tick_ = 0;
-        activation_network_ready_ = false;
         return true;
     }
     if (state != kDeviceStateIdle && state != kDeviceStateListening && state != kDeviceStateSpeaking &&
