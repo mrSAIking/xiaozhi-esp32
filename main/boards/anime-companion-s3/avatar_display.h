@@ -42,6 +42,9 @@ public:
     void SetConversationText(const char* role, const char* content) override;
     void FinishConversationText() override;
     void CancelConversationText() override;
+    void SetConversationState(DeviceState state) override { conversation_ui_ = state; }
+    // The custom screens render their own status and overlays.
+    void UpdateStatusBar(bool = false) override {}
     void ConnectingWifi();
     void ShowProvisioning();
     void SetStatus(const char* status) override;
@@ -81,6 +84,7 @@ private:
     void Patch(const avatar::Rect& rect, int offset);
     avatar::CharacterRequest RequestedCharacter() const;
     bool EnsureFramebuffer();
+    void ReleaseFramebuffer();
     bool LoadMode(int selected, bool white, int64_t ms);
     void ReleaseCharacter();
     bool Invalidate(const avatar::Rect& rect);
@@ -103,6 +107,7 @@ private:
     Ili9488 panel_driver_;
     lv_obj_t *boot_screen_ = nullptr, *boot_status_ = nullptr, *boot_fill_ = nullptr;
     DeviceState startup_state_ = kDeviceStateUnknown;
+    std::atomic<DeviceState> conversation_ui_{kDeviceStateUnknown};
     int64_t startup_state_ms_ = 0;
     bool startup_wait_logged_ = false;
     bool recovery_ = false, activation_prompt_ = false;

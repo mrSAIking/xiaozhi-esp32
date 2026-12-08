@@ -184,6 +184,8 @@ esp_err_t Api(httpd_req_t* r) {
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver_show")) {
             if (!aura::timer::Select(aura::timer::View::ScreenSaver))
                 error = "Enable Screen Saver before opening it";
+            else
+                Application::GetInstance().ShowAuraDisplayFromDashboard();
         } else if (cJSON_IsString(action) && !strncmp(action->valuestring, "timer_", 6))
             error = aura::timer::Command(j);
         else

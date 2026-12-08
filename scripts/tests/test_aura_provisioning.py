@@ -145,7 +145,7 @@ struct Board {
  static Board& GetInstance(){static Board b;return b;} Board* GetDisplay(){return this;}
  std::string status="Settings";void UpdateStatusBar(bool){}void ShowNotification(const char*){}
  void SetChatMessage(const char*,const char*){}void SetPowerSaveLevel(PowerSaveLevel){}
- void SetStatus(const char* s){status=s;}void ClearChatMessages(){}void SetEmotion(const char*){}
+ void SetStatus(const char* s){status=s;}void SetConversationState(DeviceState){status="Standby";}void ClearChatMessages(){}void SetEmotion(const char*){}
 };
 struct Ota {bool HasServerTime(){return true;}std::string GetCurrentVersion(){return "2.6.0";}};
 void vTaskDelete(void*){}

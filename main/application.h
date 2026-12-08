@@ -46,6 +46,10 @@ enum AecMode {
     kAecOnServerSide,
 };
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+namespace voice { enum class DisplayAction : uint8_t; }
+#endif
+
 class Application {
 public:
     static Application& GetInstance() {
@@ -141,6 +145,9 @@ public:
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     void PrepareMusic(bool interrupted = false);
     bool PrepareForWifiSettings();  // application task only
+    void ShowAuraDisplayFromDashboard();
+    bool AuraDisplayActionAcknowledged(voice::DisplayAction action) const;
+    void ConfirmAuraDisplayAction(voice::DisplayAction action);
 #endif
 
 private:
@@ -173,10 +180,16 @@ private:
     bool play_popup_on_listening_ = false;  // Flag to play popup sound after state changes to listening
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     void EndAuraConversation();
+    void ResetAuraDisplayAction();
+    bool HandleAuraDisplayTranscript(std::string_view text);
+    void PlayAuraLocalReply();
+    void PollAuraReply();
     std::atomic<bool> local_ack_{false};
     std::atomic<CloudLink> cloud_link_{CloudLink::Waiting};
     std::atomic<uint32_t> orb_wake_ms_{0}, orb_transcript_ms_{0};
     bool finish_voice_turn_ = false;  // Main loop owns conversation transitions.
+    voice::DisplayAction aura_display_action_{};
+    int64_t aura_display_action_expires_ = 0;
     int activation_retry_tick_ = 0;
     void PollActivationRetry();
 #endif

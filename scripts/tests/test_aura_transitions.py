@@ -14,16 +14,16 @@ def method(file, signature, end="\n}"):
     return source[start:source.index(end, start) + len(end)]
 
 
-def build_and_run(source):
+def build_and_run(source, standard="17"):
     include = str(ROOT / "main/boards/anime-companion-s3")
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "test.cc"
         exe = Path(tmp) / "host-test.exe"
         src.write_text(source, encoding="utf-8")
         if shutil.which("c++"):
-            args = ["c++", "-std=c++17", "-I" + include, str(src), "-o", str(exe)]
+            args = ["c++", "-std=c++" + standard, "-I" + include, str(src), "-o", str(exe)]
         else:
-            args = ["cl", "/nologo", "/EHsc", "/std:c++17", "/I" + include, str(src), "/Fe:" + str(exe)]
+            args = ["cl", "/nologo", "/EHsc", "/std:c++" + standard, "/I" + include, str(src), "/Fe:" + str(exe)]
         subprocess.run(args, cwd=tmp, check=True)
         subprocess.run([str(exe)], check=True, timeout=10)
 

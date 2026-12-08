@@ -1,0 +1,168 @@
+"""Run the Aura conversation and display handoff with deterministic protocol and audio doubles."""
+import shutil
+import unittest
+
+from test_aura_transitions import build_and_run, method
+
+SOURCE = "main/application.cc"
+
+
+@unittest.skipUnless(shutil.which("c++") or shutil.which("cl"), "requires a host C++ compiler")
+class AuraConversation(unittest.TestCase):
+    def test_voice_and_boot_handoff_across_all_visuals(self):
+        source = r"""
+#include <atomic>
+#include <cassert>
+#include <functional>
+#include <string>
+#include "display_intent.h"
+#include "timer_model.h"
+#include "../../device_state.h"
+#define CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 1
+#define ESP_LOGI(...)
+#define ESP_LOGE(...)
+#define ESP_LOGW(...)
+constexpr int kAbortReasonNone=0;
+int64_t now=1;
+int64_t esp_timer_get_time(){return now;}
+enum class PowerSaveLevel { PERFORMANCE };
+enum ListeningMode { kListeningModeAutoStop,kListeningModeManualStop };
+namespace voice { bool single=false,ack=true; bool Acknowledge(){return ack;}bool SingleTurn(){return single;} }
+namespace Lang::Strings {const char* STANDBY="Standby";}
+struct Board {
+    int visual=0, statuses=0, finished=0;
+    static Board& GetInstance(){static Board board;return board;}
+    Board* GetDisplay(){return this;}
+    void SetPowerSaveLevel(PowerSaveLevel){}
+    void SetConversationState(DeviceState){++statuses;}
+    void FinishConversationText(){++finished;}
+};
+struct Protocol {
+    bool open=false, can_open=true;
+    int starts=0, stops=0, closes=0;
+    bool IsAudioChannelOpened(){return open;}
+    bool OpenAudioChannel(){return open=can_open;}
+    void CloseAudioChannel(){open=false;++closes;}
+    void SendStartListening(ListeningMode){++starts;}
+    void SendStopListening(){++stops;}
+};
+struct Audio {
+    bool processor=false,wake=false,drained=true,idle=true,available=true;
+    void EnableVoiceProcessing(bool enable){processor=enable&&available;}
+    void EnableWakeWordDetection(bool enable){wake=enable;}
+    void EnableAudioTesting(bool){}
+    bool IsWakeWordRunning()const{return wake;}
+    bool IsAudioProcessorRunning()const{return processor;}
+    bool IsPlaybackIdle()const{return idle;}
+    bool SpeakerDrained()const{return drained;}
+    void ResetDecoder(){}
+    void PlaySound(int){}
+};
+namespace aura::timer {
+    Controller timer;
+    bool Start(int seconds){return timer.Start(seconds, now);}
+    bool Select(View view){return timer.SetView(view,now);}
+    void OnWake(){timer.Wake();}
+}
+struct Application {
+    DeviceState state=kDeviceStateIdle;
+    Audio audio_service_; Protocol link,*protocol_=&link;
+    std::atomic<bool> local_ack_{false};
+    bool finish_voice_turn_=false,pending_listening_start_=false,aborted_=false,play_popup_on_listening_=false;
+    std::string last_error_message_;
+    ListeningMode listening_mode_=kListeningModeAutoStop;
+    voice::DisplayAction aura_display_action_{};
+    int64_t aura_display_action_expires_=0;
+    int playback_count=0;
+    DeviceState GetDeviceState()const{return state;}
+    void Idle();
+    bool SetDeviceState(DeviceState value){
+        const auto old=state;state=value;
+        if(old==value)return true;
+        if(value==kDeviceStateIdle)Idle();
+        if(value==kDeviceStateSpeaking&&local_ack_)PlayAuraLocalReply();
+        return true;
+    }
+    void SetListeningMode(ListeningMode mode){listening_mode_=mode;SetDeviceState(kDeviceStateListening);StartListeningAudio();}
+    ListeningMode GetDefaultListeningMode()const{return kListeningModeAutoStop;}
+    void ConfigureWakeWordForListening(){audio_service_.EnableWakeWordDetection(false);}
+    void Schedule(std::function<void()> f){f();}
+    void StopNotification(){SetDeviceState(kDeviceStateIdle);}
+    void AbortSpeaking(int){aborted_=true;}
+    void PlaySound(int){}
+    void PlayAuraLocalReply(){
+        ++playback_count;audio_service_.EnableVoiceProcessing(false);
+        audio_service_.EnableWakeWordDetection(false);finish_voice_turn_=true;
+        audio_service_.idle=audio_service_.drained=false;
+    }
+    void HandleToggleChatEvent();void ContinueOpenAudioChannel(ListeningMode);
+    void BeginWakeWordInvoke(const std::string&);void ContinueWakeWordInvoke(const std::string&);
+    void StartListeningAudio();void EndAuraConversation();
+    void ResetAuraDisplayAction(); bool HandleAuraDisplayTranscript(std::string_view);
+    bool AuraDisplayActionAcknowledged(voice::DisplayAction)const;
+    void ShowAuraDisplayFromDashboard();void ConfirmAuraDisplayAction(voice::DisplayAction);void PollAuraReply();
+};
+namespace Lang::Sounds {const int OGG_POPUP=1;}
+"""
+        for signature in (
+            "void Application::HandleToggleChatEvent()",
+            "void Application::ContinueOpenAudioChannel(",
+            "void Application::BeginWakeWordInvoke(",
+            "void Application::ContinueWakeWordInvoke(",
+            "void Application::StartListeningAudio()",
+            "void Application::ResetAuraDisplayAction()",
+            "bool Application::AuraDisplayActionAcknowledged(",
+            "bool Application::HandleAuraDisplayTranscript(",
+            "void Application::ShowAuraDisplayFromDashboard()",
+            "void Application::ConfirmAuraDisplayAction(",
+            "void Application::PollAuraReply()",
+            "void Application::EndAuraConversation()",
+        ):
+            source += method(SOURCE, signature) + "\n"
+        changed = method(SOURCE, "void Application::HandleStateChangedEvent()")
+        idle = changed.split("case kDeviceStateIdle:",1)[1].split("            break;",1)[0]
+        source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}\n"
+        source += r"""
+int main(){
+    using namespace aura::timer;
+    for (int visual=0;visual<3;++visual){
+        timer={};Application app;app.Idle(); Board::GetInstance().visual=visual;
+        assert(Visible(timer.Read(now),true,true)==View::Ai && app.audio_service_.wake);
+        assert(Select(View::Image));
+        app.BeginWakeWordInvoke("Hey Kira");
+        assert(app.state==kDeviceStateSpeaking && !app.audio_service_.processor && timer.Read(now).view==View::Ai);
+        app.audio_service_.idle=true;app.PollAuraReply();assert(app.state==kDeviceStateSpeaking);
+        app.audio_service_.drained=true;app.PollAuraReply();
+        assert(app.state==kDeviceStateListening && app.audio_service_.processor);
+        assert(app.HandleAuraDisplayTranscript("Set a timer for 5 minutes."));
+        assert(timer.Read(now).original==300 && app.playback_count==2);
+        assert(app.AuraDisplayActionAcknowledged(voice::DisplayAction::Timer));
+        assert(Visible(timer.Read(now),false,true)==View::Ai);
+        app.audio_service_.idle=app.audio_service_.drained=true; app.PollAuraReply();
+        assert(app.state==kDeviceStateIdle && !app.audio_service_.processor && app.audio_service_.wake);
+        assert(Visible(timer.Read(now),true,true)==View::Timer);
+
+        Board::GetInstance().visual=(visual+1)%3;app.HandleToggleChatEvent();
+        assert(app.state==kDeviceStateListening && app.audio_service_.processor);
+        assert(!app.AuraDisplayActionAcknowledged(voice::DisplayAction::Timer));
+        assert(timer.Read(now).original==300);
+        assert(app.HandleAuraDisplayTranscript("Open screen saver"));
+        app.audio_service_.idle=app.audio_service_.drained=true;app.PollAuraReply();
+        assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
+        assert(Visible(timer.Read(now),true,true)==View::ScreenSaver && timer.Read(now).original==300);
+        app.HandleToggleChatEvent();assert(timer.Read(now).view==View::Ai);
+        assert(Select(View::Image));app.ShowAuraDisplayFromDashboard();
+        assert(Visible(timer.Read(now),true,true)==View::Image && app.state==kDeviceStateIdle);
+        app.HandleToggleChatEvent();
+        assert(app.HandleAuraDisplayTranscript("Set a timer for 30 seconds"));
+        now+=10000000;app.PollAuraReply();
+        assert(app.state==kDeviceStateIdle && app.audio_service_.wake && timer.Read(now).remaining==20);
+        app.audio_service_.idle=app.audio_service_.drained=true;
+        app.audio_service_.available=false;app.HandleToggleChatEvent();
+        assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
+        app.link.can_open=false;app.BeginWakeWordInvoke("Hey Kira");
+        assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
+    }
+}
+"""
+        build_and_run(source, standard="20")

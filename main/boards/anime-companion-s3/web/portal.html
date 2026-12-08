@@ -285,7 +285,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <label><input id="saverEnabled" class="switch" type="checkbox"> Enable Screen Saver</label>
     <div class="saverChoices" role="group" aria-label="Default Screen Saver">
       <button type="button" class="btn" data-saver="0"><strong>Calendar Showcase</strong><small>Clock and monthly calendar</small></button>
-      <button type="button" class="btn" data-saver="2"><strong>Custom Image</strong><small>Custom wallpaper</small></button>
+      <button type="button" class="btn" data-saver="2"><strong>Custom Image</strong><small id="saverImageSummary">Upload a wallpaper</small></button>
     </div>
     <p id="saverActive" role="status"></p>
     <div class="actions">
@@ -1050,9 +1050,13 @@ function updateSaver(options=state?.saver) {
   $("saverCalendar").hidden=saverStyle!==0;
   $("saverStudio").hidden=saverStyle===0;
   $("saverApply").disabled=!$("saverEnabled").checked;
-  if (!saverStyle) return;
   const slot=options?.image||{};
-  $("saverStorage").textContent=slot.capacity ? saverBytes(slot.capacity)+" image capacity · "+saverBytes(slot.bytes||0)+" saved" : "Image storage is unavailable";
+  $("saverImageSummary").textContent=slot.bytes?"Wallpaper saved":options?.storage_pending?"Checking image storage…":"Upload a wallpaper";
+  if (!saverStyle) return;
+  $("saverStorage").textContent=slot.capacity ? saverBytes(slot.capacity)+" image capacity · "+saverBytes(slot.bytes||0)+" saved" :
+    options?.storage_pending?"Checking saved image after startup…":"Image storage is unavailable";
+  $("saverUpload").disabled=!slot.capacity;
+  $("saverBackup").disabled=!slot.capacity;
   $("saverStored").hidden=Boolean(saverSource)||!slot.bytes;
   $("saverEmpty").hidden=Boolean(saverSource)||Boolean(slot.bytes);
   if(slot.bytes) {

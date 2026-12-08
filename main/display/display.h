@@ -3,6 +3,7 @@
 
 #include "emoji_collection.h"
 #include "text_glyph.h"
+#include "device_state.h"
 
 #ifndef CONFIG_USE_EMOTE_MESSAGE_STYLE
 #define HAVE_LVGL 1
@@ -52,6 +53,7 @@ public:
     virtual void SetConversationText(const char* role, const char* content) { SetChatMessage(role,content); }
     virtual void FinishConversationText() {}
     virtual void CancelConversationText() {}
+    virtual void SetConversationState(DeviceState) {}
     // Remove a matching message without clearing newer content, when supported.
     virtual void RemoveChatMessage(const char* role, const char* content) {}
     virtual void ClearChatMessages();

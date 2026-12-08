@@ -464,11 +464,9 @@ private:
                             const auto timer = aura::timer::Status();
                             const bool calendar_view = aura::timer::IsSaver(timer.view) &&
                                 timer.state != aura::timer::Phase::Completed && allow_calendar;
-                            const bool changing_auxiliary_view = standby ||
-                                (state == kDeviceStateListening && timer.between_turns && !music::active);
                             switch (aura::calendar::NextPress(allow_calendar,
                                                               calendar_view, IsInWifiConfigMode(),
-                                                              changing_auxiliary_view)) {
+                                                              standby)) {
                                 case Press::ShowCalendar:
                                     aura::timer::Select(View::ScreenSaver);
                                     break;

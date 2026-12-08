@@ -344,6 +344,22 @@ void AvatarDisplay::ReleaseCharacter() {
     current_mode_ = avatar::kNoCharacter;
 }
 
+void AvatarDisplay::ReleaseFramebuffer() {
+    if (!frame_) return;
+    if (lv_screen_active() == avatar_screen_)
+        lv_screen_load(setup_screen_);
+    lv_obj_delete(avatar_screen_);
+    lv_image_cache_drop(&descriptor_);
+    descriptor_.data = nullptr;
+    heap_caps_free(frame_);
+    frame_ = nullptr;
+    avatar_screen_ = image_ = dot_ = caption_bar_ = caption_label_ = nullptr;
+    caption_font_.reset();
+    opacity_ = ink_opacity_ = -1;
+    caption_x_ = 0;
+    listening_ = false;
+}
+
 bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
     const auto slice = avatar::CharacterPixels(selected, white);
     if (!slice.bank || !frame_ || asset_state_.load() != AssetState::Ready)
@@ -596,6 +612,21 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, bool listening, bool active) {
 void AvatarDisplay::Tick() {
     auto& app = Application::GetInstance();
     const auto state = app.GetDeviceState();
+    // The application advances audio state without waiting for an SPI refresh.
+    const auto ui = conversation_ui_.exchange(kDeviceStateUnknown);
+    if (ui == state) {
+        switch (ui) {
+            case kDeviceStateIdle:
+                SetStatus(Lang::Strings::STANDBY);
+                ClearChatMessages();
+                break;
+            case kDeviceStateConnecting: SetStatus(Lang::Strings::CONNECTING); break;
+            case kDeviceStateListening: SetStatus(Lang::Strings::LISTENING); break;
+            case kDeviceStateSpeaking:
+            case kDeviceStateNotifying: SetStatus(Lang::Strings::SPEAKING); break;
+            default: break;
+        }
+    }
     const auto now_us = esp_timer_get_time();
     const int64_t ms = now_us / 1000;
     if (volume_until_ && ms >= volume_until_) {
@@ -661,11 +692,9 @@ void AvatarDisplay::Tick() {
     using aura::timer::View;
     const bool available = !recovery_ && !activation_prompt_ && !music::active;
     const bool standby = available && state == kDeviceStateIdle && !app.IsListeningStartPending();
-    const bool quiet_listening = available && state == kDeviceStateListening &&
-                                 !app.IsListeningStartPending() && !app.IsVoiceDetected();
     const auto timer = aura::timer::Status();
     const auto saver = aura::saver::Current();
-    auto view = aura::timer::Visible(timer, standby, quiet_listening, saver.enabled);
+    auto view = aura::timer::Visible(timer, standby, saver.enabled);
     using aura::saver::Style;
     if (view == View::ScreenSaver)
         view = aura::saver::EffectiveStyle(saver.style) == Style::Image ? View::Image : View::Calendar;
@@ -697,10 +726,11 @@ void AvatarDisplay::Tick() {
         ESP_LOGW("AuraTimer", "Timer screen allocation failed");
         ShowNotification("Timer display unavailable", 3000);
     }
-    if (media && assets == AssetState::Ready) {
+    if (media) {
         LeaveOrb();
         if (purple_pixels_)
             ReleaseCharacter();
+        ReleaseFramebuffer();
         const auto revision = aura::saver::Revision();
         if (media_revision_ != revision) {
             media_.Close(setup_screen_);

@@ -137,8 +137,9 @@ int main() {
     assert(controller.SetView(View::Image,10));
     assert(controller.TryAlarm(20*aura::timer::kSecond,true,5) == aura::timer::Alarm::Chime);
 
+    assert(StoragePending());
     InitStorage();
-    assert(!StorageAvailable());
+    assert(!StoragePending() && !StorageAvailable());
     Put(flash,0,1,4);
     Put(flash,8,kFirmwareLimit,4);
     InitStorage();

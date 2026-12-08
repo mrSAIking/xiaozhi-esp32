@@ -9,6 +9,7 @@ struct Stored {
 void InitStorage();
 void RetireLegacyClip();
 bool StorageAvailable();
+bool StoragePending();
 uint32_t Revision();
 Stored StoredInfo();
 const char* SaveImage(const uint8_t* bytes, size_t size);

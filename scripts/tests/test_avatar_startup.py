@@ -41,6 +41,9 @@ class AvatarStartupTests(unittest.TestCase):
         tick = definition(DISPLAY.read_text(encoding="utf-8"), "void AvatarDisplay::Tick()")
         self.assertLess(tick.index("avatar::StartupScreen("), tick.index("aura::timer::Status()"))
         self.assertLess(tick.index("avatar::StartupScreen("), tick.index("media_.Tick(revision)"))
+        image = tick[tick.index("    if (media) {"):tick.index("    if (view == View::Calendar) {")]
+        self.assertLess(image.index("ReleaseFramebuffer()"), image.index("media_.Tick(revision)"))
+        self.assertNotIn("AssetState::Ready", image)
 
 
     def test_execute_startup_selection_and_framebuffer_allocation(self):

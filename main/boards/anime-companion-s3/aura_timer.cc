@@ -1,6 +1,7 @@
 #include "aura_timer.h"
 
 #include "application.h"
+#include "display_intent.h"
 #include "calendar_settings.h"
 #include "saver_settings.h"
 #include "saver_store.h"
@@ -26,14 +27,6 @@ std::atomic<uint32_t> preferences{kPreferenceVersion | kAnimating | kDefaultAlar
 AudioService& Audio() { return Application::GetInstance().GetAudioService(); }
 
 int AlarmDuration() { return preferences.load() & kDurationMask; }
-
-bool Start(int duration) {
-    std::lock_guard lock(mutex);
-    if (!timer.Start(duration, esp_timer_get_time()))
-        return false;
-    Audio().StopTimerChime();
-    return true;
-}
 
 bool Cancel() {
     std::lock_guard lock(mutex);
@@ -119,6 +112,14 @@ void Init() {
         preferences.store(word);
 }
 
+bool Start(int duration) {
+    std::lock_guard lock(mutex);
+    if (!timer.Start(duration, esp_timer_get_time()))
+        return false;
+    Audio().StopTimerChime();
+    return true;
+}
+
 Snapshot Status() {
     std::lock_guard lock(mutex);
     return timer.Read(esp_timer_get_time());
@@ -138,16 +139,6 @@ void OnWake() {
     std::lock_guard lock(mutex);
     timer.Wake();
     Audio().StopTimerChime();
-}
-
-void OnReplyDrained() {
-    std::lock_guard lock(mutex);
-    timer.ReplyDrained();
-}
-
-void OnVoiceActivity() {
-    std::lock_guard lock(mutex);
-    timer.VoiceActivity();
 }
 
 bool Dismiss() {
@@ -192,8 +183,10 @@ const char* Command(const cJSON* input) {
         return "Invalid timer action";
     const std::string_view name(action->valuestring);
     if (name == "timer_start") {
-        return Start(Integer(cJSON_GetObjectItemCaseSensitive(input, "duration_seconds"))) ?
-            nullptr : "Timer duration must be a whole number of seconds from 1 to 3600";
+        if (!Start(Integer(cJSON_GetObjectItemCaseSensitive(input, "duration_seconds"))))
+            return "Timer duration must be a whole number of seconds from 1 to 3600";
+        Application::GetInstance().ShowAuraDisplayFromDashboard();
+        return nullptr;
     }
     if (name == "timer_cancel") {
         Cancel();
@@ -214,11 +207,15 @@ void RegisterTools() {
     mcp.AddTool("self.timer.start",
         "Start or replace Aura's local countdown and show Timer Mode. Call for set a timer or "
         "start a countdown. Convert spoken hours and minutes to total seconds (half an hour is 1800). "
-        "Confirm only after success.",
+        "Call the tool before answering. Aura gives a short local confirmation and returns to standby.",
         PropertyList({Property("duration_seconds", kPropertyTypeInteger, 1, kMaxDuration)}),
         [](const PropertyList& props) -> ToolResult {
-            if (!Start(props["duration_seconds"].value<int>()))
-                return std::unexpected("Timer duration must be between 1 second and 1 hour");
+            auto& app = Application::GetInstance();
+            if (!app.AuraDisplayActionAcknowledged(voice::DisplayAction::Timer)) {
+                if (!Start(props["duration_seconds"].value<int>()))
+                    return std::unexpected("Timer duration must be between 1 second and 1 hour");
+                app.ConfirmAuraDisplayAction(voice::DisplayAction::Timer);
+            }
             return Report();
         });
     mcp.AddTool("self.timer.cancel",
@@ -235,7 +232,8 @@ void RegisterTools() {
     mcp.AddTool("self.display.set_mode",
         "Switch Aura's screen. Modes: ai (selected character or Orb), calendar (clock), "
         "screensaver (saved default), image (wallpaper), timer "
-        "(existing countdown). Temporarily changing the screen keeps the saved Screen Saver.",
+        "(existing countdown). Call this tool for requests to show or turn on the screen saver. "
+        "Aura confirms the screen saver locally and returns to standby. The saved default stays in effect.",
         PropertyList({Property("mode", kPropertyTypeString).SetMaxLength(11)}),
         [](const PropertyList& props) -> ToolResult {
             const auto mode = props["mode"].value<std::string>();
@@ -246,6 +244,9 @@ void RegisterTools() {
             else if (mode == "timer") view = View::Timer;
             else if (mode != "ai")
                 return std::unexpected("Choose ai, calendar, screensaver, image or timer");
+            auto& app = Application::GetInstance();
+            if (IsSaver(view) && app.AuraDisplayActionAcknowledged(voice::DisplayAction::Saver))
+                return Report();
             if (!Select(view)) {
                 if (IsSaver(view) && !saver::Current().enabled)
                     return std::unexpected("Screen Saver is disabled in the dashboard");
@@ -255,6 +256,8 @@ void RegisterTools() {
                     return std::unexpected("Calendar Showcase is unavailable");
                 return std::unexpected("Start a countdown before opening Timer Mode");
             }
+            if (IsSaver(view))
+                app.ConfirmAuraDisplayAction(voice::DisplayAction::Saver);
             return Report();
         });
 }

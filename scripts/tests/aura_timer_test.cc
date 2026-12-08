@@ -19,10 +19,7 @@ int main() {
     }
     t.Wake();
     assert(t.Read(15*kSecond).view == View::Timer);
-    assert(!t.Read(15*kSecond).between_turns);
     t.SetView(View::Calendar, 20*kSecond);
-    t.ReplyDrained();
-    assert(t.Read(20*kSecond).between_turns);
     assert(t.Read(20*kSecond).remaining == 520);
     assert(t.TryAlarm(540*kSecond, false, 10) == Alarm::None);
     assert(t.TryAlarm(550*kSecond, true, 10) == Alarm::Chime);
@@ -36,20 +33,16 @@ int main() {
 
     assert(!t.SetView(View::Timer, 1));
     assert(t.SetView(View::Calendar, 1));
-    assert(Visible(t.Read(1), true, false, false) == View::Ai);
+    assert(Visible(t.Read(1), true, false) == View::Ai);
     t.Wake();
     assert(t.Read(1).view == View::Ai);
     assert(t.Start(60, 20));
-    assert(Visible(t.Read(20), false, true, true) == View::Ai);
-    t.ReplyDrained();
-    assert(Visible(t.Read(20), false, true, true) == View::Timer);
-    t.VoiceActivity();
-    assert(Visible(t.Read(20), false, true, true) == View::Ai);
-    assert(t.Read(20).wake_from_preview);
+    assert(Visible(t.Read(20), false, true) == View::Ai);
     t.Wake();
-    assert(Visible(t.Read(20), true, false, true) == View::Timer);
+    assert(Visible(t.Read(20), true, true) == View::Timer);
+    assert(Visible(t.Read(60*kSecond+20), true, true) == View::Timer);
     assert(t.Dismiss(60*kSecond+20));
-    assert(Visible(t.Read(60*kSecond+20), true, false, true) == View::Calendar);
+    assert(Visible(t.Read(60*kSecond+20), true, true) == View::Ai);
     assert(!t.Dismiss(60*kSecond+20));
 
     Controller demo;

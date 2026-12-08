@@ -18,6 +18,7 @@ static_assert(kFirmwareLimit + kImageSlot <= kLegacyClipOffset && kLegacyClipSlo
 static_assert(sizeof(Commit) == 16);
 
 std::atomic<const esp_partition_t*> storage{nullptr};
+std::atomic<bool> storage_checked{false};
 std::mutex mutex;
 Stored image{0, 1};
 std::atomic<uint32_t> revision{0};
@@ -114,15 +115,18 @@ void InitStorage() {
         esp_partition_read(p, 0, assets, sizeof(assets)) != ESP_OK ||
         !U32(assets) || !U32(assets+8) || U32(assets+8) > kFirmwareLimit - sizeof(assets)) {
         ESP_LOGW(kTag, "User image unavailable on this flash layout or asset pack");
+        storage_checked = true;
         return;
     }
     RestoreImage(p);
     storage = p;
+    storage_checked = true;
     ESP_LOGI(kTag, "Image slot at 0x%lx, capacity %zu bytes",
              (unsigned long)(kAssetOffset + kFirmwareLimit), kImageCapacity);
 }
 
 bool StorageAvailable() { return storage.load() != nullptr; }
+bool StoragePending() { return !storage_checked.load(); }
 uint32_t Revision() { return StorageAvailable() ? revision.load() : 0; }
 
 Stored StoredInfo() {

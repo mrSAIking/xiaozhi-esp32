@@ -5,6 +5,7 @@
 #include "aura_voice.h"
 #include "aura_timer.h"
 #include "voice_policy.h"
+#include "display_intent.h"
 #endif
 #include "assets.h"
 #include "assets/lang_config.h"
@@ -287,6 +288,9 @@ void Application::Run() {
 
         if (bits & MAIN_EVENT_SEND_AUDIO) {
             while (auto packet = audio_service_.PopPacketFromSendQueue()) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                if (local_ack_) continue;
+#endif
                 if (protocol_ && !protocol_->SendAudio(std::move(packet))) {
                     // Drop the remaining packets. Leaving them in the queue would
                     // stall the Opus codec task (it waits for queue space), which in
@@ -304,10 +308,6 @@ void Application::Run() {
         }
 
         if (bits & MAIN_EVENT_VAD_CHANGE) {
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            if (audio_service_.IsVoiceDetected())
-                aura::timer::OnVoiceActivity();
-#endif
             if (GetDeviceState() == kDeviceStateListening) {
                 auto led = Board::GetInstance().GetLed();
                 led->OnStateChanged();
@@ -348,17 +348,7 @@ void Application::Run() {
             HideStartupWakeWordHint();
         }
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-        if (finish_voice_turn_) {
-            if (GetDeviceState() != kDeviceStateSpeaking) finish_voice_turn_ = false;
-            else if (audio_service_.IsPlaybackIdle() && audio_service_.SpeakerDrained()) {
-                finish_voice_turn_ = false;
-                const bool is_wake_ack = local_ack_.exchange(false);
-                if (!is_wake_ack)
-                    aura::timer::OnReplyDrained();
-                if (is_wake_ack || !voice::SingleTurn()) SetListeningMode(GetDefaultListeningMode());
-                else EndAuraConversation();
-            }
-        }
+        PollAuraReply();
         if (bits & (MAIN_EVENT_CLOCK_TICK | MAIN_EVENT_STATE_CHANGED | MAIN_EVENT_PLAYBACK_DRAINED))
             aura::timer::PollAlarm(GetDeviceState() == kDeviceStateIdle &&
                                   !music::active && !music::speaker_claimed);
@@ -717,10 +707,12 @@ void Application::InitializeProtocol() {
         board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
         Schedule([this]() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            if (!protocol_ || GetDeviceState() == kDeviceStateWifiConfiguring) return;
+            if (!protocol_ || GetDeviceState() == kDeviceStateWifiConfiguring ||
+                protocol_->IsAudioChannelOpened() ||
+                (local_ack_ && aura_display_action_ != voice::DisplayAction::None)) return;
+#else
+            Board::GetInstance().GetDisplay()->SetChatMessage("system", "");
 #endif
-            auto display = Board::GetInstance().GetDisplay();
-            display->SetChatMessage("system", "");
             SetDeviceState(kDeviceStateIdle);
         });
     });
@@ -767,7 +759,7 @@ void Application::InitializeProtocol() {
             });
         } else if (strcmp(type->valuestring, "tts") == 0) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            if(music::speaker_claimed) return;
+            if (music::speaker_claimed || local_ack_) return;
 #endif
             auto state = cJSON_GetObjectItem(root, "state");
             if (!cJSON_IsString(state)) {
@@ -787,6 +779,9 @@ void Application::InitializeProtocol() {
                 });
             } else if (strcmp(state->valuestring, "stop") == 0) {
                 Schedule([this, display]() {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                    if (local_ack_) return;
+#endif
                     display->FinishConversationText();
                     if (GetDeviceState() == kDeviceStateSpeaking) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
@@ -811,6 +806,9 @@ void Application::InitializeProtocol() {
                     ESP_LOGI(TAG, "<< %s", text->valuestring);
                     Schedule([display, message = std::string(text->valuestring),
                               glyphs = std::move(glyphs), bpp]() {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                        if (Application::GetInstance().local_ack_) return;
+#endif
                         display->AddTextGlyphs(glyphs, bpp);
                         display->SetConversationText("assistant", message.c_str());
                     });
@@ -834,14 +832,15 @@ void Application::InitializeProtocol() {
                     return;
                 }
 #endif
-                Schedule([display, message = std::string(text->valuestring),
+                Schedule([this, display, message = std::string(text->valuestring),
                           glyphs = std::move(glyphs), bpp]() {
-                    display->AddTextGlyphs(glyphs, bpp);
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-                    auto& app = Application::GetInstance();
-                    if (app.GetDeviceState() == kDeviceStateListening && !app.IsListeningStartPending())
-                        app.orb_transcript_ms_ = esp_timer_get_time() / 1000;
+                    if (local_ack_ || GetDeviceState() == kDeviceStateIdle) return;
+                    if (HandleAuraDisplayTranscript(message)) return;
+                    if (GetDeviceState() == kDeviceStateListening && !IsListeningStartPending())
+                        orb_transcript_ms_ = esp_timer_get_time() / 1000;
 #endif
+                    display->AddTextGlyphs(glyphs, bpp);
                     display->SetConversationText("user", message.c_str());
                 });
             }
@@ -948,9 +947,13 @@ void Application::DismissAlert() {
     last_error_message_.clear();
     if (GetDeviceState() == kDeviceStateIdle) {
         auto display = Board::GetInstance().GetDisplay();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        display->SetConversationState(kDeviceStateIdle);
+#else
         display->SetStatus(Lang::Strings::STANDBY);
         display->SetEmotion("neutral");
         display->SetChatMessage("system", "");
+#endif
     }
 }
 
@@ -994,6 +997,7 @@ void Application::HandleToggleChatEvent() {
 #endif
     if (state == kDeviceStateIdle) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        ResetAuraDisplayAction();
         aura::timer::OnWake();
 #endif
         ListeningMode mode = GetDefaultListeningMode();
@@ -1056,6 +1060,10 @@ void Application::HandleStartListeningEvent() {
     }
 
     if (state == kDeviceStateIdle) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        ResetAuraDisplayAction();
+        aura::timer::OnWake();
+#endif
         if (!protocol_->IsAudioChannelOpened()) {
             SetDeviceState(kDeviceStateConnecting);
             // Schedule to let the state change be processed first (UI update)
@@ -1105,16 +1113,6 @@ void Application::HandleWakeWordDetectedEvent() {
     }
 #endif
 
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (state == kDeviceStateListening && aura::timer::Status().wake_from_preview) {
-        protocol_->SendStopListening();
-        audio_service_.EnableVoiceProcessing(false);
-        audio_service_.ResetDecoder();
-        SetDeviceState(kDeviceStateIdle);
-        BeginWakeWordInvoke(wake_word);
-        return;
-    }
-#endif
     if (state == kDeviceStateIdle) {
         BeginWakeWordInvoke(wake_word);
     } else if (state == kDeviceStateNotifying) {
@@ -1145,6 +1143,7 @@ void Application::HandleWakeWordDetectedEvent() {
 
 void Application::BeginWakeWordInvoke(const std::string& wake_word) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    ResetAuraDisplayAction();
     aura::timer::OnWake();
 #endif
     // Must run in the main task with the device in idle state
@@ -1240,7 +1239,11 @@ void Application::HandleStateChangedEvent() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
             local_ack_ = false;
             finish_voice_turn_ = false;
-#endif
+            audio_service_.EnableVoiceProcessing(false);
+            audio_service_.EnableWakeWordDetection(true);
+            if (last_error_message_.empty())
+                display->SetConversationState(kDeviceStateIdle);
+#else
             // Keep a just-raised network error visible. SetDeviceState(idle)
             // queues STATE_CHANGED after Alert(), and the idle handler would
             // otherwise wipe the status, emotion, and chat message.
@@ -1252,18 +1255,25 @@ void Application::HandleStateChangedEvent() {
             }
             audio_service_.EnableVoiceProcessing(false);
             audio_service_.EnableWakeWordDetection(true);
+#endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
             ESP_LOGI(TAG,"Standby entered; Hey Kira monitoring %s", audio_service_.IsWakeWordRunning() ? "enabled" : "inactive");
 #endif
             break;
         case kDeviceStateConnecting:
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            display->SetConversationState(kDeviceStateConnecting);
+#else
             display->SetStatus(Lang::Strings::CONNECTING);
             display->SetEmotion("neutral");
             display->SetChatMessage("system", "");
+#endif
             break;
         case kDeviceStateListening:
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
             display->SetStatus(Lang::Strings::LISTENING);
             display->SetEmotion("neutral");
+#endif
 
             // Make sure the audio processor is running
             if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {
@@ -1279,9 +1289,21 @@ void Application::HandleStateChangedEvent() {
             } else {
                 ConfigureWakeWordForListening();
             }
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            display->SetConversationState(kDeviceStateListening);
+#endif
             break;
         case kDeviceStateSpeaking:
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (local_ack_) {
+                PlayAuraLocalReply();
+                display->SetConversationState(kDeviceStateSpeaking);
+                break;
+            }
+            display->SetConversationState(kDeviceStateSpeaking);
+#else
             display->SetStatus(Lang::Strings::SPEAKING);
+#endif
 
             if (listening_mode_ != kListeningModeRealtime) {
                 audio_service_.EnableVoiceProcessing(false);
@@ -1289,17 +1311,6 @@ void Application::HandleStateChangedEvent() {
                 audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());
             }
             audio_service_.ResetDecoder();
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            if (local_ack_) {
-                extern const char ack[] asm("_binary_ack_ogg_start");
-                extern const char end[] asm("_binary_ack_ogg_end");
-                audio_service_.EnableWakeWordDetection(false);
-                audio_service_.EnableVoiceProcessing(false);
-                display->SetConversationText("assistant", "Yes, I'm here.");
-                PlaySound(std::string_view(ack, end - ack));
-                finish_voice_turn_ = true;
-            }
-#endif
             break;
         case kDeviceStateNotifying:
             display->SetStatus(Lang::Strings::SPEAKING);
@@ -1394,6 +1405,13 @@ void Application::StartListeningAudio() {
     // Send the start listening command
     protocol_->SendStartListening(listening_mode_);
     audio_service_.EnableVoiceProcessing(true);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (!audio_service_.IsAudioProcessorRunning()) {
+        ESP_LOGE(TAG, "Conversation microphone could not start; returning to standby");
+        EndAuraConversation();
+        return;
+    }
+#endif
 
     ConfigureWakeWordForListening();
 
@@ -1405,12 +1423,6 @@ void Application::StartListeningAudio() {
 }
 
 void Application::ConfigureWakeWordForListening() {
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (aura::timer::Status().wake_from_preview) {
-        audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());
-        return;
-    }
-#endif
 #ifdef CONFIG_WAKE_WORD_DETECTION_IN_LISTENING
     // Enable wake word detection in listening mode (configured via Kconfig)
     audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());
@@ -1686,11 +1698,101 @@ void Application::SetAecMode(AecMode mode) {
 void Application::PlaySound(const std::string_view& sound) { audio_service_.PlaySound(sound); }
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+void Application::ResetAuraDisplayAction() {
+    aura_display_action_ = voice::DisplayAction::None;
+    aura_display_action_expires_ = 0;
+}
+
+bool Application::AuraDisplayActionAcknowledged(voice::DisplayAction action) const {
+    return aura_display_action_ == action && esp_timer_get_time() < aura_display_action_expires_;
+}
+
+bool Application::HandleAuraDisplayTranscript(std::string_view text) {
+    if (GetDeviceState() != kDeviceStateListening) return false;
+    const auto intent = voice::MatchDisplayIntent(text);
+    if (intent.action == voice::DisplayAction::None) return false;
+    if (AuraDisplayActionAcknowledged(intent.action)) return true;
+    const bool applied = intent.action == voice::DisplayAction::Timer
+        ? aura::timer::Start(intent.seconds) : aura::timer::Select(aura::timer::View::ScreenSaver);
+    if (applied) ConfirmAuraDisplayAction(intent.action);
+    return applied;
+}
+
+void Application::ShowAuraDisplayFromDashboard() {
+    Schedule([this] {
+        const auto state = GetDeviceState();
+        if ((state == kDeviceStateListening || state == kDeviceStateSpeaking) && !local_ack_)
+            EndAuraConversation();
+    });
+}
+
+void Application::ConfirmAuraDisplayAction(voice::DisplayAction action) {
+    const auto state = GetDeviceState();
+    if (local_ack_ || (state != kDeviceStateListening && state != kDeviceStateSpeaking)) return;
+    aura_display_action_ = action;
+    aura_display_action_expires_ = esp_timer_get_time() + 10000000;
+    local_ack_ = true;
+    if (state == kDeviceStateSpeaking)
+        AbortSpeaking(kAbortReasonNone);
+    else if (protocol_)
+        protocol_->SendStopListening();
+    aborted_ = false;
+    if (state == kDeviceStateSpeaking)
+        PlayAuraLocalReply();
+    else
+        SetDeviceState(kDeviceStateSpeaking);
+}
+
+void Application::PlayAuraLocalReply() {
+    extern const char wake[] asm("_binary_ack_ogg_start");
+    extern const char wake_end[] asm("_binary_ack_ogg_end");
+    extern const char timer[] asm("_binary_timer_started_ogg_start");
+    extern const char timer_end[] asm("_binary_timer_started_ogg_end");
+    extern const char saver[] asm("_binary_saver_open_ogg_start");
+    extern const char saver_end[] asm("_binary_saver_open_ogg_end");
+    const char *start = wake, *end = wake_end, *text = "Yes, I'm here.";
+    if (aura_display_action_ == voice::DisplayAction::Timer) {
+        start = timer; end = timer_end; text = "Timer started.";
+    } else if (aura_display_action_ == voice::DisplayAction::Saver) {
+        start = saver; end = saver_end; text = "Screen saver opened.";
+    }
+    audio_service_.EnableWakeWordDetection(false);
+    audio_service_.EnableVoiceProcessing(false);
+    audio_service_.ResetDecoder();
+    Board::GetInstance().GetDisplay()->SetConversationText("assistant", text);
+    PlaySound(std::string_view(start, end - start));
+    finish_voice_turn_ = true;
+}
+
+void Application::PollAuraReply() {
+    if (!finish_voice_turn_) return;
+    if (GetDeviceState() != kDeviceStateSpeaking) {
+        finish_voice_turn_ = false;
+        return;
+    }
+    const bool action = local_ack_ && aura_display_action_ != voice::DisplayAction::None;
+    if (!audio_service_.IsPlaybackIdle() || !audio_service_.SpeakerDrained()) {
+        if (!action || esp_timer_get_time() < aura_display_action_expires_) return;
+        ESP_LOGW(TAG, "Display action confirmation did not drain; returning to standby");
+    }
+    finish_voice_turn_ = false;
+    const bool local = local_ack_.exchange(false);
+    if (action) {
+        Board::GetInstance().GetDisplay()->FinishConversationText();
+        EndAuraConversation();
+    } else if (local || !voice::SingleTurn()) {
+        SetListeningMode(GetDefaultListeningMode());
+    } else {
+        EndAuraConversation();
+    }
+}
+
 void Application::EndAuraConversation() {
     finish_voice_turn_ = false;
     local_ack_ = false;
     pending_listening_start_ = false;
-    if (GetDeviceState() == kDeviceStateSpeaking) AbortSpeaking(kAbortReasonNone);
+    if (GetDeviceState() == kDeviceStateSpeaking && aura_display_action_ == voice::DisplayAction::None)
+        AbortSpeaking(kAbortReasonNone);
     if (GetDeviceState() == kDeviceStateListening && protocol_) protocol_->SendStopListening();
     audio_service_.EnableVoiceProcessing(false);
     audio_service_.ResetDecoder();

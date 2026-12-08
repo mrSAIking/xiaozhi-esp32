@@ -75,6 +75,10 @@ def check(build, table):
     from pack_anime_assets import bank, foreground
     root = Path("character")
     executable = (build / "xiaozhi.bin").read_bytes()
+    for phrase in ("ack", "timer_started", "saver_open"):
+        audio = Path(f"main/boards/anime-companion-s3/wake/{phrase}.ogg").read_bytes()
+        if not audio.startswith(b"OggS") or audio not in executable:
+            raise ValueError(f"Missing local voice acknowledgement {phrase}")
     for folder in ("purple", "auron"):
         character = root / folder
         pixels = bank(character / "black")[0] + bank(character / "white")[0]

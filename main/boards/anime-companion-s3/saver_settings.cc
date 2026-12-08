@@ -75,6 +75,7 @@ void Snapshot(cJSON* result) {
     cJSON_AddNumberToObject(obj, "jpeg", s.jpeg);
     cJSON_AddStringToObject(obj, "active", active_style.load());
     cJSON_AddBoolToObject(obj, "storage", StorageAvailable());
+    cJSON_AddBoolToObject(obj, "storage_pending", StoragePending());
     if (auto* slot = cJSON_AddObjectToObject(obj, "image")) {
         const auto record = StoredInfo();
         cJSON_AddNumberToObject(slot, "bytes", record.bytes);

@@ -25,7 +25,6 @@ struct Snapshot {
     int64_t remaining_us = 0;
     int64_t completed_at = 0;
     uint32_t sequence = 0;
-    bool between_turns = false, wake_from_preview = false;
 };
 
 class Controller {
@@ -40,8 +39,6 @@ public:
         original_ = seconds;
         deadline_ = now + seconds * kSecond;
         alarm_end_ = next_chime_ = 0;
-        pending_reply_ = true;
-        between_turns_ = wake_from_preview_ = false;
         ++sequence_;
         return true;
     }
@@ -50,7 +47,7 @@ public:
         Advance(now);
         const auto us = phase_ == Phase::Running ? deadline_ - now : 0;
         return {phase_, view_, original_, int((us + kSecond - 1) / kSecond), us,
-                phase_ == Phase::Completed ? deadline_ : 0, sequence_, between_turns_, wake_from_preview_};
+                phase_ == Phase::Completed ? deadline_ : 0, sequence_};
     }
 
     bool SetView(View view, int64_t now) {
@@ -62,23 +59,13 @@ public:
         if (view != View::Timer)
             last_normal_ = view;
         view_ = view;
-        between_turns_ = wake_from_preview_ = false;
-        pending_reply_ = view != View::Ai;
         return true;
     }
 
     void Wake() {
         if (IsSaver(view_))
-            view_ = View::Ai;
-        pending_reply_ = between_turns_ = wake_from_preview_ = false;
+            view_ = last_normal_ = View::Ai;
     }
-
-    void ReplyDrained() {
-        between_turns_ = wake_from_preview_ = pending_reply_;
-        pending_reply_ = false;
-    }
-
-    void VoiceActivity() { between_turns_ = false; }
 
     bool Cancel(int64_t now) {
         Advance(now);
@@ -125,7 +112,6 @@ private:
         phase_ = next;
         original_ = 0;
         deadline_ = alarm_end_ = next_chime_ = 0;
-        pending_reply_ = between_turns_ = wake_from_preview_ = false;
     }
 
     Phase phase_ = Phase::Inactive;
@@ -133,17 +119,16 @@ private:
     int original_ = 0;
     int64_t deadline_ = 0, alarm_end_ = 0, next_chime_ = 0;
     uint32_t sequence_ = 0;
-    bool pending_reply_ = false, between_turns_ = false, wake_from_preview_ = false;
 };
 
-constexpr View Visible(Snapshot status, bool standby, bool quiet_listening, bool calendar_available) {
+constexpr View Visible(Snapshot status, bool standby, bool saver_enabled) {
     if (standby && status.state == Phase::Completed)
         return View::Timer;
-    if (!standby && !(quiet_listening && status.between_turns))
+    if (!standby)
         return View::Ai;
     if (status.view == View::Timer)
         return status.state == Phase::Running ? View::Timer : View::Ai;
-    if (IsSaver(status.view) && calendar_available)
+    if (IsSaver(status.view) && saver_enabled)
         return status.view;
     return View::Ai;
 }
