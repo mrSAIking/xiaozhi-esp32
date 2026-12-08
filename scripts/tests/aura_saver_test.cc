@@ -39,6 +39,7 @@ esp_partition_t layout{kAssetOffset, kAssetSize, false};
 std::vector<uint8_t> flash(kAssetSize,255);
 unsigned writes = 0;
 bool interrupt = false;
+bool boot_scan = false;
 
 void Boundary(const esp_partition_t* partition, size_t offset, size_t size) {
     assert(partition == &layout && offset >= kFirmwareLimit && offset <= kAssetSize);
@@ -49,6 +50,10 @@ void Boundary(const esp_partition_t* partition, size_t offset, size_t size) {
 const esp_partition_t* esp_partition_find_first(int, int, const char*) { return &layout; }
 size_t esp_partition_get_main_flash_sector_size() { return kSector; }
 int esp_partition_read(const esp_partition_t*, size_t offset, void* data, size_t len) {
+    if (boot_scan) {
+        assert(!StorageAvailable() && !Has(Kind::Image) && !Has(Kind::Video));
+        assert(StoredInfo(Kind::Image).info.bytes == 0);
+    }
     assert(offset <= flash.size() && len <= flash.size()-offset);
     std::memcpy(data,flash.data()+offset,len);
     return ESP_OK;
@@ -156,7 +161,9 @@ int main() {
     const auto image_rev = StoredInfo(Kind::Image).revision;
     assert(SaveMedia(Kind::Image,broken.data(),broken.size()) && writes == 3 && Revision(Kind::Image)==image_rev);
     assert(!SaveMedia(Kind::Video,video.data(),video.size()) && Has(Kind::Video));
+    boot_scan = true;
     InitStorage();
+    boot_scan = false;
     assert(Has(Kind::Image) && Has(Kind::Video));
     std::vector<uint8_t> downloaded(image.size());
     assert(ReadMedia(Kind::Image,Revision(Kind::Image),0,downloaded.data(),downloaded.size()));

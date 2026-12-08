@@ -82,7 +82,7 @@ int main(){
 #define ESP_LOGW(...)
 #define kAbortReasonNone 0
 enum State {kDeviceStateStarting,kDeviceStateIdle,kDeviceStateSpeaking,kDeviceStateListening,
- kDeviceStateNotifying,kDeviceStateConnecting,kDeviceStateWifiConfiguring};
+ kDeviceStateNotifying,kDeviceStateConnecting,kDeviceStateWifiConfiguring,kDeviceStateActivating};
 struct Protocol { bool IsAudioChannelOpened(){return true;} void CloseAudioChannel(){}
  void SendStopListening(){} };
 struct Audio { bool mic=true,wake=true,flushed=false; void EnableVoiceProcessing(bool x){mic=x;}
@@ -90,6 +90,9 @@ struct Audio { bool mic=true,wake=true,flushed=false; void EnableVoiceProcessing
 struct Board { static Board& GetInstance(){static Board b;return b;} Board* GetDisplay(){return this;} void CancelConversationText(){} };
 struct Application {
  State state=kDeviceStateSpeaking; bool aborted=false,pending_listening_start_=true;
+ void* activation_task_handle_=nullptr;
+ bool activation_network_ready_=false;
+ int activation_retry_tick_=0;
  Audio audio_service_; std::unique_ptr<Protocol> protocol_=std::make_unique<Protocol>();
  static Application& GetInstance(){static Application a;return a;}
  State GetDeviceState(){return state;} void SetDeviceState(State s){state=s;}
@@ -103,10 +106,11 @@ struct SsidManager {std::vector<int> networks{1}; auto GetSsidList(){return netw
 struct Settings {Settings(const char*){} std::string GetString(const char*){
  return SsidManager::GetInstance().networks.empty()?"":"saved";}};
 struct WifiManager {
- bool ap=false,sta=true,connected=true;int starts=0,rejoins=0;
+ bool ap=false,sta=true,connected=true,initialized=true;int starts=0,rejoins=0;
  std::function<void()> onExit;
  static WifiManager& GetInstance(){static WifiManager w;return w;}
  bool IsConnected(){return connected;} bool IsConfigMode(){return ap;}
+ bool IsInitialized(){return initialized;}
  void StopStation(){sta=connected=false;}
  void StartStation(){assert(!ap);sta=true;++rejoins;}
  void StartConfigAp(){assert(!aura::home && !sta && !ap);ap=true;++starts;}
@@ -116,7 +120,8 @@ struct WifiManager {
 struct Display {void ShowNotification(const char*,int){}void SystemMessage(const char*,const char*){}};
 struct WifiBoard {
  Display display_; bool in_config_mode_=false,reconnect_failed_=false;
- int connect_timer_=0;
+ int connect_timer_=0, init_calls=0;
+ void StartNetwork(){++init_calls;}
  bool IsInWifiConfigMode(){return WifiManager::GetInstance().ap;}
  Display* GetDisplay(){return &display_;}void ShowWifiConfigPrompt(std::string){}
  void StartWifiConfigMode();void EnterWifiConfigMode();void ReturnToStation();
@@ -149,6 +154,13 @@ int main(){
    b.ReturnToStation();w.connected=true;WifiBoard::OnWifiConnectTimeout(&b);assert(!w.ap);
  }
  assert(app.aborted && w.starts==4 && w.rejoins==4);
+ w.initialized=false;w.connected=false;
+ WifiBoard::OnWifiConnectTimeout(&b);
+ assert(b.init_calls==1 && !w.ap && w.starts==4);
+ app.state=kDeviceStateActivating;app.activation_task_handle_=&app;
+ assert(!app.PrepareForWifiSettings());
+ app.activation_task_handle_=nullptr;app.activation_retry_tick_=5;app.activation_network_ready_=true;
+ assert(app.PrepareForWifiSettings() && !app.activation_retry_tick_ && !app.activation_network_ready_);
 }
 '''
         build_and_run(source)

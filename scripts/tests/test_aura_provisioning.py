@@ -118,6 +118,7 @@ int main(){
 #define CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 1
 #define ESP_LOGI(...)
 #define ESP_LOGW(...)
+#define ESP_LOGE(...)
 #define WIFI_EVENT_CONNECTED 1
 using esp_event_base_t=int;
 struct ip_event_got_ip_t {void* esp_netif;struct {struct {unsigned addr;} ip;} ip_info;};
@@ -147,7 +148,12 @@ struct Board {
 };
 struct Ota {bool HasServerTime(){return true;}std::string GetCurrentVersion(){return "2.6.0";}};
 void vTaskDelete(void*){}
-void xTaskCreate(void(*f)(void*),const char*,int,void* arg,int,void** handle){*handle=arg;f(arg);}
+constexpr int pdPASS=1;
+bool fail_activation_task=false;
+int xTaskCreate(void(*f)(void*),const char*,int,void* arg,int,void** handle){
+ if(fail_activation_task)return 0;
+ *handle=arg;f(arg);return pdPASS;
+}
 struct Application {
  DeviceState state=kDeviceStateWifiConfiguring;int activations=0;void* protocol_=nullptr,*activation_task_handle_=nullptr;
  std::unique_ptr<Ota> ota_;bool has_server_time_=false,startup_completed_=false,pending_startup_wake_word_hint_=false;
@@ -156,7 +162,10 @@ struct Application {
  void EnableWakeWordDetection(bool v){wake=v;}void PlaySound(int){}} audio_service_;
  void Schedule(std::function<void()> f){f();}DeviceState GetDeviceState(){return state;}
  void SetDeviceState(DeviceState s){state=s;if(s==kDeviceStateIdle) Idle();}
+ int clock_ticks_=0,activation_retry_tick_=0;
+ bool activation_network_ready_=false;
  void HandleNetworkConnectedEvent();void HandleActivationDoneEvent();void Idle();
+ void PollActivationRetry();
  void ActivationTask(){++activations;ota_=std::make_unique<Ota>();HandleActivationDoneEvent();}
 };
 """
@@ -164,6 +173,7 @@ struct Application {
         source += method("components/78__esp-wifi-connect/wifi_station.cc","void WifiStation::IpEventHandler(")
         source += method(app,"void Application::HandleNetworkConnectedEvent()")
         source += method(app,"void Application::HandleActivationDoneEvent()")
+        source += method(app,"void Application::PollActivationRetry()")
         changed = method(app,"void Application::HandleStateChangedEvent()")
         idle = changed.split("case kDeviceStateIdle:",1)[1].split("            break;",1)[0]
         source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}"
@@ -174,7 +184,14 @@ int main(){
  station.IpEventHandler(&station,0,0,&event);assert(app.activations==0);
  event.esp_netif=&station;event.ip_info.ip.addr=0;
  station.IpEventHandler(&station,0,0,&event);assert(app.activations==0);
+ fail_activation_task=true;
  event.ip_info.ip.addr=42;station.IpEventHandler(&station,0,0,&event);
+ assert(app.state==kDeviceStateActivating && app.activations==0 && !app.activation_task_handle_);
+ ++app.clock_ticks_;
+ app.PollActivationRetry();assert(app.activations==0);
+ fail_activation_task=false;app.activation_network_ready_=false;app.clock_ticks_=10;
+ app.PollActivationRetry();assert(app.activations==0);
+ app.activation_network_ready_=true;app.PollActivationRetry();
  assert(station.was_connected_ && app.activations==1 && app.state==kDeviceStateIdle);
  assert(app.audio_service_.wake && !app.audio_service_.mic && Board::GetInstance().status=="Standby");
 }

@@ -34,6 +34,7 @@ std::mutex server_mu;
 httpd_handle_t lan = nullptr;
 bool advertise = false;
 std::atomic<bool> desired{false};
+std::atomic<bool> restore_media{false};
 int home_marker;
 bool Home(httpd_req_t* r) { return r->user_ctx == &home_marker; }
 std::string Header(httpd_req_t* r, const char* key) {
@@ -389,6 +390,8 @@ void Manage(void*) {
                 }
             }
         }
+        if (restore_media.exchange(false))
+            aura::saver::InitStorage();
         vTaskDelay(pdMS_TO_TICKS(750));
     }
 }
@@ -424,7 +427,11 @@ extern "C" esp_err_t aura_ap_socket(httpd_handle_t, int fd) {
     return ESP_FAIL;
 }
 namespace aura {
-void StartControl() { xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, nullptr); }
+void StartControl() {
+    if (xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, nullptr) != pdPASS)
+        ESP_LOGE("AuraHTTP", "Boot: could not allocate local dashboard worker");
+}
+void RestoreMediaAfterNetworkStart() { restore_media = true; }
 void Network(bool connected) {
     desired = connected;
     Online(connected);

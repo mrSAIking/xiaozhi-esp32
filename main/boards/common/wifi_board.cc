@@ -81,7 +81,15 @@ void WifiBoard::StartNetwork() {
         snprintf(hostname, sizeof(hostname), "%s-%02X%02X", config.ssid_prefix.c_str(), mac[4], mac[5]);
         config.station_hostname = hostname;
     }
-    wifi_manager.Initialize(config);
+    if (!wifi_manager.Initialize(config)) {
+        ESP_LOGE(TAG, "Wi-Fi initialization failed");
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        const auto retry = esp_timer_start_once(connect_timer_, 5 * 1000000ULL);
+        if (retry != ESP_OK)
+            ESP_LOGE(TAG, "Could not schedule Wi-Fi initialization retry: %s", esp_err_to_name(retry));
+#endif
+        return;
+    }
 
     // Set unified event callback - forward to NetworkEvent with SSID data
     wifi_manager.SetEventCallback([this](WifiEvent event, const std::string& data) {
@@ -181,17 +189,22 @@ void WifiBoard::SetNetworkEventCallback(NetworkEventCallback callback) {
 
 void WifiBoard::OnWifiConnectTimeout(void* arg) {
     auto* board = static_cast<WifiBoard*>(arg);
-    ESP_LOGW(TAG, "WiFi connection timeout, entering config mode");
-
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     Application::GetInstance().Schedule([board] {
         auto& wifi = WifiManager::GetInstance();
+        if (!wifi.IsInitialized()) {
+            ESP_LOGI(TAG, "Retrying Wi-Fi initialization");
+            board->WifiBoard::StartNetwork();
+            return;
+        }
         if (wifi.IsConnected() || wifi.IsConfigMode()) return;
+        ESP_LOGW(TAG, "Wi-Fi connection timed out; opening provisioning");
         board->reconnect_failed_ = true;
         wifi.StopStation();
         board->StartWifiConfigMode();
     });
 #else
+    ESP_LOGW(TAG, "WiFi connection timeout, entering config mode");
     WifiManager::GetInstance().StopStation();
     board->StartWifiConfigMode();
 #endif

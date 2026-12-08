@@ -110,4 +110,12 @@ int main() {
     assert(StartupScreen(kDeviceStateActivating, true, true, false) == Screen::System);
     assert(StartupScreen(kDeviceStateIdle, false, true, false) == Screen::System);
     assert(StartupScreen(kDeviceStateIdle, false, false, false) == Screen::Visual);
+    assert(!StartupWaitExpired(kDeviceStateStarting, 64999));
+    assert(StartupWaitExpired(kDeviceStateStarting, 65000));
+    assert(!StartupWaitExpired(kDeviceStateActivating, 14999));
+    assert(StartupWaitExpired(kDeviceStateActivating, 15000));
+    assert(!StartupWaitExpired(kDeviceStateUpgrading, 120000));
+    assert(StartupScreen(kDeviceStateStarting, false, false, false, true) == Screen::System);
+    assert(StartupScreen(kDeviceStateActivating, false, false, false, true) == Screen::System);
+    assert(StartupScreen(kDeviceStateIdle, false, false, false, true) == Screen::Visual);
 }

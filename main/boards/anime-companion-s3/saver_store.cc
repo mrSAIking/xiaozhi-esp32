@@ -3,6 +3,8 @@
 #include <atomic>
 #include <esp_log.h>
 #include <esp_partition.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <mutex>
 
 namespace aura::saver {
@@ -11,7 +13,7 @@ struct Entry {
     Info info{};
     uint32_t revision = 1;
 };
-const esp_partition_t* storage = nullptr;
+std::atomic<const esp_partition_t*> storage{nullptr};
 std::mutex mutex;
 Entry records[2];
 std::atomic<unsigned> present{0};
@@ -20,16 +22,18 @@ constexpr auto kTag = "AuraMedia";
 
 unsigned Index(Kind kind) { return static_cast<unsigned>(kind); }
 size_t DataStart(Kind kind) { return Offset(kind) + kSector; }
-bool CheckCrc(Kind kind, Commit commit) {
+bool CheckCrc(const esp_partition_t* partition, Kind kind, Commit commit, bool background = false) {
     uint8_t buffer[768];
     uint32_t crc = ~0u;
     const size_t start = DataStart(kind);
     for (size_t offset = 0; offset < commit.bytes;) {
         const auto count = std::min(sizeof(buffer), size_t(commit.bytes) - offset);
-        if (esp_partition_read(storage, start + offset, buffer, count) != ESP_OK)
+        if (esp_partition_read(partition, start + offset, buffer, count) != ESP_OK)
             return false;
         crc = ExtendCrc(crc, buffer, count);
         offset += count;
+        if (background && offset % (32 * sizeof(buffer)) == 0)
+            vTaskDelay(1);
     }
     return ~crc == commit.crc;
 }
@@ -39,15 +43,15 @@ void MarkMissing(Kind kind) {
     ++record.revision;
     present.fetch_and(~(1u<<Index(kind)));
 }
-void RestoreMedia(Kind kind) {
+void RestoreMedia(const esp_partition_t* partition, Kind kind) {
     Commit header{};
     uint8_t data[kFileHeader];
-    if (esp_partition_read(storage, Offset(kind), &header, sizeof(header)) != ESP_OK ||
+    if (esp_partition_read(partition, Offset(kind), &header, sizeof(header)) != ESP_OK ||
         !header.Valid(kind) ||
-        esp_partition_read(storage, DataStart(kind), data, sizeof(data)) != ESP_OK)
+        esp_partition_read(partition, DataStart(kind), data, sizeof(data)) != ESP_OK)
         return;
     const auto info = ParseHeader(data, header.bytes, kind);
-    if (!info.frames || !CheckCrc(kind, header)) {
+    if (!info.frames || !CheckCrc(partition, kind, header, true)) {
         ESP_LOGW(kTag, "Ignoring an incomplete or damaged media record");
         return;
     }
@@ -59,6 +63,7 @@ void RestoreMedia(Kind kind) {
 }  // namespace
 
 void InitStorage() {
+    ESP_LOGI(kTag, "Checking saved media on local dashboard worker");
     storage = nullptr;
     present = 0;
     for (unsigned i = 0; i < 2; ++i) {
@@ -74,25 +79,28 @@ void InitStorage() {
         ESP_LOGW(kTag, "User media unavailable on this flash layout or asset pack");
         return;
     }
-    storage = p;
-    RestoreMedia(Kind::Image);
-    RestoreMedia(Kind::Video);
+    RestoreMedia(p, Kind::Image);
+    RestoreMedia(p, Kind::Video);
+    storage = p;  // Publish only after both metadata records are ready.
     ESP_LOGI(kTag, "Reserved user media region at 0x%lx, image %zu bytes, video %zu bytes",
              (unsigned long)(kAssetOffset + kFirmwareLimit), Capacity(Kind::Image), Capacity(Kind::Video));
 }
 
-bool StorageAvailable() { return storage != nullptr; }
-bool Has(Kind kind) { return present.load() & (1u<<Index(kind)); }
-uint32_t Revision(Kind kind) { return revisions[Index(kind)].load(); }
+bool StorageAvailable() { return storage.load() != nullptr; }
+bool Has(Kind kind) { return StorageAvailable() && (present.load() & (1u<<Index(kind))); }
+uint32_t Revision(Kind kind) { return StorageAvailable() ? revisions[Index(kind)].load() : 0; }
 
 Stored StoredInfo(Kind kind) {
+    if (!StorageAvailable())
+        return {};
     std::lock_guard lock(mutex);
     const auto& record = records[Index(kind)];
     return {record.info, record.revision};
 }
 
 const char* SaveMedia(Kind kind, const uint8_t* bytes, size_t size) {
-    if (!storage)
+    const auto* partition = storage.load();
+    if (!partition)
         return "Media storage is unavailable";
     const auto info = Validate(bytes, size, kind);
     if (!info.frames)
@@ -106,10 +114,10 @@ const char* SaveMedia(Kind kind, const uint8_t* bytes, size_t size) {
     // The whole HTTP body has already arrived and passed validation. Publish
     // only after erasing, writing and verifying the replacement in flash.
     MarkMissing(kind);
-    if (esp_partition_erase_range(storage, Offset(kind), erased) != ESP_OK ||
-        esp_partition_write(storage, DataStart(kind), bytes, size) != ESP_OK ||
-        !CheckCrc(kind, header) ||
-        esp_partition_write(storage, Offset(kind), &header, sizeof(header)) != ESP_OK)
+    if (esp_partition_erase_range(partition, Offset(kind), erased) != ESP_OK ||
+        esp_partition_write(partition, DataStart(kind), bytes, size) != ESP_OK ||
+        !CheckCrc(partition, kind, header) ||
+        esp_partition_write(partition, Offset(kind), &header, sizeof(header)) != ESP_OK)
         return "Flash write or verification failed. Please retry the upload";
     auto& record = records[Index(kind)];
     record.info = info;
@@ -119,23 +127,27 @@ const char* SaveMedia(Kind kind, const uint8_t* bytes, size_t size) {
 }
 
 bool DeleteMedia(Kind kind) {
-    std::lock_guard lock(mutex);
-    if (!storage)
+    const auto* partition = storage.load();
+    if (!partition)
         return false;
+    std::lock_guard lock(mutex);
     if (!Has(kind))
         return true;
-    if (esp_partition_erase_range(storage, Offset(kind), Slot(kind)) != ESP_OK)
+    if (esp_partition_erase_range(partition, Offset(kind), Slot(kind)) != ESP_OK)
         return false;
     MarkMissing(kind);
     return true;
 }
 
 bool ReadMedia(Kind kind, uint32_t revision, size_t offset, void* target, size_t bytes) {
+    const auto* partition = storage.load();
+    if (!partition)
+        return false;
     std::lock_guard lock(mutex);
     const auto& entry = records[Index(kind)];
-    return storage && entry.info.bytes && entry.revision == revision &&
+    return entry.info.bytes && entry.revision == revision &&
         offset <= entry.info.bytes && bytes <= entry.info.bytes - offset &&
-        esp_partition_read(storage, DataStart(kind)+offset, target, bytes) == ESP_OK;
+        esp_partition_read(partition, DataStart(kind)+offset, target, bytes) == ESP_OK;
 }
 
 void ReportCorruption(Kind kind, uint32_t revision) {

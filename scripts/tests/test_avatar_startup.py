@@ -30,6 +30,17 @@ class AvatarStartupTests(unittest.TestCase):
         self.assertIn("TryCharacter(", tick)
         self.assertNotIn("requested_mode_", tick)
 
+    def test_optional_work_does_not_gate_network_startup_or_boot_presentation(self):
+        board = (BOARD / "anime_companion.cc").read_text(encoding="utf-8")
+        start = definition(board, "void StartNetwork() override")
+        self.assertNotIn("InitStorage(", board)
+        self.assertLess(start.index("WifiBoard::StartNetwork()"), start.index("RestoreMediaAfterNetworkStart()"))
+        control = definition((BOARD / "aura_http.cc").read_text(encoding="utf-8"), "void Manage(void*)")
+        self.assertLess(control.index("restore_media.exchange(false)"), control.index("InitStorage()"))
+        tick = definition(DISPLAY.read_text(encoding="utf-8"), "void AvatarDisplay::Tick()")
+        self.assertLess(tick.index("avatar::StartupScreen("), tick.index("aura::timer::Status()"))
+        self.assertLess(tick.index("avatar::StartupScreen("), tick.index("media_.Tick(kind)"))
+
 
     def test_execute_startup_selection_and_framebuffer_allocation(self):
         compiler = shlex.split(os.environ.get("CXX", "c++"))

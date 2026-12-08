@@ -103,6 +103,9 @@ private:
     void (*after_refresh_)() = nullptr;  // Protected by the LVGL port lock.
     Ili9488 panel_driver_;
     lv_obj_t *boot_screen_ = nullptr, *boot_status_ = nullptr, *boot_fill_ = nullptr;
+    DeviceState startup_state_ = kDeviceStateUnknown;
+    int64_t startup_state_ms_ = 0;
+    bool startup_wait_logged_ = false;
     bool recovery_ = false, activation_prompt_ = false;
     std::atomic<bool> calendar_blocked_{false};
     lv_image_dsc_t boot_image_{};

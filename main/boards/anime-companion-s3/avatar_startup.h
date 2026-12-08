@@ -63,7 +63,14 @@ constexpr bool AllowsPreview(DeviceState state) {
            state == kDeviceStateActivating;
 }
 
-constexpr Screen StartupScreen(DeviceState state, bool preview, bool recovery, bool activation) {
+constexpr bool StartupWaitExpired(DeviceState state, int64_t elapsed_ms) {
+    // Allow the normal 60 s Wi-Fi connection window to reach setup first.
+    return (state == kDeviceStateStarting && elapsed_ms >= 65000) ||
+           (state == kDeviceStateActivating && elapsed_ms >= 15000);
+}
+
+constexpr Screen StartupScreen(DeviceState state, bool preview, bool recovery, bool activation,
+                               bool wait_expired = false) {
     if (recovery || activation)
         return Screen::System;
     if (preview || state == kDeviceStateIdle || state == kDeviceStateConnecting ||
@@ -71,7 +78,7 @@ constexpr Screen StartupScreen(DeviceState state, bool preview, bool recovery, b
         state == kDeviceStateNotifying)
         return Screen::Visual;
     if (state == kDeviceStateStarting || state == kDeviceStateActivating)
-        return Screen::Boot;
+        return wait_expired ? Screen::System : Screen::Boot;
     return Screen::System;
 }
 

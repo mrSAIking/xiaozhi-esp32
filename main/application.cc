@@ -70,6 +70,7 @@ Application::~Application() {
 bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }
 
 void Application::Initialize() {
+    ESP_LOGI(TAG, "Boot: initializing board");
     auto& board = Board::GetInstance();
     SetDeviceState(kDeviceStateStarting);
 
@@ -109,7 +110,10 @@ void Application::Initialize() {
     {
         Settings settings("assets", false);
         if (settings.GetString("download_url").empty()) {
+            ESP_LOGI(TAG, "Boot: checking local firmware assets");
             CheckAssetsVersion();
+        } else {
+            ESP_LOGI(TAG, "Boot: pending asset update will start after Wi-Fi connects");
         }
     }
 
@@ -137,7 +141,11 @@ void Application::Initialize() {
 
         switch (event) {
             case NetworkEvent::Scanning:
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                Schedule([display] { display->ShowNotification(Lang::Strings::SCANNING_WIFI, 30000); });
+#else
                 display->ShowNotification(Lang::Strings::SCANNING_WIFI, 30000);
+#endif
                 xEventGroupSetBits(event_group_, MAIN_EVENT_NETWORK_DISCONNECTED);
                 break;
             case NetworkEvent::Connecting: {
@@ -149,14 +157,22 @@ void Application::Initialize() {
                     std::string msg = Lang::Strings::CONNECT_TO;
                     msg += data;
                     msg += "...";
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                    Schedule([display, msg = std::move(msg)] { display->ShowNotification(msg.c_str(), 30000); });
+#else
                     display->ShowNotification(msg.c_str(), 30000);
+#endif
                 }
                 break;
             }
             case NetworkEvent::Connected: {
                 std::string msg = Lang::Strings::CONNECTED_TO;
                 msg += data;
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                Schedule([display, msg = std::move(msg)] { display->ShowNotification(msg.c_str(), 30000); });
+#else
                 display->ShowNotification(msg.c_str(), 30000);
+#endif
                 xEventGroupSetBits(event_group_, MAIN_EVENT_NETWORK_CONNECTED);
                 break;
             }
@@ -193,6 +209,7 @@ void Application::Initialize() {
 
     // Start network asynchronously
     board.StartNetwork();
+    ESP_LOGI(TAG, "Boot: network startup returned, entering application loop");
 
     // Update the status bar immediately to show the network state
     display->UpdateStatusBar(true);
@@ -307,6 +324,9 @@ void Application::Run() {
 
         if (bits & MAIN_EVENT_CLOCK_TICK) {
             clock_ticks_++;
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            PollActivationRetry();
+#endif
             auto display = Board::GetInstance().GetDisplay();
             display->UpdateStatusBar();
 
@@ -350,9 +370,13 @@ void Application::HandleNetworkConnectedEvent() {
     ESP_LOGI(TAG, "Network connected");
     auto state = GetDeviceState();
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    activation_network_ready_ = true;
+#endif
     if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         || (state == kDeviceStateIdle && !protocol_)
+        || (state == kDeviceStateActivating && activation_retry_tick_ != 0)
 #endif
     ) {
         ESP_LOGI(TAG, "Wi-Fi ready; starting Xiaozhi activation");
@@ -363,14 +387,21 @@ void Application::HandleNetworkConnectedEvent() {
             return;
         }
 
-        xTaskCreate(
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        activation_retry_tick_ = 0;
+#endif
+        if (xTaskCreate(
             [](void* arg) {
                 Application* app = static_cast<Application*>(arg);
                 app->ActivationTask();
-                app->activation_task_handle_ = nullptr;
                 vTaskDelete(NULL);
             },
-            "activation", 4096 * 2, this, 2, &activation_task_handle_);
+            "activation", 4096 * 2, this, 2, &activation_task_handle_) != pdPASS) {
+            ESP_LOGE(TAG, "Boot: could not allocate activation task");
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            activation_retry_tick_ = clock_ticks_ + 5;
+#endif
+        }
     }
 
     // Update the status bar immediately to show the network state
@@ -378,7 +409,19 @@ void Application::HandleNetworkConnectedEvent() {
     display->UpdateStatusBar(true);
 }
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+void Application::PollActivationRetry() {
+    const auto state = GetDeviceState();
+    if (activation_network_ready_ && activation_retry_tick_ != 0 && clock_ticks_ >= activation_retry_tick_ &&
+        (state == kDeviceStateActivating || (state == kDeviceStateIdle && !protocol_)))
+        HandleNetworkConnectedEvent();
+}
+#endif
+
 void Application::HandleNetworkDisconnectedEvent() {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    activation_network_ready_ = false;
+#endif
     Board::GetInstance().GetDisplay()->CancelConversationText();
     // Close current conversation when network disconnected
     auto state = GetDeviceState();
@@ -397,6 +440,7 @@ void Application::HandleNetworkDisconnectedEvent() {
 }
 
 void Application::HandleActivationDoneEvent() {
+    activation_task_handle_ = nullptr;  // The worker publishes completion after its last access to OTA state.
     ESP_LOGI(TAG, "Activation done");
 
     SystemInfo::PrintHeapStats();
@@ -572,7 +616,11 @@ void Application::CheckNewVersion() {
                     break;
                 }
             }
-            retry_delay *= 2;  // Double the retry delay
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            retry_delay = std::min(retry_delay * 2, 30);
+#else
+            retry_delay *= 2;
+#endif
             continue;
         }
         retry_count = 0;
@@ -1668,6 +1716,11 @@ void Application::PrepareMusic(bool interrupted){
 bool Application::PrepareForWifiSettings() {
     const auto state = GetDeviceState();
     if (state == kDeviceStateStarting) return true;
+    if (state == kDeviceStateActivating && !activation_task_handle_) {
+        activation_retry_tick_ = 0;
+        activation_network_ready_ = false;
+        return true;
+    }
     if (state != kDeviceStateIdle && state != kDeviceStateListening && state != kDeviceStateSpeaking &&
         state != kDeviceStateNotifying && state != kDeviceStateConnecting) return false;
     if (state == kDeviceStateNotifying) StopNotification();

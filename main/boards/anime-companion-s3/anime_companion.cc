@@ -5,7 +5,6 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "saver_settings.h"
-#include "saver_store.h"
 #include "aura_timer.h"
 #include "avatar_display.h"
 #include <algorithm>
@@ -61,7 +60,6 @@ public:
 #endif
         aura::calendar::Restore();
         aura::saver::InitSettings(aura::calendar::Current().enabled);
-        aura::saver::InitStorage();
         aura::timer::Init();
         aura::timer::RegisterTools();
         Settings preferences(kAvatarSettings);
@@ -186,6 +184,7 @@ public:
                  unsigned(uxTaskGetStackHighWaterMark(nullptr)));
         display_.ConnectingWifi();
         WifiBoard::StartNetwork();
+        aura::RestoreMediaAfterNetworkStart();
         gpio_config_t inputs{};
         inputs.pin_bit_mask =
             (1ULL << pins::volume_up) | (1ULL << pins::volume_down) | (1ULL << pins::settings);
@@ -458,7 +457,8 @@ private:
                             const auto state = Application::GetInstance().GetDeviceState();
                             const bool standby = state == kDeviceStateIdle && !music::active;
                             const bool allow_calendar = aura::saver::Current().enabled &&
-                                state != kDeviceStateStarting && !display_.CalendarBlocked();
+                                state != kDeviceStateStarting && state != kDeviceStateActivating &&
+                                !display_.CalendarBlocked();
                             using aura::calendar::Press;
                             using aura::timer::View;
                             const auto timer = aura::timer::Status();

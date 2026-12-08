@@ -599,6 +599,66 @@ void AvatarDisplay::Tick() {
     const auto state = app.GetDeviceState();
     const auto now_us = esp_timer_get_time();
     const int64_t ms = now_us / 1000;
+    if (volume_until_ && ms >= volume_until_) {
+        lv_obj_add_flag(volume_box_, LV_OBJ_FLAG_HIDDEN);
+        volume_until_ = 0;
+    }
+    if (notice_until_ && ms >= notice_until_) {
+        lv_obj_add_flag(notice_, LV_OBJ_FLAG_HIDDEN);
+        notice_until_ = 0;
+    }
+    if (player_ && !music::active) {
+        if(lv_screen_active()==player_)lv_screen_load(setup_screen_);
+        lv_obj_delete(player_);player_=nullptr;player_next_=player_start_us_=0;
+        if(disc_.data){lv_image_cache_drop(&disc_);heap_caps_free(const_cast<uint8_t*>(disc_.data));disc_.data=nullptr;}
+    }
+    if (startup_state_ != state) {
+        startup_state_ = state;
+        startup_state_ms_ = ms;
+        startup_wait_logged_ = false;
+    }
+    const auto request = RequestedCharacter();
+    const bool can_preview = request.visual != orb::Visual::Orb && avatar::AllowsPreview(state);
+    if (preview_requested_.exchange(false) && can_preview)
+        preview_until_ = ms + kPreviewMs;
+    if (!can_preview)
+        preview_until_ = 0;
+    const bool wait_expired = avatar::StartupWaitExpired(state, ms - startup_state_ms_);
+    const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
+                                              recovery_, activation_prompt_, wait_expired);
+    if (screen != avatar::Screen::Visual && !music::active) {
+        media_.Close(setup_screen_);
+        calendar_.Close(setup_screen_);
+        timer_screen_.Close(setup_screen_);
+        aura::saver::SetActive("ai");
+        LeaveOrb();
+        if (purple_pixels_) ReleaseCharacter();
+        retry_bank_ms_ = 0;
+        requested_bank_ = avatar::kNoCharacter;
+        if (screen == avatar::Screen::Boot) {
+            if (lv_screen_active() != boot_screen_)
+                lv_screen_load(boot_screen_);
+            if (aura::IsOnline() &&
+                std::strcmp(lv_label_get_text(boot_status_), "Connecting to Xiaozhi") != 0)
+                lv_label_set_text(boot_status_, "Connecting to Xiaozhi");
+            const int phase = (ms / 12) % 144;
+            lv_obj_set_pos(boot_fill_, 112 + (phase <= 72 ? phase : 144 - phase), 43);
+        } else if (wait_expired && !activation_prompt_ && !recovery_) {
+            if (!startup_wait_logged_) {
+                startup_wait_logged_ = true;
+                ESP_LOGW("Avatar", "Boot wait exceeded in state %d after %lld ms",
+                         int(state), (long long)(ms - startup_state_ms_));
+            }
+            if (state == kDeviceStateStarting)
+                SystemMessage("Wi-Fi still connecting", "Aura is retrying. Press BOOT to open Settings.");
+            else
+                SystemMessage("Xiaozhi still connecting", "Aura is retrying. The local dashboard is available.");
+        } else if (lv_screen_active() != setup_screen_) {
+            lv_screen_load(setup_screen_);
+        }
+        return;
+    }
+
     using aura::timer::View;
     const bool available = !recovery_ && !activation_prompt_ && !music::active;
     const bool standby = available && state == kDeviceStateIdle && !app.IsListeningStartPending();
@@ -622,14 +682,6 @@ void AvatarDisplay::Tick() {
         calendar_.Close(setup_screen_);
     if (view != View::Timer)
         timer_screen_.Close(setup_screen_);
-    if (volume_until_ && ms >= volume_until_) {
-        lv_obj_add_flag(volume_box_, LV_OBJ_FLAG_HIDDEN);
-        volume_until_ = 0;
-    }
-    if (notice_until_ && ms >= notice_until_) {
-        lv_obj_add_flag(notice_, LV_OBJ_FLAG_HIDDEN);
-        notice_until_ = 0;
-    }
     if(music::active){
         aura::saver::SetActive("ai");
         LeaveOrb();
@@ -637,39 +689,6 @@ void AvatarDisplay::Tick() {
         PlayerTick(ms);
         return;
     }
-    if(player_){
-        if(lv_screen_active()==player_)lv_screen_load(setup_screen_);
-        lv_obj_delete(player_);player_=nullptr;player_next_=player_start_us_=0;
-        if(disc_.data){lv_image_cache_drop(&disc_);heap_caps_free(const_cast<uint8_t*>(disc_.data));disc_.data=nullptr;}
-    }
-    const auto request = RequestedCharacter();
-    const bool can_preview = request.visual != orb::Visual::Orb && avatar::AllowsPreview(state);
-    if (preview_requested_.exchange(false) && can_preview)
-        preview_until_ = ms + kPreviewMs;
-    if (!can_preview)
-        preview_until_ = 0;
-    const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
-                                              recovery_, activation_prompt_);
-    if (screen != avatar::Screen::Visual) {
-        aura::saver::SetActive("ai");
-        LeaveOrb();
-        if (purple_pixels_) ReleaseCharacter();
-        retry_bank_ms_ = 0;
-        requested_bank_ = avatar::kNoCharacter;
-        if (screen == avatar::Screen::Boot) {
-            if (lv_screen_active() != boot_screen_)
-                lv_screen_load(boot_screen_);
-            if (aura::IsOnline() &&
-                std::strcmp(lv_label_get_text(boot_status_), "Connecting to AI") != 0)
-                lv_label_set_text(boot_status_, "Connecting to AI");
-            const int phase = (ms / 12) % 144;
-            lv_obj_set_pos(boot_fill_, 112 + (phase <= 72 ? phase : 144 - phase), 43);
-        } else if (lv_screen_active() != setup_screen_) {
-            lv_screen_load(setup_screen_);
-        }
-        return;
-    }
-
     const auto assets = asset_state_.load();
     if (view == View::Timer && timer.sequence != timer_display_failed_) {
         LeaveOrb();

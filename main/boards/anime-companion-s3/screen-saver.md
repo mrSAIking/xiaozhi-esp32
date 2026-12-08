@@ -15,6 +15,8 @@ The current partition table retains both OTA application slots. Firmware assets 
 
 Each slot commits a versioned header after validating the upload and reading the payload back for CRC verification. A network interruption before the flash write keeps the previous media. A power loss during flash replacement may invalidate that slot. In that case, Aura uses Calendar Showcase and the backup can be restored from the dashboard. Media size and dimensions are stored with the committed file. Screen Saver preferences remain in NVS.
 
+On boot, the local dashboard worker checks saved media after the network startup call returns. Image and video become available once their checks complete. Aura can start Wi-Fi, activation and the character while those reads are in progress.
+
 Screen Saver builds and in-device asset updates enforce the reserved boundary. A separate `generated_assets.bin` from this workflow, written at `0x920000` without erasing the chip, preserves media. Back up uploaded media before full-chip erases, repartitioning, or installing a firmware or asset image that predates this boundary. Flashing a merged image at `0x0` can replace OTA selection data. To preserve the current slot, flash `xiaozhi.bin` to the running OTA offset and `generated_assets.bin` to `0x920000`. The running slot is printed at startup.
 
 ## Video capacity and timing
