@@ -1258,6 +1258,8 @@ void Application::HandleStateChangedEvent() {
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
             ESP_LOGI(TAG,"Standby entered; Hey Kira monitoring %s", audio_service_.IsWakeWordRunning() ? "enabled" : "inactive");
+            if (new_state == kDeviceStateIdle)
+                aura::AllowMediaRestoreAfterStandby();
 #endif
             break;
         case kDeviceStateConnecting:

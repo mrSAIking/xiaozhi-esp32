@@ -433,6 +433,7 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 void AvatarDisplay::RefreshComplete() {
     const auto now = esp_timer_get_time();
     timer_screen_.RefreshComplete(now);
+    media_.RefreshComplete();
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;

@@ -37,7 +37,13 @@ class AvatarStartupTests(unittest.TestCase):
         self.assertLess(start.index("WifiBoard::StartNetwork()"), start.index("RestoreMediaAfterNetworkStart()"))
         control = definition((BOARD / "aura_http.cc").read_text(encoding="utf-8"), "void Manage(void*)")
         self.assertLess(control.index("restore_media.exchange(false)"), control.index("InitStorage()"))
-        self.assertLess(control.index("GetDeviceState() == kDeviceStateIdle"), control.index("RetireLegacyClip()"))
+        self.assertLess(control.index("state == kDeviceStateIdle && standby_reached.load()"),
+                        control.index("restore_media.exchange(false)"))
+        self.assertIn("state == kDeviceStateWifiConfiguring", control)
+        app = (ROOT / "main/application.cc").read_text(encoding="utf-8")
+        self.assertLess(app.index('Standby entered; Hey Kira monitoring'),
+                        app.index("aura::AllowMediaRestoreAfterStandby()"))
+        self.assertNotIn("RetireLegacyClip", control)
         tick = definition(DISPLAY.read_text(encoding="utf-8"), "void AvatarDisplay::Tick()")
         self.assertLess(tick.index("avatar::StartupScreen("), tick.index("aura::timer::Status()"))
         self.assertLess(tick.index("avatar::StartupScreen("), tick.index("media_.Tick(revision)"))

@@ -12,6 +12,7 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "aura_timer.h"
+#include "saver_diagnostics.h"
 #include "saver_settings.h"
 #include "saver_store.h"
 #include <esp_heap_caps.h>
@@ -35,7 +36,8 @@ std::mutex server_mu;
 httpd_handle_t lan = nullptr;
 bool advertise = false;
 std::atomic<bool> desired{false};
-std::atomic<bool> restore_media{false};
+std::atomic<bool> restore_media{false}, standby_reached{false};
+std::mutex media_upload;
 int home_marker;
 bool Home(httpd_req_t* r) { return r->user_ctx == &home_marker; }
 std::string Header(httpd_req_t* r, const char* key) {
@@ -240,18 +242,33 @@ esp_err_t Media(httpd_req_t* r) {
         const size_t size = r->content_len;
         if (!ValidStorageLength(size))
             return Deny(r, "413 Content Too Large", "Media exceeds the flash slot");
+        std::unique_lock upload(media_upload, std::try_to_lock);
+        if (!upload)
+            return Deny(r, "409 Conflict", "Another image upload is active");
+        const auto started = esp_timer_get_time();
+        LogMediaStage("upload started", started, size);
         std::unique_ptr<uint8_t, decltype(&heap_caps_free)> data(
             static_cast<uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), heap_caps_free);
-        if (!data)
+        if (!data) {
+            LogMediaStage("upload allocation failed", started, size);
             return Deny(r, "503 Service Unavailable", "Not enough PSRAM to receive this media");
+        }
+        constexpr int64_t kUploadBudgetUs = 20 * 1000000;
         for (size_t done = 0; done < size;) {
             const auto count = httpd_req_recv(r, reinterpret_cast<char*>(data.get()) + done,
                                              std::min<size_t>(4096, size-done));
-            if (count <= 0)
-                return ESP_FAIL;  // The committed media stays available after an interrupted transfer.
+            if (count <= 0 || esp_timer_get_time() - started > kUploadBudgetUs) {
+                data.reset();
+                LogMediaStage("upload interrupted", started, done);
+                return ESP_FAIL;
+            }
             done += count;
         }
-        if (const char* error = SaveImage(data.get(), size))
+        LogMediaStage("upload received", started, size);
+        const char* error = SaveImage(data.get(), size);
+        data.reset();
+        LogMediaStage(error ? "upload rejected" : "upload complete", started, size);
+        if (error)
             return Deny(r, "400 Bad Request", error);
         return httpd_resp_sendstr(r, "{}");
     }
@@ -346,7 +363,6 @@ esp_err_t localSocket(httpd_handle_t,int fd){
     return ESP_FAIL;
 }
 void Manage(void*) {
-    bool legacy_checked = false;
     for (;;) {
         wifi_mode_t mode = WIFI_MODE_NULL;
         const bool ready = WifiManager::GetInstance().IsConnected() &&
@@ -385,13 +401,11 @@ void Manage(void*) {
                 }
             }
         }
-        if (restore_media.exchange(false))
+        const auto state = Application::GetInstance().GetDeviceState();
+        if ((state == kDeviceStateWifiConfiguring ||
+             (state == kDeviceStateIdle && standby_reached.load())) &&
+            restore_media.exchange(false))
             aura::saver::InitStorage();
-        if (!legacy_checked && aura::saver::StorageAvailable() &&
-            Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
-            legacy_checked = true;
-            aura::saver::RetireLegacyClip();
-        }
         vTaskDelay(pdMS_TO_TICKS(750));
     }
 }
@@ -432,6 +446,7 @@ void StartControl() {
         ESP_LOGE("AuraHTTP", "Boot: could not allocate local dashboard worker");
 }
 void RestoreMediaAfterNetworkStart() { restore_media = true; }
+void AllowMediaRestoreAfterStandby() { standby_reached = true; }
 void Network(bool connected) {
     desired = connected;
     Online(connected);

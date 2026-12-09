@@ -43,13 +43,17 @@ namespace {
 esp_partition_t layout{kAssetOffset, kAssetSize, false};
 std::vector<uint8_t> flash(kAssetSize,255);
 constexpr size_t kLegacyOffset = 0x638000;
-unsigned writes = 0, legacy_erases = 0;
-bool interrupt = false;
+unsigned writes = 0, interrupt_at = 0;
 bool boot_scan = false;
+size_t saved_payload = kFirmwareLimit + kSector;
+
+bool Interrupted() { return ++writes == interrupt_at; }
 
 void Boundary(const esp_partition_t* partition, size_t offset, size_t size) {
     assert(partition == &layout && offset >= kFirmwareLimit && offset <= kAssetSize);
-    assert(size <= kAssetSize-offset);
+    assert(!boot_scan && size <= kAssetSize-offset);
+    const size_t end = offset < kLegacyOffset ? kLegacyOffset : kLegacyOffset + kImageSlot;
+    assert(offset <= end && size <= end-offset);
 }
 }
 
@@ -57,10 +61,9 @@ const esp_partition_t* esp_partition_find_first(int, int, const char*) { return 
 size_t esp_partition_get_main_flash_sector_size() { return kSector; }
 int esp_partition_read(const esp_partition_t*, size_t offset, void* data, size_t len) {
     if (boot_scan) {
-        if (offset < kLegacyOffset)
-            assert(!StorageAvailable() && !Revision() && !StoredInfo().bytes);
-        else
-            assert(StorageAvailable() && Revision());
+        assert(!StorageAvailable() && !Revision());
+        assert(offset == 0 || offset == kFirmwareLimit || offset == kLegacyOffset ||
+               (offset >= saved_payload && offset < saved_payload + kImageCapacity));
     }
     assert(offset <= flash.size() && len <= flash.size()-offset);
     std::memcpy(data,flash.data()+offset,len);
@@ -68,30 +71,24 @@ int esp_partition_read(const esp_partition_t*, size_t offset, void* data, size_t
 }
 int esp_partition_write(const esp_partition_t* part, size_t offset, const void* data, size_t len) {
     Boundary(part,offset,len);
-    assert(offset + len <= kLegacyOffset);
-    ++writes;
     const auto* src=static_cast<const uint8_t*>(data);
-    if (interrupt && offset % kSector == 0 && len == sizeof(Commit)) {
-        flash[offset] &= src[0];
-        return -1;
-    }
-    for (size_t i=0; i<len; ++i) {
+    const bool interrupted = Interrupted();
+    const size_t programmed = interrupted ? len/2 : len;
+    for (size_t i=0; i<programmed; ++i) {
         assert((flash[offset+i] & src[i]) == src[i]);
         flash[offset+i] &= src[i];
     }
+    if (interrupted)
+        return -1;
     return ESP_OK;
 }
 int esp_partition_erase_range(const esp_partition_t* part, size_t offset, size_t len) {
     Boundary(part,offset,len);
-    assert(offset % kSector == 0 && len % kSector == 0);
-    if (offset == kLegacyOffset) {
-        assert(len == kAssetSize-kLegacyOffset && StorageAvailable() && Revision());
-        ++legacy_erases;
-    } else {
-        assert(offset == kFirmwareLimit && len <= kImageSlot);
-    }
-    ++writes;
-    std::fill_n(flash.begin()+offset,len,255);
+    assert(offset % kSector == 0 && len == kSector);
+    const bool interrupted = Interrupted();
+    std::fill_n(flash.begin()+offset, interrupted ? len/2 : len, 255);
+    if (interrupted)
+        return -1;
     return ESP_OK;
 }
 
@@ -152,48 +149,30 @@ int main() {
     InitStorage();
     assert(StorageAvailable() && !Revision());
     const auto asset_crc = Crc32(flash.data(),kFirmwareLimit);
-    assert(!SaveImage(image.data(),image.size()) && Revision());
-    const auto image_rev = Revision();
-    assert(SaveImage(broken.data(),broken.size()) && writes == 3 && Revision() == image_rev);
-    assert(SaveImage(legacy_clip.data(),legacy_clip.size()) && writes == 3);
-
-    const auto stage_legacy = [](const auto& blob) {
+    const auto stage_legacy = [](size_t slot, const auto& blob) {
         const uint32_t bytes = blob.size(), crc = Crc32(blob.data(),blob.size());
         const Commit header{kCommitMagic,bytes,crc,~(kCommitMagic^bytes^crc)};
-        std::memcpy(flash.data()+kLegacyOffset,&header,sizeof(header));
-        std::memcpy(flash.data()+kLegacyOffset+kSector,blob.data(),blob.size());
+        std::memcpy(flash.data()+slot,&header,sizeof(header));
+        std::memcpy(flash.data()+slot+kSector,blob.data(),blob.size());
     };
-    stage_legacy(image);  // A committed still in the old slot is not a clip.
-    InitStorage();
-    RetireLegacyClip();
-    assert(Revision() && legacy_erases == 0);
-    auto malformed_clip = legacy_clip;
-    Put(malformed_clip,kFileHeader,1,4);
-    stage_legacy(malformed_clip);
-    InitStorage();
-    RetireLegacyClip();
-    assert(Revision() && legacy_erases == 0);
-    stage_legacy(legacy_clip);
-    flash[kLegacyOffset+kSector+legacy_clip.size()-2] ^= 1;
-    InitStorage();
-    RetireLegacyClip();
-    assert(Revision() && legacy_erases == 0);
-
-    stage_legacy(legacy_clip);
+    stage_legacy(kFirmwareLimit, image);
+    stage_legacy(kLegacyOffset, legacy_clip);
     boot_scan = true;
     InitStorage();
-    assert(Revision() && legacy_erases == 0);
-    RetireLegacyClip();
     boot_scan = false;
-    assert(Revision() && legacy_erases == 1);
-    assert(std::all_of(flash.begin()+kLegacyOffset,flash.end(),[](uint8_t v) { return v == 255; }));
-    InitStorage();
-    RetireLegacyClip();
-    assert(Revision() && legacy_erases == 1);  // A reboot does not erase a second time.
-    std::vector<uint8_t> downloaded(image.size());
-    assert(ReadImage(Revision(),0,downloaded.data(),downloaded.size()));
-    assert(downloaded == image && !ReadImage(0,0,downloaded.data(),downloaded.size()));
-    assert(!ReadImage(Revision(),image.size(),downloaded.data(),1));
+    assert(!writes && Revision());  // No flash writes or legacy clip payload scan on restore.
+    const auto image_rev = Revision();
+    assert(SaveImage(broken.data(),broken.size()) && !writes && Revision() == image_rev);
+    assert(SaveImage(legacy_clip.data(),legacy_clip.size()) && !writes);
+    const auto assert_stored = [](const auto& expected) {
+        std::vector<uint8_t> actual(expected.size());
+        assert(StoredInfo().bytes == expected.size());
+        assert(ReadImage(Revision(),0,actual.data(),actual.size()) && actual == expected);
+    };
+    assert_stored(image);
+    uint8_t ignored;
+    assert(!ReadImage(0,0,&ignored,1));
+    assert(!ReadImage(Revision(),image.size(),&ignored,1));
 
     MediaScreen screen;
     lv_obj_t fallback;
@@ -225,12 +204,66 @@ int main() {
     assert(screen.Tick(Revision()) == Presentation::Failed && !saver_allocated);
     screen.Close(&fallback);
 
-    interrupt = true;
-    assert(SaveImage(image.data(),image.size()) && !Revision());
+    auto replacement = image;
+    replacement[replacement.size()-3] ^= 1;
+    // Span multiple erase sectors and program chunks with a legal APP segment.
+    constexpr unsigned extra = 4200;
+    const size_t marker = kJpegOffset + 2;
+    replacement.insert(replacement.begin()+marker, extra + 2, 0);
+    replacement[marker] = 255;
+    replacement[marker+1] = 224;
+    replacement[marker+2] = extra >> 8;
+    replacement[marker+3] = extra & 255;
+    Put(replacement,16,replacement.size()-kJpegOffset,4);
+    assert(ValidImage(replacement.data(), replacement.size()));
+
+    const auto legacy_flash = flash;
+    assert(!SaveImage(replacement.data(),replacement.size()));
+    const auto operations = writes;
+    assert(operations > 5);
+    assert_stored(replacement);
     InitStorage();
-    assert(!Revision());
-    interrupt = false;
-    assert(!SaveImage(image.data(),image.size()) && DeleteImage());
+    assert_stored(replacement);
+    flash[kLegacyOffset+kSector+replacement.size()-3] ^= 1;
     InitStorage();
-    assert(!Revision() && Crc32(flash.data(),kFirmwareLimit) == asset_crc);
+    assert_stored(image); // Corrupt newest payload falls back to the older valid image.
+
+    for (unsigned operation = 1; operation <= operations; ++operation) {
+        flash = legacy_flash;
+        InitStorage();
+        writes = 0;
+        interrupt_at = operation;
+        assert(SaveImage(replacement.data(),replacement.size()));
+        assert_stored(image);
+        InitStorage();
+        assert_stored(image);
+    }
+    interrupt_at = 0;
+    assert(!SaveImage(replacement.data(),replacement.size()));
+    assert_stored(replacement);
+
+    // Repeat both directions and retain the last committed image on each reboot.
+    for (unsigned i = 0; i < 12; ++i) {
+        const auto& next = i % 2 ? replacement : image;
+        assert(!SaveImage(next.data(),next.size()));
+        InitStorage();
+        assert_stored(next);
+        assert(!saver_allocated);
+    }
+    for (unsigned operation : {1u, 2u}) {
+        interrupt_at = writes + operation;
+        assert(!DeleteImage());
+        InitStorage();
+        assert_stored(replacement);
+    }
+    interrupt_at = 0;
+    assert(DeleteImage());
+    InitStorage();
+    assert(!Revision() && !StoredInfo().bytes);
+    assert(!SaveImage(image.data(),image.size()));
+    InitStorage();
+    assert_stored(image);
+    assert(Crc32(flash.data(),kFirmwareLimit) == asset_crc);
+    assert(std::all_of(flash.begin()+kLegacyOffset+kImageSlot, flash.end(),
+                       [](uint8_t byte) { return byte == 255; }));
 }

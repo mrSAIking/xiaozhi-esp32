@@ -1218,6 +1218,24 @@ function packSaver(jpg) {
   header.setUint16(10,1,true);header.setUint32(16,jpg.size,true);
   return new Blob([prefix,jpg],{type:"application/octet-stream"});
 }
+async function checkSaverBackup(file, capacity) {
+  if(file.size>capacity || file.size<=20)throw new Error("Invalid Aura image backup size.");
+  const header=new DataView(await file.slice(0,20).arrayBuffer());
+  if(header.getUint32(0,true)!==0x314d5541 || header.getUint16(4,true)!==320 ||
+     header.getUint16(6,true)!==480 || header.getUint16(8,true)!==0 ||
+     header.getUint16(10,true)!==1 || header.getUint32(12,true)!==0 ||
+     header.getUint32(16,true)!==file.size-20)throw new Error("Invalid Aura image backup.");
+  let bitmap;
+  try {
+    bitmap=await createImageBitmap(file.slice(20,file.size,"image/jpeg"));
+    if(bitmap.width!==320||bitmap.height!==480)throw new Error();
+  }catch{
+    throw new Error("Could not decode the Aura image backup.");
+  }finally{
+    bitmap?.close();
+  }
+}
+
 function sendSaver(blob) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
@@ -1242,7 +1260,7 @@ async function saverUpload(backup=null) {
       blob=packSaver(await saverJpegOf(saverCrop));
       if(blob.size>capacity)throw new Error("Image exceeds "+saverBytes(capacity)+". Try lower JPEG quality.");
     }
-    if(blob.size>capacity)throw new Error("Backup exceeds the reserved image slot.");
+    if(backup)await checkSaverBackup(backup,capacity);
     saveProgress(0,"Encoded size "+saverBytes(blob.size)+". Uploading to Aura.");
     await sendSaver(blob);
     await saveSaverChoices();

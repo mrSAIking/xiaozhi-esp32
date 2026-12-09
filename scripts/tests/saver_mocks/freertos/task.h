@@ -9,3 +9,4 @@ inline int xTaskCreate(void (*entry)(void*), const char*, unsigned, void* arg, i
 }
 inline void vTaskDelete(void*) {}
 inline void vTaskDelay(unsigned) {}
+inline unsigned uxTaskGetStackHighWaterMark(void*) { return 4096; }

@@ -6,11 +6,13 @@ Use **Fit** for padding or **Fill** to crop the edges, then adjust position, zoo
 
 ## Media and settings migration
 
-The partition table retains both OTA slots. Firmware assets end before address 0xF40000. The image slot starts at 0xF40000 and supports up to 94,208 bytes. Existing wallpapers and image backups use the same format. The previous video preference opens Calendar Showcase. The master switch and JPEG quality carry over. The next preferences save writes the migrated format.
+The partition table retains both OTA slots. Firmware assets end before address 0xF40000. Saved image backups retain their existing format and 94,208-byte size limit. The previous video preference opens Calendar Showcase. The master switch and JPEG quality carry over. The next preferences save writes the migrated format.
 
-The existing dashboard worker checks the saved image after network startup. It publishes the valid image and waits for standby before inspecting the former video-only region at 0xF58000. It erases that region only when the old committed clip header, dimensions, timing fields and checksum confirm its contents. Unfamiliar or damaged records stay intact. The firmware asset limit stays at 0xF40000.
+The dashboard worker verifies the wallpaper after provisioning becomes available or AI activation and standby wake-word setup finish. This check only reads flash. The JPEG is decoded on demand when the wallpaper is opened. Aura falls back to Calendar Showcase if it cannot allocate or decode the wallpaper.
 
-An interrupted upload before flash writing keeps the previous image. Power loss during replacement can invalidate the image slot. In that case, Aura shows Calendar Showcase and the dashboard can restore an image backup.
+The original slot starts at 0xF40000 and remains readable. A second slot starts at 0xF58000, in space previously reserved for video. An explicit upload or deletion may reuse this space, with one sector erased at a time. Aura verifies the new payload and writes the commit record last. A missing or damaged commit leaves the preceding image available after reboot. Deletion commits an empty record so the previous image does not reappear after reboot. The dashboard reads and verifies backup images before sending them. Use the backup download before rolling back to firmware that predates the two-slot journal.
+
+UART messages tagged AuraMedia report upload, verification, decode and initial screen refresh times. They include heap headroom and task stack high-water marks. The first refresh measurement includes queueing and transfer time.
 
 ## Flashing
 

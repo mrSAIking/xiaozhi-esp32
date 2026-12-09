@@ -1,4 +1,5 @@
 #include "saver_screen.h"
+#include "saver_diagnostics.h"
 #include "saver_store.h"
 
 #include <esp_heap_caps.h>
@@ -12,7 +13,6 @@
 
 namespace aura::saver {
 namespace {
-constexpr auto kTag = "AuraMedia";
 constexpr size_t kFrame = kWidth * kHeight * sizeof(uint16_t);
 template<class T>
 auto Buffer(size_t bytes) {
@@ -52,16 +52,24 @@ void MediaScreen::Decode(uint32_t revision) {
         return;
     }
     const size_t bytes = stored.bytes - kJpegOffset;
+    const auto started = esp_timer_get_time();
     auto output = Buffer<uint16_t>(kFrame);
     auto jpeg = Buffer<uint8_t>(bytes);
-    if (!output || !jpeg || !ReadImage(revision, kJpegOffset, jpeg.get(), bytes) ||
-        !DecodeJpeg(jpeg.get(), bytes, output.get())) {
-        ESP_LOGW(kTag, "Could not decode the saved image");
+    if (!output || !jpeg || !ReadImage(revision, kJpegOffset, jpeg.get(), bytes)) {
+        LogMediaStage("image allocation or read failed", started, kFrame + bytes);
         failed_ = true;
         return;
     }
+    LogMediaStage("image buffers ready", started, kFrame + bytes);
+    const auto decode_started = esp_timer_get_time();
+    const bool decoded = DecodeJpeg(jpeg.get(), bytes, output.get());
     // Transfer ownership once. No second framebuffer or repeated refresh is needed.
     jpeg.reset();
+    LogMediaStage(decoded ? "image decoded" : "image decode failed", decode_started, bytes);
+    if (!decoded) {
+        failed_ = true;
+        return;
+    }
     std::lock_guard lock(frame_mutex_);
     if (wanted_ == revision)
         ready_ = output.release();
@@ -82,6 +90,7 @@ Presentation MediaScreen::Tick(uint32_t revision) {
             }, "aura-image", 4096, this, 1, nullptr) != pdPASS) {
             running_ = false;
             failed_ = true;
+            LogMediaStage("image task allocation failed", esp_timer_get_time(), 0);
         }
     }
     if (failed_)
@@ -109,12 +118,18 @@ Presentation MediaScreen::Tick(uint32_t revision) {
     descriptor_.data = reinterpret_cast<const uint8_t*>(front_);
     lv_image_set_src(image, &descriptor_);
     lv_obj_set_pos(image, 0, 0);
+    refresh_started_ = esp_timer_get_time();
     lv_screen_load(screen_);
-    ESP_LOGI(kTag, "Image active, free PSRAM %zu bytes", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     return Presentation::Visible;
 }
 
+void MediaScreen::RefreshComplete() {
+    if (refresh_started_ && screen_ && lv_screen_active() == screen_)
+        LogMediaStage("first wallpaper refresh", std::exchange(refresh_started_, 0), 3 * kWidth * kHeight);
+}
+
 void MediaScreen::Close(lv_obj_t* fallback) {
+    refresh_started_ = 0;
     if (wanted_.exchange(0)) {
         uint16_t* ready;
         {

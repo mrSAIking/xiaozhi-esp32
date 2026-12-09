@@ -11,6 +11,7 @@ class MediaScreen {
 public:
     Presentation Tick(uint32_t revision);
     void Close(lv_obj_t* fallback);
+    void RefreshComplete();
 
 private:
     void Decode(uint32_t revision);
@@ -21,5 +22,6 @@ private:
     uint16_t* front_ = nullptr;
     lv_obj_t* screen_ = nullptr;
     lv_image_dsc_t descriptor_{};
+    int64_t refresh_started_ = 0;
 };
 }  // namespace aura::saver

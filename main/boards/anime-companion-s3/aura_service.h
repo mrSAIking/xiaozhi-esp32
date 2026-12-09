@@ -8,6 +8,7 @@ bool IsOnline();
 void Network(bool connected);
 void StartControl();
 void RestoreMediaAfterNetworkStart();
+void AllowMediaRestoreAfterStandby();
 void Online(bool connected);
 void StopHome();
 cJSON* Snapshot(bool home);

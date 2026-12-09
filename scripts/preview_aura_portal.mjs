@@ -511,6 +511,19 @@ try {
   await until("saverStyle===2 && $('saverStored').complete && $('saverStored').naturalWidth===320");
 
   const backupBytes=[...uploaded.encoded];
+  await evaluate("(()=>{const dt=new DataTransfer();const bad=Uint8Array.from("+
+    JSON.stringify(backupBytes)+");bad.fill(0,20);dt.items.add(new File([bad],'corrupt.aura'));"+
+    "$('saverBackup').files=dt.files;$('saverBackup').dispatchEvent(new Event('change'));})()");
+  await until("$('saverProgressText').textContent.includes('Could not decode the Aura image backup') && !saverBusy");
+  assert.deepEqual([...uploaded.encoded],backupBytes);
+
+  rejectMedia=true;
+  await evaluate("(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from("+
+    JSON.stringify(backupBytes)+")],'wallpaper.aura'));"+
+    "$('saverBackup').files=dt.files;$('saverBackup').dispatchEvent(new Event('change'));})()");
+  await until("$('saverProgressText').textContent.includes('Upload interrupted') && !saverBusy");
+  assert.deepEqual([...uploaded.encoded],backupBytes);
+  rejectMedia=false;
   await evaluate("window.confirm=()=>true");
   await click("saverDelete");
   await until("!state.saver.image.bytes && state.saver.active==='calendar'");

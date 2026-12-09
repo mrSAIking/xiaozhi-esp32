@@ -7,7 +7,6 @@ struct Stored {
     uint32_t revision = 0;
 };
 void InitStorage();
-void RetireLegacyClip();
 bool StorageAvailable();
 bool StoragePending();
 uint32_t Revision();
