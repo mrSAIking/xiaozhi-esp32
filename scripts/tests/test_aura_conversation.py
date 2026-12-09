@@ -58,6 +58,7 @@ struct Audio {
     void ResetDecoder(){}
     void PlaySound(int){}
 };
+namespace aura {void AllowMediaRestoreAfterStandby(){}}
 namespace aura::timer {
     Controller timer;
     bool Start(int seconds){return timer.Start(seconds, now);}
@@ -121,7 +122,7 @@ namespace Lang::Sounds {const int OGG_POPUP=1;}
             source += method(SOURCE, signature) + "\n"
         changed = method(SOURCE, "void Application::HandleStateChangedEvent()")
         idle = changed.split("case kDeviceStateIdle:",1)[1].split("            break;",1)[0]
-        source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}\n"
+        source += "void Application::Idle(){const auto new_state=GetDeviceState();auto display=Board::GetInstance().GetDisplay();" + idle + "}\n"
         source += r"""
 int main(){
     using namespace aura::timer;
