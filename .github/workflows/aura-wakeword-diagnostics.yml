@@ -27,7 +27,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng
           python3 -m venv "$RUNNER_TEMP/aura-diagnostics"
           source "$RUNNER_TEMP/aura-diagnostics/bin/activate"
-          python -m pip install "numpy==2.2.6" "ai-edge-litert==2.4.1" "pymicro-features==2.0.2" "tflite==2.18.0" "PyYAML==6.0.2" "matplotlib==3.10.3"
+          python -m pip install "numpy==2.2.6" "ai-edge-litert==2.4.1" "pymicro-features==2.0.2" "tflite==2.18.0" "PyYAML==6.0.2" "matplotlib==3.10.3" "mmap-ninja==0.9.0"
           mkdir "$RUNNER_TEMP/original"
           prior=main/boards/anime-companion-s3/wake
           commit=e87198dce374d226e00ff1e0c5343497cb8f7a1c
