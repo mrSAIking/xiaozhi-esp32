@@ -1,7 +1,7 @@
 #include "assets.h"
 #include <algorithm>
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-#include "saver_format.h"
+#include "asset_boundary.h"
 #endif
 #include <cstring>
 #include "application.h"
@@ -26,7 +26,7 @@
 
 static size_t FirmwareAssetCapacity(const esp_partition_t* partition) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    return std::min<size_t>(partition->size, aura::saver::kFirmwareLimit);
+    return std::min<size_t>(partition->size, AURA_FIRMWARE_ASSET_LIMIT);
 #else
     return partition->size;
 #endif

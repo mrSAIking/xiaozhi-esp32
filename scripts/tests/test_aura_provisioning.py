@@ -140,9 +140,8 @@ namespace Lang::Strings {const char* VERSION="Version",*STANDBY="Standby";}
 namespace Lang::Sounds {int OGG_SUCCESS=1;}
 namespace SystemInfo {void PrintHeapStats(){}}
 namespace aura {
- bool online=false, media_ready=false;
+ bool online=false;
  bool IsOnline(){return online;}
- void AllowMediaRestoreAfterStandby(){media_ready=true;}
 }
 enum class PowerSaveLevel {LOW_POWER};
 struct Board {
@@ -180,7 +179,7 @@ struct Application {
         source += method(app,"void Application::PollActivationRetry()")
         changed = method(app,"void Application::HandleStateChangedEvent()")
         idle = changed.split("case kDeviceStateIdle:",1)[1].split("            break;",1)[0]
-        source += "void Application::Idle(){const auto new_state=GetDeviceState();auto display=Board::GetInstance().GetDisplay();" + idle + "}"
+        source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}"
         source += r"""
 int main(){
  Application app; WifiStation station; station.on_connected_=[&](auto){aura::online=true;app.HandleNetworkConnectedEvent();};
@@ -191,7 +190,6 @@ int main(){
  fail_activation_task=true;
  event.ip_info.ip.addr=42;station.IpEventHandler(&station,0,0,&event);
  assert(app.state==kDeviceStateActivating && app.activations==0 && !app.activation_task_handle_);
- assert(!aura::media_ready);
  ++app.clock_ticks_;
  app.PollActivationRetry();assert(app.activations==0);
  fail_activation_task=false;aura::online=false;app.clock_ticks_=10;
@@ -199,7 +197,6 @@ int main(){
  aura::online=true;app.PollActivationRetry();
  assert(station.was_connected_ && app.activations==1 && app.state==kDeviceStateIdle);
  assert(app.audio_service_.wake && !app.audio_service_.mic && Board::GetInstance().status=="Standby");
- assert(aura::media_ready);
 }
 """
         build_and_run(source)

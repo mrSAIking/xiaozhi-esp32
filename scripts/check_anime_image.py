@@ -42,20 +42,24 @@ def check(build, table, hey_aura=False):
             raise ValueError(f"Merged firmware is missing {path} at {offset}")
         by_offset[start] = len(data)
 
-    header = Path("main/boards/anime-companion-s3/saver_format.h").read_text()
+    header = Path("main/boards/anime-companion-s3/asset_boundary.h").read_text()
     reserved = int(re.search(r"^#define AURA_FIRMWARE_ASSET_LIMIT (0x[0-9a-f]+)$", header, re.M)[1], 16)
     asset_start, asset_size = slots["assets"]
-    media_start = asset_start + reserved
+    user_data_start = asset_start + reserved
     if ((asset_start, asset_size) != (0x920000, 0x6e0000) or reserved % 65536
-            or reserved >= asset_size or by_offset[asset_start] > reserved or len(merged) > media_start):
-        raise ValueError("Firmware assets or merged write overlap reserved user media")
-    print(f"- Firmware asset cap: {reserved:,} bytes. User media at 0x{media_start:x}: {asset_size-reserved:,} bytes.")
+            or reserved >= asset_size or by_offset[asset_start] > reserved or len(merged) > user_data_start):
+        raise ValueError("Firmware assets or merged write overlap reserved user data")
+    print(f"- Firmware asset cap: {reserved:,} bytes. Reserved user data at 0x{user_data_start:x}: {asset_size-reserved:,} bytes.")
 
     asset_path = next(build / path for offset, path in flashed.items()
                       if int(offset, 0) == slots["assets"][0])
     entries = read_assets_entries(asset_path)
     index = json.loads(entries["index.json"][0])
     executable = (build / "xiaozhi.bin").read_bytes()
+    linkmap = (build / "xiaozhi.map").read_bytes()
+    if b"/aura-media" in executable or any(name in linkmap for name in
+                                          (b"saver_store.cc", b"saver_screen.cc", b"MediaScreen")):
+        raise ValueError("Removed image screen saver is still linked")
     if hey_aura:
         model_path = Path("main/boards/anime-companion-s3/wake/hey_aura.tflite")
         data = model_path.read_bytes()
@@ -98,7 +102,7 @@ def check(build, table, hey_aura=False):
             if entries[name][0] != expected or name.encode() not in executable:
                 raise ValueError(f"Missing or mismatched portrait asset {name}")
             print(f"- Verified {name}: {len(expected):,} bytes in assets partition")
-    if b"_binary_companion_pixels_bin_start" in (build / "xiaozhi.map").read_bytes():
+    if b"_binary_companion_pixels_bin_start" in linkmap:
         raise ValueError("Retired Classic bank is still linked")
     web = root.parent / "main/boards/anime-companion-s3/web"
     for name in ("aura_portal.html.gz", "aura_zones.json.gz"):

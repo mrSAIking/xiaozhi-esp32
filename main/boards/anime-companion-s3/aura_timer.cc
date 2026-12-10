@@ -4,7 +4,6 @@
 #include "display_intent.h"
 #include "calendar_settings.h"
 #include "saver_settings.h"
-#include "saver_store.h"
 #include "aura_music.h"
 #include "mcp_server.h"
 #include <atomic>
@@ -49,8 +48,6 @@ const char* ViewName(View view) {
     switch (view) {
         case View::Calendar: return "calendar";
         case View::Timer: return "timer";
-        case View::ScreenSaver: return "screensaver";
-        case View::Image: return "image";
         default: return "ai";
     }
 }
@@ -126,10 +123,7 @@ Snapshot Status() {
 }
 
 bool Select(View view) {
-    if (IsSaver(view) && !saver::Current().enabled)
-        return false;
-    if ((view == View::Image && !saver::Revision()) ||
-        (view == View::Calendar && !calendar::Available()))
+    if (view == View::Calendar && (!saver::Enabled() || !calendar::Available()))
         return false;
     std::lock_guard lock(mutex);
     return timer.SetView(view, esp_timer_get_time());
@@ -231,32 +225,28 @@ void RegisterTools() {
         PropertyList{}, [](const PropertyList&) -> ToolResult { return Report(); });
     mcp.AddTool("self.display.set_mode",
         "Switch Aura's screen. Modes: ai (selected character or Orb), calendar (clock), "
-        "screensaver (saved default), image (wallpaper), timer "
-        "(existing countdown). Call this tool for requests to show or turn on the screen saver. "
-        "Aura confirms the screen saver locally and returns to standby. The saved default stays in effect.",
+        "screensaver (Calendar Showcase), timer (existing countdown). "
+        "Call this tool for requests to show or turn on the screen saver. "
+        "Aura confirms Calendar Showcase locally and returns to standby.",
         PropertyList({Property("mode", kPropertyTypeString).SetMaxLength(11)}),
         [](const PropertyList& props) -> ToolResult {
             const auto mode = props["mode"].value<std::string>();
             View view = View::Ai;
-            if (mode == "calendar") view = View::Calendar;
-            else if (mode == "screensaver") view = View::ScreenSaver;
-            else if (mode == "image") view = View::Image;
+            if (mode == "calendar" || mode == "screensaver") view = View::Calendar;
             else if (mode == "timer") view = View::Timer;
             else if (mode != "ai")
-                return std::unexpected("Choose ai, calendar, screensaver, image or timer");
+                return std::unexpected("Choose ai, calendar, screensaver or timer");
             auto& app = Application::GetInstance();
-            if (IsSaver(view) && app.AuraDisplayActionAcknowledged(voice::DisplayAction::Saver))
+            if (view == View::Calendar && app.AuraDisplayActionAcknowledged(voice::DisplayAction::Saver))
                 return Report();
             if (!Select(view)) {
-                if (IsSaver(view) && !saver::Current().enabled)
+                if (view == View::Calendar && !saver::Enabled())
                     return std::unexpected("Screen Saver is disabled in the dashboard");
-                if (view == View::Image)
-                    return std::unexpected("Upload a valid Screen Saver image first");
                 if (view == View::Calendar)
                     return std::unexpected("Calendar Showcase is unavailable");
                 return std::unexpected("Start a countdown before opening Timer Mode");
             }
-            if (IsSaver(view))
+            if (view == View::Calendar)
                 app.ConfirmAuraDisplayAction(voice::DisplayAction::Saver);
             return Report();
         });

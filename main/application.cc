@@ -1259,8 +1259,6 @@ void Application::HandleStateChangedEvent() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
             ESP_LOGI(TAG, "Standby entered; %s monitoring %s", voice::WakePhrase(),
                      audio_service_.IsWakeWordRunning() ? "enabled" : "inactive");
-            if (new_state == kDeviceStateIdle)
-                aura::AllowMediaRestoreAfterStandby();
 #endif
             break;
         case kDeviceStateConnecting:
@@ -1716,7 +1714,7 @@ bool Application::HandleAuraDisplayTranscript(std::string_view text) {
     if (intent.action == voice::DisplayAction::None) return false;
     if (AuraDisplayActionAcknowledged(intent.action)) return true;
     const bool applied = intent.action == voice::DisplayAction::Timer
-        ? aura::timer::Start(intent.seconds) : aura::timer::Select(aura::timer::View::ScreenSaver);
+        ? aura::timer::Start(intent.seconds) : aura::timer::Select(aura::timer::View::Calendar);
     if (applied) ConfirmAuraDisplayAction(intent.action);
     return applied;
 }

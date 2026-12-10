@@ -17,10 +17,9 @@ const motion={aura:{...auraDefaults},auron:{...auronDefaults}};
 const snapshot = {
   orb:{...orbDefaults},
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
-  saver:{enabled:true,style:0,jpeg:48,active:"ai",
-    image:{capacity:94208,bytes:0,revision:0}},
+  saver:{enabled:true,active:"ai"},
   timer:{status:"inactive",running:false,duration_seconds:0,remaining_seconds:0,alarm_seconds:10,animate:true},
-  voice:{engine:"Official WakeNet9",phrase:"Hey Kira",wake:true,single:false,ack:true,interrupt:true},
+  voice:{engine:"Experimental microWakeWord",engine_status:"ready",phrase:"Hey Aura",native_threshold:8500,wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
@@ -55,46 +54,8 @@ function keyStatus(on, token) {
 }
 const results=[{name:"London",state:"England",country:"GB",lat:51.5073,lon:-0.1276},
   {name:"London",state:"Ontario",country:"CA",lat:42.9849,lon:-81.2453}];
-let uploaded=null;
-let rejectMedia=false;
 const server = createServer(async (req, res) => {
   const route = new URL(req.url, "http://localhost").pathname;
-  if (route === "/aura-media") {
-    const query=new URL(req.url,"http://localhost").searchParams, slot=snapshot.saver.image;
-    if(query.get("kind")!=="image"){res.writeHead(404);return res.end();}
-    if(req.method==="POST") {
-      assert.equal(req.headers["x-aura-request"],"1");
-      assert.equal(req.headers["content-type"],"application/octet-stream");
-      const chunks=[];
-      for await(const part of req)chunks.push(part);
-      const encoded=Buffer.concat(chunks);
-      assert.equal(encoded.readUInt32LE(0),0x314d5541);
-      assert.ok(encoded.length<=slot.capacity);
-      const [w,h,fps,count]=[4,6,8,10].map(i=>encoded.readUInt16LE(i));
-      const duration=encoded.readUInt32LE(12);
-      assert.deepEqual([w,h,fps,count,duration],[320,480,0,1,0]);
-      const first=encoded.subarray(20);
-      assert.equal(first.length,encoded.readUInt32LE(16));
-      assert.equal(first.readUInt16BE(0),0xffd8);
-      assert.equal(first.readUInt16BE(first.length-2),0xffd9);
-      if(rejectMedia) {res.writeHead(503,{"Content-Type":"text/plain"});return res.end("Upload interrupted");}
-      Object.assign(slot,{bytes:encoded.length,revision:slot.revision+1});
-      uploaded={encoded,first};
-      await writeFile(path.join(previewOutput,"saver-image-encoded.aura"),encoded);
-      res.writeHead(200,{"Content-Type":"application/json"});return res.end("{}");
-    }
-    if(req.method==="DELETE") {
-      assert.equal(req.headers["x-aura-request"],"1");
-      uploaded=null;slot.bytes=0;++slot.revision;
-      if(snapshot.saver.active==="image")snapshot.saver.active="calendar";
-      res.writeHead(200,{"Content-Type":"application/json"});return res.end("{}");
-    }
-    const media=uploaded;
-    if(!media){res.writeHead(404);return res.end();}
-    const thumbnail=query.has("preview");
-    res.writeHead(200,{"Content-Type":thumbnail?"image/jpeg":"application/octet-stream"});
-    return res.end(thumbnail?media.first:media.encoded);
-  }
   if (route === "/api/aura") {
     if(delayed && req.method==="GET") await pause(200);
     assert.equal(req.headers.authorization, undefined);
@@ -123,13 +84,15 @@ const server = createServer(async (req, res) => {
       if (p.action==="timer_preferences")
         Object.assign(snapshot.timer,{alarm_seconds:p.alarm_seconds,animate:p.animate});
       if(p.action==="saver"){
-        const {action,...settings}=p;
-        Object.assign(snapshot.saver,settings);
-        if(!settings.enabled)snapshot.saver.active="ai";
+        assert.deepEqual(Object.keys(p).sort(),["action","enabled"]);
+        assert.equal(typeof p.enabled,"boolean");
+        snapshot.saver.enabled=p.enabled;
+        if(!p.enabled)snapshot.saver.active="ai";
       }
       if(p.action==="saver_show"){
         assert.equal(snapshot.saver.enabled,true);
-        snapshot.saver.active=snapshot.saver.style===2 && uploaded?"image":"calendar";
+        snapshot.saver.active="calendar";
+        snapshot.calendar.showing=true;
       }
       if (p.action === "calendar") {
         const {enabled,sync,night,h24}=p;
@@ -464,76 +427,22 @@ try {
   await click("saverSave");
   await until("state.saver.enabled");
   await dimensions(...modes[0]);
-  const captureSaver=async name=>{
-    for(const [device,width,height] of modes){
-      await dimensions(device,width,height);
-      await screenshot(device+"-saver-"+name,width,height);
-    }
-    await dimensions(...modes[0]);
-  };
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-saver] strong')].map(e=>e.textContent)"),
-    ["Calendar Showcase","Custom Image"]);
-  assert.equal(await evaluate("document.querySelector('#saverTrim,#saverFps,#saverPlay')"),null);
-  await captureSaver("main");
-  await evaluate("document.querySelector('[data-saver=\"2\"]').click()");
-  const addImage="async (bad=false) => {"+
-    "const art=document.createElement('canvas');art.width=480;art.height=300;const ctx=art.getContext('2d');"+
-    "const g=ctx.createLinearGradient(0,0,480,300);g.addColorStop(0,'#72d2fa');g.addColorStop(1,'#593392');"+
-    "ctx.fillStyle=g;ctx.fillRect(0,0,480,300);ctx.fillStyle='#fff1bc';ctx.beginPath();ctx.arc(240,115,63,0,2*Math.PI);ctx.fill();"+
-    "for(let i=0;i<4;i++){ctx.fillStyle=['#464a93','#343974','#222a56','#171a38'][i];ctx.beginPath();ctx.moveTo(0,300);"+
-    "ctx.lineTo(155,140+i*30);ctx.lineTo(240,220+i*18);ctx.lineTo(335,137+i*38);ctx.lineTo(480,298);ctx.fill();}"+
-    "const dt=new DataTransfer();const png=await new Promise(r=>art.toBlob(r,'image/png'));"+
-    "dt.items.add(bad?new File(['invalid'],'sample.txt',{type:'text/plain'}):new File([png],'twilight.png',{type:'image/png'}));"+
-    "$('saverFile').files=dt.files;$('saverFile').dispatchEvent(new Event('change'));}";
-  await evaluate("("+addImage+")(true)");
-  await until("saverSource===null && $('saverCanvas').hidden");
-  await evaluate("("+addImage+")()");
-  await until("saverSource && !$('saverCanvas').hidden && $('saverEstimate').textContent.includes('320 × 480')");
-  assert.equal(await evaluate("saverCrop.width/saverCrop.height"),2/3);
-  assert.deepEqual(await evaluate("saverCropGeometry(480,300,0,true,1,0,0)"),{factor:320/480,x:0,y:0});
-  assert.deepEqual(await evaluate("saverCropGeometry(480,300,90,false,1,999,999)"),{factor:320/300,x:0,y:16});
-  await evaluate("$('saverFit').value='fit';$('saverFit').oninput()");
-  assert.deepEqual(await evaluate("[...saverCrop.getContext('2d').getImageData(0,0,1,1).data]"),[0,0,0,255]);
-  await evaluate("$('saverFit').value='fill';$('saverFit').oninput()");
-  await captureSaver("image");
-  rejectMedia=true;
-  await click("saverUpload");
-  await until("$('saverProgressText').textContent.includes('Upload interrupted')");
-  assert.equal(uploaded,null);
-  rejectMedia=false;
-  await click("saverUpload");
-  await until("state.saver.image.bytes && state.saver.active==='image' && !saverBusy");
-  const backup=await evaluate("fetch(saverRoute()).then(r=>r.arrayBuffer()).then(b=>b.byteLength)");
-  assert.equal(backup,uploaded.encoded.length);
-  assert.equal(await evaluate("fetch('/aura-media?kind=video').then(r=>r.status)"),404);
+  assert.equal(await evaluate("$('calendar').querySelector('h2').textContent"),"Calendar Showcase");
+  assert.equal(await evaluate("document.querySelector('#saverFile,#saverCanvas,#saverBackup,#saverTrim')"),null);
+  assert.equal(await evaluate("document.querySelector('#calendar').textContent.includes('Custom Image')"),false);
+  for(const [device,width,height] of modes){
+    await dimensions(device,width,height);
+    await screenshot(device+"-saver-main",width,height);
+  }
+  await dimensions(...modes[0]);
+  await click("saverApply");
+  await until("state.saver.active==='calendar' && $('saverActive').textContent.includes('Calendar Showcase')");
   await openDashboard("project-aura.local");
   await evaluate("page('calendar')");
-  await until("saverStyle===2 && $('saverStored').complete && $('saverStored').naturalWidth===320");
-
-  const backupBytes=[...uploaded.encoded];
-  await evaluate("(()=>{const dt=new DataTransfer();const bad=Uint8Array.from("+
-    JSON.stringify(backupBytes)+");bad.fill(0,20);dt.items.add(new File([bad],'corrupt.aura'));"+
-    "$('saverBackup').files=dt.files;$('saverBackup').dispatchEvent(new Event('change'));})()");
-  await until("$('saverProgressText').textContent.includes('Could not decode the Aura image backup') && !saverBusy");
-  assert.deepEqual([...uploaded.encoded],backupBytes);
-
-  rejectMedia=true;
-  await evaluate("(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from("+
-    JSON.stringify(backupBytes)+")],'wallpaper.aura'));"+
-    "$('saverBackup').files=dt.files;$('saverBackup').dispatchEvent(new Event('change'));})()");
-  await until("$('saverProgressText').textContent.includes('Upload interrupted') && !saverBusy");
-  assert.deepEqual([...uploaded.encoded],backupBytes);
-  rejectMedia=false;
-  await evaluate("window.confirm=()=>true");
-  await click("saverDelete");
-  await until("!state.saver.image.bytes && state.saver.active==='calendar'");
-  assert.equal(uploaded,null);
-  await evaluate("(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from("+
-    JSON.stringify(backupBytes)+")],'wallpaper.aura'));"+
-    "$('saverBackup').files=dt.files;$('saverBackup').dispatchEvent(new Event('change'));})()");
-  await until("state.saver.image.bytes && state.saver.active==='image' && !saverBusy");
-  assert.deepEqual([...uploaded.encoded],backupBytes);
-  snapshot.saver={...snapshot.saver,style:0,active:"ai"};
+  await until("state.saver.active==='calendar' && $('calendarCaption').textContent.includes('Night Mode')");
+  await evaluate("page('voice')");
+  await until("$('voicePhrase').textContent==='Hey Aura' && $('voiceStatus').textContent.includes('ready') && $('nativeThreshold').value==='0.85'");
+  snapshot.saver.active="ai";
   snapshot.calendar={enabled:true,sync:true,night:false,h24:false,showing:false};
   snapshot.clock=oldClock;
   await evaluate("page('appearance');$('orb').click()");

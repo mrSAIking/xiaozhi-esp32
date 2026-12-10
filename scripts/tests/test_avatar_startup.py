@@ -30,26 +30,23 @@ class AvatarStartupTests(unittest.TestCase):
         self.assertIn("TryCharacter(", tick)
         self.assertNotIn("requested_mode_", tick)
 
-    def test_optional_work_does_not_gate_network_startup_or_boot_presentation(self):
+    def test_calendar_does_not_gate_boot_and_legacy_media_is_not_accessed(self):
         board = (BOARD / "anime_companion.cc").read_text(encoding="utf-8")
         start = definition(board, "void StartNetwork() override")
-        self.assertNotIn("InitStorage(", board)
-        self.assertLess(start.index("WifiBoard::StartNetwork()"), start.index("RestoreMediaAfterNetworkStart()"))
-        control = definition((BOARD / "aura_http.cc").read_text(encoding="utf-8"), "void Manage(void*)")
-        self.assertLess(control.index("restore_media.exchange(false)"), control.index("InitStorage()"))
-        self.assertLess(control.index("state == kDeviceStateIdle && standby_reached.load()"),
-                        control.index("restore_media.exchange(false)"))
-        self.assertIn("state == kDeviceStateWifiConfiguring", control)
-        app = (ROOT / "main/application.cc").read_text(encoding="utf-8")
-        self.assertLess(app.index('Standby entered; %s monitoring'),
-                        app.index("aura::AllowMediaRestoreAfterStandby()"))
-        self.assertNotIn("RetireLegacyClip", control)
+        self.assertIn("WifiBoard::StartNetwork()", start)
+        backend = (BOARD / "aura_http.cc").read_text(encoding="utf-8")
+        self.assertNotIn('"/aura-media"', backend)
+        self.assertNotIn("InitStorage(", backend)
+        self.assertNotIn("RestoreMediaAfterNetworkStart", board)
+        preferences = (BOARD / "saver_settings.cc").read_text(encoding="utf-8")
+        restore = definition(preferences, "void InitSettings(bool legacy_calendar)")
+        self.assertIn("NVS_READONLY", restore)
+        self.assertNotIn("nvs_set_", restore)
+        self.assertNotIn("nvs_commit", restore)
+        self.assertNotIn("erase", preferences)
         tick = definition(DISPLAY.read_text(encoding="utf-8"), "void AvatarDisplay::Tick()")
-        self.assertLess(tick.index("avatar::StartupScreen("), tick.index("aura::timer::Status()"))
-        self.assertLess(tick.index("avatar::StartupScreen("), tick.index("media_.Tick(revision)"))
-        image = tick[tick.index("    if (media) {"):tick.index("    if (view == View::Calendar) {")]
-        self.assertLess(image.index("ReleaseFramebuffer()"), image.index("media_.Tick(revision)"))
-        self.assertNotIn("AssetState::Ready", image)
+        self.assertLess(tick.index("avatar::StartupScreen("), tick.index("calendar_.Tick(ms)"))
+        self.assertNotIn("media_.", tick)
 
 
     def test_execute_startup_selection_and_framebuffer_allocation(self):

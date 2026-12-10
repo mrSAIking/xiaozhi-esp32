@@ -58,7 +58,6 @@ struct Audio {
     void ResetDecoder(){}
     void PlaySound(int){}
 };
-namespace aura {void AllowMediaRestoreAfterStandby(){}}
 namespace aura::timer {
     Controller timer;
     bool Start(int seconds){return timer.Start(seconds, now);}
@@ -122,15 +121,15 @@ namespace Lang::Sounds {const int OGG_POPUP=1;}
             source += method(SOURCE, signature) + "\n"
         changed = method(SOURCE, "void Application::HandleStateChangedEvent()")
         idle = changed.split("case kDeviceStateIdle:",1)[1].split("            break;",1)[0]
-        source += "void Application::Idle(){const auto new_state=GetDeviceState();auto display=Board::GetInstance().GetDisplay();" + idle + "}\n"
+        source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}\n"
         source += r"""
 int main(){
     using namespace aura::timer;
     for (int visual=0;visual<3;++visual){
         timer={};Application app;app.Idle(); Board::GetInstance().visual=visual;
         assert(Visible(timer.Read(now),true,true)==View::Ai && app.audio_service_.wake);
-        assert(Select(View::Image));
-        app.BeginWakeWordInvoke("Hey Kira");
+        assert(Select(View::Calendar));
+        app.BeginWakeWordInvoke("Hey Aura");
         assert(app.state==kDeviceStateSpeaking && !app.audio_service_.processor && timer.Read(now).view==View::Ai);
         app.audio_service_.idle=true;app.PollAuraReply();assert(app.state==kDeviceStateSpeaking);
         app.audio_service_.drained=true;app.PollAuraReply();
@@ -150,10 +149,10 @@ int main(){
         assert(app.HandleAuraDisplayTranscript("Open screen saver"));
         app.audio_service_.idle=app.audio_service_.drained=true;app.PollAuraReply();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
-        assert(Visible(timer.Read(now),true,true)==View::ScreenSaver && timer.Read(now).original==300);
+        assert(Visible(timer.Read(now),true,true)==View::Calendar && timer.Read(now).original==300);
         app.HandleToggleChatEvent();assert(timer.Read(now).view==View::Ai);
-        assert(Select(View::Image));app.ShowAuraDisplayFromDashboard();
-        assert(Visible(timer.Read(now),true,true)==View::Image && app.state==kDeviceStateIdle);
+        assert(Select(View::Calendar));app.ShowAuraDisplayFromDashboard();
+        assert(Visible(timer.Read(now),true,true)==View::Calendar && app.state==kDeviceStateIdle);
         app.HandleToggleChatEvent();
         assert(app.HandleAuraDisplayTranscript("Set a timer for 30 seconds"));
         now+=10000000;app.PollAuraReply();
@@ -161,7 +160,7 @@ int main(){
         app.audio_service_.idle=app.audio_service_.drained=true;
         app.audio_service_.available=false;app.HandleToggleChatEvent();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
-        app.link.can_open=false;app.BeginWakeWordInvoke("Hey Kira");
+        app.link.can_open=false;app.BeginWakeWordInvoke("Hey Aura");
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
     }
 }

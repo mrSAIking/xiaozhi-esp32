@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spi_mhz: ${{ fromJSON(github.ref_name == 'aura-custom-wakeword' && '[10]' || '[10, 20, 27, 40]') }}
+        spi_mhz: [10, 20, 27, 40]
     runs-on: ubuntu-latest
     container: espressif/idf:release-v6.1
     defaults:
@@ -32,7 +32,7 @@ jobs:
           python scripts/aura_calendar_art.py --check
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_calendar_test.cc -o /tmp/test-calendar
           /tmp/test-calendar
-          g++ -std=c++17 -pthread -Iscripts/tests/saver_mocks -Imain/boards/anime-companion-s3 scripts/tests/aura_saver_test.cc main/boards/anime-companion-s3/saver_store.cc main/boards/anime-companion-s3/saver_screen.cc -o /tmp/test-saver
+          g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_saver_test.cc -o /tmp/test-saver
           /tmp/test-saver
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_timer_test.cc -o /tmp/test-timer
           /tmp/test-timer
@@ -164,7 +164,7 @@ jobs:
           if-no-files-found: error
 
   calendar-previews:
-    if: github.ref == 'refs/heads/anime-companion'
+    if: github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -179,8 +179,6 @@ jobs:
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/aura_timer_preview.cc -o /tmp/timer-preview
           "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/aura_timer_preview.py /tmp/timer-preview previews/timer
           AURA_TFT_PREVIEWS=previews/calendar AURA_PREVIEWS=previews/dashboard node scripts/preview_aura_portal.mjs
-          g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/aura_saver_preview.cc -o /tmp/saver-preview
-          "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/aura_saver_preview.py /tmp/saver-preview previews/dashboard previews/saver
       - uses: actions/upload-artifact@v4
         with:
           name: calendar-showcase-previews-${{ github.sha }}
@@ -207,5 +205,4 @@ jobs:
           name: aura-screen-saver-previews-${{ github.sha }}
           path: |
             previews/dashboard/*-saver-*.png
-            previews/saver/saver-*-tft.*
           if-no-files-found: error

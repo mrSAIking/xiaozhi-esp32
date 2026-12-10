@@ -19,7 +19,6 @@
 #include "calendar_settings.h"
 #include "aura_timer.h"
 #include "saver_settings.h"
-#include "saver_store.h"
 #include "lvgl_font.h"
 
 extern "C" const uint8_t boot_pixels[] asm("_binary_aura_boot_rgb565_start");
@@ -344,22 +343,6 @@ void AvatarDisplay::ReleaseCharacter() {
     current_mode_ = avatar::kNoCharacter;
 }
 
-void AvatarDisplay::ReleaseFramebuffer() {
-    if (!frame_) return;
-    if (lv_screen_active() == avatar_screen_)
-        lv_screen_load(setup_screen_);
-    lv_obj_delete(avatar_screen_);
-    lv_image_cache_drop(&descriptor_);
-    descriptor_.data = nullptr;
-    heap_caps_free(frame_);
-    frame_ = nullptr;
-    avatar_screen_ = image_ = dot_ = caption_bar_ = caption_label_ = nullptr;
-    caption_font_.reset();
-    opacity_ = ink_opacity_ = -1;
-    caption_x_ = 0;
-    listening_ = false;
-}
-
 bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
     const auto slice = avatar::CharacterPixels(selected, white);
     if (!slice.bank || !frame_ || asset_state_.load() != AssetState::Ready)
@@ -433,7 +416,6 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 void AvatarDisplay::RefreshComplete() {
     const auto now = esp_timer_get_time();
     timer_screen_.RefreshComplete(now);
-    media_.RefreshComplete();
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;
@@ -658,7 +640,6 @@ void AvatarDisplay::Tick() {
     const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
                                               recovery_, activation_prompt_, wait_expired);
     if (screen != avatar::Screen::Visual && !music::active) {
-        media_.Close(setup_screen_);
         calendar_.Close(setup_screen_);
         timer_screen_.Close(setup_screen_);
         aura::saver::SetActive("ai");
@@ -694,14 +675,7 @@ void AvatarDisplay::Tick() {
     const bool available = !recovery_ && !activation_prompt_ && !music::active;
     const bool standby = available && state == kDeviceStateIdle && !app.IsListeningStartPending();
     const auto timer = aura::timer::Status();
-    const auto saver = aura::saver::Current();
-    auto view = aura::timer::Visible(timer, standby, saver.enabled);
-    using aura::saver::Style;
-    if (view == View::ScreenSaver)
-        view = aura::saver::EffectiveStyle(saver.style) == Style::Image ? View::Image : View::Calendar;
-    const bool media = view == View::Image;
-    if (!media)
-        media_.Close(setup_screen_);
+    const auto view = aura::timer::Visible(timer, standby, aura::saver::Enabled());
     if (view != View::Calendar)
         calendar_.Close(setup_screen_);
     if (view != View::Timer)
@@ -726,30 +700,6 @@ void AvatarDisplay::Tick() {
         timer_screen_.Close(setup_screen_);
         ESP_LOGW("AuraTimer", "Timer screen allocation failed");
         ShowNotification("Timer display unavailable", 3000);
-    }
-    if (media) {
-        LeaveOrb();
-        if (purple_pixels_)
-            ReleaseCharacter();
-        ReleaseFramebuffer();
-        const auto revision = aura::saver::Revision();
-        if (media_revision_ != revision) {
-            media_.Close(setup_screen_);
-            media_revision_ = revision;
-        }
-        const auto result = revision ? media_.Tick(revision) : aura::saver::Presentation::Failed;
-        if (result == aura::saver::Presentation::Visible) {
-            aura::saver::SetActive("image");
-            return;
-        }
-        if (result == aura::saver::Presentation::Waiting) {
-            aura::saver::SetActive("ai");
-            return;
-        }
-        media_.Close(setup_screen_);
-        aura::timer::Select(View::Calendar);
-        view = View::Calendar;
-        ShowNotification("Media unavailable", 2500);
     }
     if (view == View::Calendar) {
         if (assets == AssetState::Ready && aura::calendar::Available()) {
