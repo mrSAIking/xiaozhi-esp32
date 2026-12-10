@@ -203,7 +203,7 @@ inline void DrawStatus(uint16_t* frame, Frame pose) {
              2, 2, DialColor(pose.accent));
     }
     Fill(frame, kHint, kBackground);
-    Text(frame, {40, 428, 240, 19}, pose.accent == Accent::Complete ? "PRESS BOOT" : "HEY KIRA",
+    Text(frame, {40, 428, 240, 19}, pose.accent == Accent::Complete ? "PRESS BOOT" : "HEY BUDDY",
          2, 2, DialColor(pose.accent));
     Text(frame, {40, 449, 240, 19}, "SAY CANCEL TIMER", 2, 2, kMuted);
 }
