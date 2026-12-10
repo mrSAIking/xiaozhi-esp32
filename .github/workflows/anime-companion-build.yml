@@ -2,18 +2,18 @@ name: Anime Companion S3
 on:
   workflow_dispatch:
   push:
-    branches: [anime-companion]
+    branches: [anime-companion, aura-custom-wakeword]
 
 permissions:
   contents: read
 
 jobs:
   firmware:
-    if: github.ref == 'refs/heads/anime-companion'
+    if: github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword'
     strategy:
       fail-fast: false
       matrix:
-        spi_mhz: [10, 20, 27, 40]
+        spi_mhz: ${{ fromJSON(github.ref_name == 'aura-custom-wakeword' && '[10]' || '[10, 20, 27, 40]') }}
     runs-on: ubuntu-latest
     container: espressif/idf:release-v6.1
     defaults:
@@ -50,6 +50,8 @@ jobs:
           /tmp/test-controls
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_reference_test.cc -o /tmp/test-reference
           /tmp/test-reference
+          g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_micro_wake_test.cc -o /tmp/test-micro-wake
+          /tmp/test-micro-wake
       - name: Render and verify desktop previews
         if: matrix.spi_mhz == 10
         run: |
@@ -91,15 +93,22 @@ jobs:
           source "$IDF_PATH/export.sh"
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           idf.py --version
+          wake_args=()
+          if [[ "$GITHUB_REF_NAME" == aura-custom-wakeword ]]; then
+            wake_args=(--wake-word disabled)
+          fi
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           p = Path('main/boards/anime-companion-s3/config.json')
           board = json.loads(p.read_text())
           board['builds'][0]['sdkconfig_append'].append('CONFIG_ANIME_SPI_MHZ=${{ matrix.spi_mhz }}')
+          if os.environ["GITHUB_REF_NAME"] == "aura-custom-wakeword":
+              board['builds'][0]['sdkconfig_append'].append('CONFIG_AURA_HEY_AURA_WAKE_WORD=y')
           p.write_text(json.dumps(board))
           PY
-          python scripts/build.py anime-companion-s3 --name anime-companion-s3
+          python scripts/build.py anime-companion-s3 --name anime-companion-s3 "${wake_args[@]}"
       - name: Verify merged image and report memory use
         run: |
           source "$IDF_PATH/export.sh"
@@ -110,13 +119,24 @@ jobs:
           grep -Fx CONFIG_ANIME_ARM_PERIOD_MS=4000 sdkconfig
           grep -Fx CONFIG_ANIME_RIGHT_ARM_PERIOD_MS=4500 sdkconfig
           grep -Fx CONFIG_ANIME_SPI_MHZ=${{ matrix.spi_mhz }} sdkconfig
-          grep -Fx CONFIG_USE_AFE_WAKE_WORD=y sdkconfig
-          grep -Fx CONFIG_SR_WN_WN9_HEYKIRA_TTS3=y sdkconfig
-          test "$(grep -Ec '^CONFIG_SR_WN_.*=y$' sdkconfig)" = 1
-          if grep -Eq '^CONFIG_(USE_CUSTOM_WAKE_WORD|WAKE_WORD_DISABLED|SEND_WAKE_WORD_DATA)=y$' sdkconfig; then exit 1; fi
           nm_tool=$(sed -n 's/^CMAKE_NM:FILEPATH=//p' build/CMakeCache.txt)
           "${nm_tool:-xtensa-esp32s3-elf-nm}" -C --defined-only build/xiaozhi.elf > /tmp/aura-symbols
-          if grep -E 'micro_wake::|tflite::MicroInterpreter|wireless::InitLog' /tmp/aura-symbols; then exit 1; fi
+          verify_args=()
+          if [[ "$GITHUB_REF_NAME" == aura-custom-wakeword ]]; then
+            grep -Fx CONFIG_AURA_HEY_AURA_WAKE_WORD=y sdkconfig
+            grep -Fx CONFIG_WAKE_WORD_DISABLED=y sdkconfig
+            grep -Fx CONFIG_USE_AUDIO_PROCESSOR=y sdkconfig
+            if grep -Eq '^CONFIG_(SR_WN_.+|USE_AFE_WAKE_WORD|USE_CUSTOM_WAKE_WORD|SEND_WAKE_WORD_DATA)=y$' sdkconfig; then exit 1; fi
+            grep -F 'micro_wake::Feed(' /tmp/aura-symbols
+            grep -F 'tflite::MicroInterpreter::Invoke()' /tmp/aura-symbols
+            verify_args=(--hey-aura)
+          else
+            grep -Fx CONFIG_USE_AFE_WAKE_WORD=y sdkconfig
+            grep -Fx CONFIG_SR_WN_WN9_HEYKIRA_TTS3=y sdkconfig
+            test "$(grep -Ec '^CONFIG_SR_WN_.*=y$' sdkconfig)" = 1
+            if grep -Eq '^CONFIG_(USE_CUSTOM_WAKE_WORD|WAKE_WORD_DISABLED|SEND_WAKE_WORD_DATA)=y$' sdkconfig; then exit 1; fi
+            if grep -E 'micro_wake::|tflite::MicroInterpreter|wireless::InitLog' /tmp/aura-symbols; then exit 1; fi
+          fi
           grep -Fx CONFIG_ESP_BROWNOUT_DET=y sdkconfig
           grep -Fx CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK=y sdkconfig
           grep -Fx CONFIG_ESP_COREDUMP_ENABLE_TO_UART=y sdkconfig
@@ -126,8 +146,9 @@ jobs:
           sha256sum build/xiaozhi.elf | tee -a "$GITHUB_STEP_SUMMARY"
           python "$IDF_PATH/components/partition_table/gen_esp32part.py" \
             build/partition_table/partition-table.bin /tmp/actual-partitions.csv
-          python scripts/check_anime_image.py build /tmp/actual-partitions.csv | tee -a "$GITHUB_STEP_SUMMARY"
-          idf.py size | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/check_anime_image.py build /tmp/actual-partitions.csv "${verify_args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          idf.py size | tee build/sizes.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd build && sha256sum merged-binary.bin xiaozhi.bin generated_assets.bin xiaozhi.elf xiaozhi.map > sha256sums.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: anime-companion-s3-${{ matrix.spi_mhz }}MHz-${{ github.sha }}
@@ -138,6 +159,8 @@ jobs:
             build/xiaozhi.elf
             build/xiaozhi.map
             build/13631e6-backtrace.txt
+            build/sha256sums.txt
+            build/sizes.txt
           if-no-files-found: error
 
   calendar-previews:

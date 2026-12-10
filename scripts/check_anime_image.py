@@ -1,9 +1,9 @@
 """Verify actual flashed binaries against the decoded partition table and merged image."""
+import argparse
 import csv
 import hashlib
 import json
 import re
-import sys
 import struct
 from build_default_assets import read_assets_entries
 from pathlib import Path
@@ -16,7 +16,7 @@ def number(value):
     return int(value, 0)
 
 
-def check(build, table):
+def check(build, table, hey_aura=False):
     limit = 16 * 1024**2
     slots = {}
     end = 0
@@ -55,26 +55,36 @@ def check(build, table):
                       if int(offset, 0) == slots["assets"][0])
     entries = read_assets_entries(asset_path)
     index = json.loads(entries["index.json"][0])
-    bank = entries[index["srmodels"]][0]
-    count, = struct.unpack_from("<I", bank)
-    name, files = struct.unpack_from("<32sI", bank, 4)
-    model = "wn9_heykira_tts3"
-    if count != 1 or name.rstrip(b"\0").decode() != model:
-        raise ValueError("Expected Hey Kira as the only packed speech model")
-    official = Path("managed_components/espressif__esp-sr/model/wakenet_model") / model
-    payloads = {}
-    for i in range(files):
-        label, start, size = struct.unpack_from("<32sII", bank, 40 + 40*i)
-        payloads[label.rstrip(b"\0").decode()] = bank[start:start + size]
-    if payloads != {f.name: f.read_bytes() for f in official.iterdir() if f.is_file()}:
-        raise ValueError("Packed WakeNet data differs from the resolved official model")
-    info = payloads["_MODEL_INFO_"].decode().strip()
-    if "_Hey Kira_" not in info:
-        raise ValueError(f"Unexpected model phrase metadata: {info}")
-    print(f"- WakeNet model {model}: {info}, {len(bank):,} bytes packed")
+    executable = (build / "xiaozhi.bin").read_bytes()
+    if hey_aura:
+        model_path = Path("main/boards/anime-companion-s3/wake/hey_aura.tflite")
+        data = model_path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if len(data) != 62688 or digest != "0455a8fc00babe8555a7918b4052278d52fc9e0a87cddca7267f02262ab02b45":
+            raise ValueError("Experimental wake model differs from the supplied original")
+        if executable.count(data) != 1 or "srmodels" in index or "srmodels.bin" in entries:
+            raise ValueError("Expected only the embedded Hey Aura model")
+        print(f"- Embedded Hey Aura TFLite: {len(data):,} bytes, SHA-256 {digest}")
+    else:
+        bank = entries[index["srmodels"]][0]
+        count, = struct.unpack_from("<I", bank)
+        name, files = struct.unpack_from("<32sI", bank, 4)
+        model = "wn9_heykira_tts3"
+        if count != 1 or name.rstrip(b"\0").decode() != model:
+            raise ValueError("Expected Hey Kira as the only packed speech model")
+        official = Path("managed_components/espressif__esp-sr/model/wakenet_model") / model
+        payloads = {}
+        for i in range(files):
+            label, start, size = struct.unpack_from("<32sII", bank, 40 + 40*i)
+            payloads[label.rstrip(b"\0").decode()] = bank[start:start + size]
+        if payloads != {f.name: f.read_bytes() for f in official.iterdir() if f.is_file()}:
+            raise ValueError("Packed WakeNet data differs from the resolved official model")
+        info = payloads["_MODEL_INFO_"].decode().strip()
+        if "_Hey Kira_" not in info:
+            raise ValueError(f"Unexpected model phrase metadata: {info}")
+        print(f"- WakeNet model {model}: {info}, {len(bank):,} bytes packed")
     from pack_anime_assets import bank, foreground
     root = Path("character")
-    executable = (build / "xiaozhi.bin").read_bytes()
     for phrase in ("ack", "timer_started", "saver_open"):
         audio = Path(f"main/boards/anime-companion-s3/wake/{phrase}.ogg").read_bytes()
         if not audio.startswith(b"OggS") or audio not in executable:
@@ -123,4 +133,9 @@ def check(build, table):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=Path)
+    parser.add_argument("partitions", type=Path)
+    parser.add_argument("--hey-aura", action="store_true")
+    args = parser.parse_args()
+    check(args.build, args.partitions, args.hey_aura)

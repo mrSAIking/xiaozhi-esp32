@@ -180,7 +180,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
             <p><label><input id="voiceSingle" class="switch" type="checkbox"> Continue listening after each answer</label></p>
             <p><label><input id="voiceAck" class="switch" type="checkbox"> Speak a local acknowledgement</label></p>
             <p><label><input id="voiceInterrupt" class="switch" type="checkbox"> Allow voice interruption during music</label></p>
-            <label for="nativeThreshold">WakeNet threshold (optional)</label>
+            <label for="nativeThreshold">Detection threshold (optional)</label>
             <input type="number" id="nativeThreshold" min="0.4" max="0.9999" step="0.0001" placeholder="Model default">
             <button class="btn primary" id="voiceSave">Save settings</button> <button class="btn" id="voiceDefaults">Restore defaults</button>
           </div>
@@ -1327,7 +1327,8 @@ function render(s) {
   showFrame();
   if(s.voice) {
     $("voicePhrase").textContent=$("wakeCard").textContent=s.voice.phrase||"—";
-    $("voiceStatus").textContent=s.voice.engine;
+    $("voiceStatus").textContent=s.voice.engine_status
+      ? s.voice.engine+" · "+s.voice.engine_status : s.voice.engine;
     $("wakeStatus").textContent=s.voice.wake?s.voice.engine:"Wake phrase disabled";
     if(!edited.has("voice")) {
       $("voiceWake").checked=s.voice.wake;

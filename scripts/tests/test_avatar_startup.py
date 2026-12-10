@@ -41,7 +41,7 @@ class AvatarStartupTests(unittest.TestCase):
                         control.index("restore_media.exchange(false)"))
         self.assertIn("state == kDeviceStateWifiConfiguring", control)
         app = (ROOT / "main/application.cc").read_text(encoding="utf-8")
-        self.assertLess(app.index('Standby entered; Hey Kira monitoring'),
+        self.assertLess(app.index('Standby entered; %s monitoring'),
                         app.index("aura::AllowMediaRestoreAfterStandby()"))
         self.assertNotIn("RetireLegacyClip", control)
         tick = definition(DISPLAY.read_text(encoding="utf-8"), "void AvatarDisplay::Tick()")

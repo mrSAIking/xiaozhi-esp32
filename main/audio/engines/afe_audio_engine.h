@@ -52,6 +52,7 @@ private:
         kNone,
         kWakeNet,
         kMultiNet,
+        kMicroWake,
     };
 
     static constexpr EventBits_t kWakeWordEnabled = 1 << 0;

@@ -691,6 +691,14 @@ endchoice
 config AUDIO_PLAYBACK_METER
     bool
 
+config AURA_HEY_AURA_WAKE_WORD
+    bool "Original Hey Aura TFLite detector (experimental)"
+    depends on BOARD_TYPE_ANIME_COMPANION_S3 && SPIRAM && USE_AUDIO_PROCESSOR && WAKE_WORD_DISABLED
+    default n
+    help
+        Use the original streaming microWakeWord model with the shared AFE.
+        Disable the ESP-SR wake-word backend for this experimental build.
+
 config ANIME_SPI_MHZ
     int "ILI9488 SPI clock (MHz)"
     depends on BOARD_TYPE_ANIME_COMPANION_S3

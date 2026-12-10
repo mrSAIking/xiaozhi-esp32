@@ -338,7 +338,7 @@ void Application::Run() {
                 if (GetDeviceState() == kDeviceStateIdle && voice::Wake() &&
                     (!music::active || voice::MusicCommands()) && !audio_service_.IsWakeWordRunning())
                     audio_service_.EnableWakeWordDetection(true);
-                ESP_LOGI(TAG, "Local WakeNet monitoring=%d", audio_service_.IsWakeWordRunning());
+                ESP_LOGI(TAG, "Local wake monitoring=%d", audio_service_.IsWakeWordRunning());
 #endif
                 // SystemInfo::PrintTaskList();
                 // SystemInfo::PrintTaskCpuUsage(pdMS_TO_TICKS(1000));
@@ -1191,7 +1191,7 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
         }
     }
 
-    ESP_LOGI(TAG, "Wake word detected: %s", wake_word.c_str());
+    ESP_LOGI(TAG, "Wake conversation channel ready: %s", wake_word.c_str());
 #if CONFIG_SEND_WAKE_WORD_DATA
     // Encode and send the wake word data to the server
     while (auto packet = audio_service_.PopWakeWordPacket()) {
@@ -1257,7 +1257,8 @@ void Application::HandleStateChangedEvent() {
             audio_service_.EnableWakeWordDetection(true);
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            ESP_LOGI(TAG,"Standby entered; Hey Kira monitoring %s", audio_service_.IsWakeWordRunning() ? "enabled" : "inactive");
+            ESP_LOGI(TAG, "Standby entered; %s monitoring %s", voice::WakePhrase(),
+                     audio_service_.IsWakeWordRunning() ? "enabled" : "inactive");
             if (new_state == kDeviceStateIdle)
                 aura::AllowMediaRestoreAfterStandby();
 #endif

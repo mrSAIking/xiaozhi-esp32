@@ -3,6 +3,9 @@
 #include "aura_reference.h"
 #include "aura_voice.h"
 #endif
+#if CONFIG_AURA_HEY_AURA_WAKE_WORD
+#include "micro_wake.h"
+#endif
 
 #include <cassert>
 #include <cstring>
@@ -71,6 +74,10 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     models_ = models_list;
+#if CONFIG_AURA_HEY_AURA_WAKE_WORD
+    wake_detector_ = WakeDetector::kMicroWake;
+    wake_words_ = {voice::WakePhrase()};
+#else
     for (int i = 0; models_ && i < models_->num; ++i) {
         if (strcmp(models_->model_name[i], "wn9_heykira_tts3") == 0) {
             wake_detector_ = WakeDetector::kWakeNet;
@@ -79,6 +86,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     }
     if (wake_detector_ == WakeDetector::kNone)
         ESP_LOGW(TAG, "Hey Kira missing from assets; BOOT capture available");
+#endif
 #else
     if (models_list == nullptr) {
         models_ = esp_srmodel_init("model");
@@ -273,9 +281,13 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         return false;
     }
 
-    const char* detector = wake_detector_ == WakeDetector::kWakeNet
-                               ? "WakeNet"
-                               : (wake_detector_ == WakeDetector::kMultiNet ? "MultiNet" : "none");
+    const char* detector = "none";
+    switch (wake_detector_) {
+        case WakeDetector::kWakeNet: detector = "WakeNet"; break;
+        case WakeDetector::kMultiNet: detector = "MultiNet"; break;
+        case WakeDetector::kMicroWake: detector = "microWakeWord"; break;
+        case WakeDetector::kNone: break;
+    }
     ESP_LOGI(TAG, "Initialized FD AFE, detector: %s, NS: off, feed: %d, fetch: %d", detector,
              afe_iface_->get_feed_chunksize(afe_data_), afe_iface_->get_fetch_chunksize(afe_data_));
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
@@ -314,9 +326,15 @@ void AfeAudioEngine::Feed(std::vector<int16_t>&& data) {
 }
 
 void AfeAudioEngine::EnableWakeWordDetection(bool enable) {
-    if (!HasWakeWord()) {
+    if (enable && !HasWakeWord()) {
         return;
     }
+#if CONFIG_AURA_HEY_AURA_WAKE_WORD
+    if (wake_detector_ == WakeDetector::kMicroWake && enable != IsWakeWordDetectionEnabled()) {
+        control_generation_.fetch_add(1);
+        micro_wake::Discontinue();
+    }
+#endif
 
     // WakeNet enable/disable on the AFE instance is applied by ProcessingTask
     // (see ApplyAfeControls), driven by the kWakeWordEnabled bit.
@@ -356,7 +374,12 @@ void AfeAudioEngine::EnableDeviceAec(bool enable) {
     UpdateAecState();
 }
 
-bool AfeAudioEngine::HasWakeWord() const { return wake_detector_ != WakeDetector::kNone; }
+bool AfeAudioEngine::HasWakeWord() const {
+#if CONFIG_AURA_HEY_AURA_WAKE_WORD
+    if (wake_detector_ == WakeDetector::kMicroWake) return !micro_wake::Failed();
+#endif
+    return wake_detector_ != WakeDetector::kNone;
+}
 
 std::vector<std::string> AfeAudioEngine::GetWakeWords() const {
 #if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
@@ -473,6 +496,9 @@ void AfeAudioEngine::ApplyPendingReset() {
     std::lock_guard<std::mutex> lock(input_buffer_mutex_);
     input_buffer_.clear();
     afe_iface_->reset_buffer(afe_data_);
+#if CONFIG_AURA_HEY_AURA_WAKE_WORD
+    micro_wake::Discontinue();
+#endif
 }
 
 void AfeAudioEngine::ProcessingTask() {
@@ -503,6 +529,9 @@ void AfeAudioEngine::ProcessingTask() {
             continue;
         }
         if (result == nullptr || result->ret_value == ESP_FAIL) {
+#if CONFIG_AURA_HEY_AURA_WAKE_WORD
+            micro_wake::Discontinue();
+#endif
             if (result != nullptr) {
                 ESP_LOGW(TAG, "AFE fetch failed: %d", result->ret_value);
             }
@@ -530,6 +559,27 @@ void AfeAudioEngine::ProcessingTask() {
 }
 
 void AfeAudioEngine::HandleWakeWordResult(const afe_fetch_result_t* result) {
+#if CONFIG_AURA_HEY_AURA_WAKE_WORD
+    if (wake_detector_ == WakeDetector::kMicroWake) {
+        if (micro_wake::Failed()) {
+            EnableWakeWordDetection(false);
+            return;
+        }
+        if (!result->data || result->data_size <= 0 || result->data_size % sizeof(int16_t)) {
+            micro_wake::Discontinue();
+            return;
+        }
+        const auto generation = control_generation_.load();
+        const unsigned confidence = micro_wake::Feed(result->data, result->data_size / sizeof(int16_t));
+        if (confidence && generation == control_generation_.load() && IsWakeWordDetectionEnabled()) {
+            last_detected_wake_word_ = voice::WakePhrase();
+            EnableWakeWordDetection(false);
+            ESP_LOGI(TAG, "Hey Aura detected, confidence=%u basis points; handing off to Application", confidence);
+            if (wake_word_detected_callback_) wake_word_detected_callback_(last_detected_wake_word_);
+        }
+        return;
+    }
+#endif
 #if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     if (wake_detector_ == WakeDetector::kMultiNet) {
         custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));
