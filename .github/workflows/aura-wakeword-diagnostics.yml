@@ -1,0 +1,42 @@
+name: Aura wake-word diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [aura-custom-wakeword]
+    paths:
+      - 'diagnostics/hey-aura/**'
+      - '.github/workflows/aura-wakeword-diagnostics.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-diagnostics:
+    if: github.ref == 'refs/heads/aura-custom-wakeword'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Evaluate original model on CPU
+        env:
+          MPLBACKEND: Agg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng
+          python3 -m venv "$RUNNER_TEMP/aura-diagnostics"
+          source "$RUNNER_TEMP/aura-diagnostics/bin/activate"
+          python -m pip install "numpy==2.2.6" "ai-edge-litert==2.4.1" "pymicro-features==2.0.2" "tflite==2.18.0" "PyYAML==6.0.2" "matplotlib==3.10.3"
+          mkdir "$RUNNER_TEMP/original"
+          prior=main/boards/anime-companion-s3/wake
+          commit=e87198dce374d226e00ff1e0c5343497cb8f7a1c
+          git show "$commit:$prior/hey_aura.tflite" > "$RUNNER_TEMP/original/hey_aura.tflite"
+          git show "$commit:$prior/training_parameters.yaml" > "$RUNNER_TEMP/original/training_parameters.yaml"
+          git show "$commit:$prior/training_config.json" > "$RUNNER_TEMP/original/config.json"
+          python diagnostics/hey-aura/run_batch.py "$RUNNER_TEMP/original" wake-report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hey-aura-original-cpu-report
+          path: wake-report/
+          if-no-files-found: error
