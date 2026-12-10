@@ -129,6 +129,7 @@ jobs:
           import yaml
           deps = yaml.safe_load(Path("dependencies.lock").read_text())["dependencies"]
           assert deps["espressif/esp-sr"]["version"] == "2.5.5", deps["espressif/esp-sr"]
+          assert deps["espressif/esp-dl"]["version"] == "3.3.13", deps["espressif/esp-dl"]
           assert not deps.keys() & {"espressif/esp-tflite-micro", "esphome/esp-micro-speech-features"}
           PY
           grep -Fx CONFIG_ESP_BROWNOUT_DET=y sdkconfig

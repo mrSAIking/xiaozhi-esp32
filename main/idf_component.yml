@@ -47,6 +47,8 @@ dependencies:
   espressif/led_strip: ~3.0.3
   espressif/esp_codec_dev: ~1.6.2
   espressif/esp-sr: ==2.5.5
+  # ESP-SR 2.5.5 uses compile_register.cmake, absent from the 3.3.16 package.
+  espressif/esp-dl: ==3.3.13
   espressif/button: ~4.2.1
   espressif/knob: ^1.1.0
   esphome/esp-hub75:
