@@ -975,6 +975,8 @@ def main():
     parser.add_argument('--noto_fonts_path', help='Path to noto-fonts component directory')
     parser.add_argument('--extra_files', help='Path to extra files directory to be included in assets')
     parser.add_argument('--base_assets', help='Replace speech models in an existing custom/Emote assets file')
+    parser.add_argument('--external_srmodels', action='store_true',
+                        help='Omit speech models from assets when they are built into the application')
     parser.add_argument('--name_length', type=int, default=32, help='Base assets filename field length')
     parser.add_argument('--max_size', type=lambda v: int(v, 0), default=None,
                         help='Fail if assets.bin exceeds this many bytes (decimal or 0x hex)')
@@ -1034,6 +1036,10 @@ def main():
     elif multinet_model_names:
         print(f"  Note: Found multinet models {multinet_model_names} but USE_CUSTOM_WAKE_WORD is disabled, skipping")
     
+    if args.external_srmodels:
+        wakenet_model_paths = []
+        multinet_model_paths = []
+
     # Print model information (only for models that will actually be packaged)
     if wakenet_model_paths:
         print(f"  wakenet models: {', '.join(wakenet_model_names)} (will be packaged)")

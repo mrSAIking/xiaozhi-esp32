@@ -1,6 +1,6 @@
 # Project Aura Screen Saver
 
-Open **Screen Saver** on Aura’s local dashboard to enable Calendar Showcase. **Open on Aura** saves the switch and shows the clock and monthly calendar. GPIO18 cycles between the selected character or Orb, Calendar Showcase, and Settings Mode. Turning off Screen Saver skips Calendar Showcase. Hey Aura returns to the selected character and starts a conversation.
+Open **Screen Saver** on Aura’s local dashboard to enable Calendar Showcase. **Open on Aura** saves the switch and shows the clock and monthly calendar. GPIO18 cycles between the selected character or Orb, Calendar Showcase, and Settings Mode. Turning off Screen Saver skips Calendar Showcase. Hey Buddy returns to the selected character and starts a conversation.
 
 ## Existing preferences and storage
 

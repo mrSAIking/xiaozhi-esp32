@@ -1,17 +1,11 @@
 #pragma once
 #include <cJSON.h>
-#include <sdkconfig.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace voice {
-inline constexpr const char* WakePhrase() {
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-    return "Hey Aura";
-#else
-    return "Hey Kira";
-#endif
-}
+inline constexpr char kWakeModel[] = "wn10_en_heybuddy";
+inline constexpr const char* WakePhrase() { return "Hey Buddy"; }
 bool Wake();
 unsigned NativeThreshold();
 bool Acknowledge();

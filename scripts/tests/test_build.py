@@ -1059,6 +1059,12 @@ class BuildOptionTests(unittest.TestCase):
                 self.assertEqual(model, expected)
                 self.assertIn(f"CONFIG_SR_WN_{expected.upper()}=y", options)
 
+    def test_hey_buddy_selects_wakenet10_afe_on_esp32s3(self):
+        _, _, symbols = build._wake_word_sdkconfig_options("wn10_en_heybuddy", "esp32s3")
+        self.assertEqual(symbols, ["CONFIG_USE_AFE_WAKE_WORD", "CONFIG_SR_WN_WN10_EN_HEYBUDDY"])
+        with self.assertRaises(ValueError):
+            build._wake_word_sdkconfig_options("wn10_en_heybuddy", "esp32c5")
+
     def test_wake_word_disabled_selects_no_model(self):
         model, options, symbols = build._wake_word_sdkconfig_options(
             "disabled",

@@ -129,7 +129,7 @@ int main(){
         timer={};Application app;app.Idle(); Board::GetInstance().visual=visual;
         assert(Visible(timer.Read(now),true,true)==View::Ai && app.audio_service_.wake);
         assert(Select(View::Calendar));
-        app.BeginWakeWordInvoke("Hey Aura");
+        app.BeginWakeWordInvoke("Hey Buddy");
         assert(app.state==kDeviceStateSpeaking && !app.audio_service_.processor && timer.Read(now).view==View::Ai);
         app.audio_service_.idle=true;app.PollAuraReply();assert(app.state==kDeviceStateSpeaking);
         app.audio_service_.drained=true;app.PollAuraReply();
@@ -160,7 +160,7 @@ int main(){
         app.audio_service_.idle=app.audio_service_.drained=true;
         app.audio_service_.available=false;app.HandleToggleChatEvent();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
-        app.link.can_open=false;app.BeginWakeWordInvoke("Hey Aura");
+        app.link.can_open=false;app.BeginWakeWordInvoke("Hey Buddy");
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
     }
 }

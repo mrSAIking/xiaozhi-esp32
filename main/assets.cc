@@ -113,6 +113,11 @@ bool Assets::CopyAssetRange(const char* name, size_t expected, size_t offset, vo
 }
 
 bool Assets::LoadSrmodelsFromIndex(Assets* assets, cJSON* root) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    // Aura loads its application-owned model in the AFE. Older or downloaded
+    // assets must not replace ESP-SR's shared model list.
+    return false;
+#else
     void* ptr = nullptr;
     size_t size = 0;
     bool need_delete_root = false;
@@ -160,6 +165,7 @@ bool Assets::LoadSrmodelsFromIndex(Assets* assets, cJSON* root) {
         cJSON_Delete(root);
     }
     return false;
+#endif
 }
 
 #if HAVE_LVGL

@@ -301,14 +301,6 @@ void AudioService::AudioInputTask() {
             }
         }
 
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-        if ((bits & AS_EVENT_WAKE_WORD_RUNNING) && !audio_engine_->HasWakeWord()) {
-            // The optional asynchronous detector may fail after capture started.
-            // Stop its capture request and leave BOOT-driven voice processing available.
-            EnableWakeWordDetection(false);
-            bits &= ~AS_EVENT_WAKE_WORD_RUNNING;
-        }
-#endif
         /* Feed the selected audio engine */
         if (bits & (AS_EVENT_WAKE_WORD_RUNNING | AS_EVENT_AUDIO_PROCESSOR_RUNNING)) {
             int samples = 160;  // 10ms

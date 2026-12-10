@@ -1254,9 +1254,6 @@ if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 AND NOT CMAKE_BUILD_EARLY_EXPANSION)
     if(NOT AURA_FIRMWARE_ASSET_LIMIT MATCHES "^0x[0-9a-fA-F]+$")
         message(FATAL_ERROR "Missing Aura firmware asset boundary")
     endif()
-    if(CONFIG_AURA_HEY_AURA_WAKE_WORD)
-        target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/boards/anime-companion-s3/wake/hey_aura.tflite" BINARY)
-    endif()
     foreach(phrase ack timer_started saver_open)
         target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/boards/anime-companion-s3/wake/${phrase}.ogg" BINARY)
     endforeach()
@@ -1359,6 +1356,23 @@ add_custom_target(lang_header ALL
 find_component_by_pattern("espressif__esp-sr" ESP_SR_COMPONENT ESP_SR_COMPONENT_PATH)
 if(ESP_SR_COMPONENT_PATH)
     set(ESP_SR_MODEL_PATH "${ESP_SR_COMPONENT_PATH}/model")
+endif()
+
+if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3)
+    if(NOT CONFIG_USE_AFE_WAKE_WORD OR NOT CONFIG_SR_WN_WN10_EN_HEYBUDDY)
+        message(FATAL_ERROR "Anime Companion requires ESP-SR AFE with wn10_en_heybuddy. Use scripts/build.py.")
+    endif()
+    set(hey_buddy_dir "${ESP_SR_MODEL_PATH}/wakenet_model/wn10_en_heybuddy")
+    set(hey_buddy_packer "${PROJECT_DIR}/scripts/pack_aura_wake_model.py")
+    set(hey_buddy_bank "${CMAKE_BINARY_DIR}/aura_hey_buddy.bin")
+    add_custom_command(
+        OUTPUT "${hey_buddy_bank}"
+        COMMAND python "${hey_buddy_packer}" "${hey_buddy_dir}" "${hey_buddy_bank}"
+        DEPENDS "${hey_buddy_packer}" "${hey_buddy_dir}/wn10_data_p1" "${hey_buddy_dir}/_MODEL_INFO_p1"
+        COMMENT "Packing official ESP32-S3 Hey Buddy WakeNet10 model"
+        VERBATIM
+    )
+    target_add_binary_data(${COMPONENT_LIB} "${hey_buddy_bank}" BINARY)
 endif()
 
 # Find xiaozhi-fonts component dynamically
@@ -1494,6 +1508,9 @@ function(build_default_assets_bin)
 
     list(APPEND BUILD_ARGS "--esp_sr_model_path" "${ESP_SR_MODEL_PATH}")
     list(APPEND BUILD_ARGS "--noto_fonts_path" "${NOTO_FONTS_PATH}")
+    if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3)
+        list(APPEND BUILD_ARGS "--external_srmodels")
+    endif()
 
     # Enforce assets.bin fits the flash partition (e.g. ESP-HI 4MB map uses 1MB assets).
     partition_table_get_partition_info(assets_partition_size "--partition-name assets" "size")
@@ -1594,6 +1611,9 @@ function(configure_assets_models assets_source assets_output)
         "--esp_sr_model_path" "${ESP_SR_MODEL_PATH}"
         "--name_length" "${ASSETS_NAME_LENGTH}"
     )
+    if(CONFIG_BOARD_TYPE_ANIME_COMPANION_S3)
+        list(APPEND MODEL_ARGS "--external_srmodels")
+    endif()
     partition_table_get_partition_info(assets_limit "--partition-name assets" "size")
     if(AURA_FIRMWARE_ASSET_LIMIT)
         set(assets_limit "${AURA_FIRMWARE_ASSET_LIMIT}")

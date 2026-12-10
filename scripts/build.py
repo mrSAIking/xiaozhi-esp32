@@ -34,7 +34,7 @@ _WAKE_WORD_TARGETS = (
     "esp32p4",
     "esp32s31",
 )
-_WAKE_WORD_MODEL_PATTERN = re.compile(r"^wn9[sl]?_[a-z0-9_]+$")
+_WAKE_WORD_MODEL_PATTERN = re.compile(r"^(?:wn9[sl]?|wn10)_[a-z0-9_]+$")
 _ESP_SR_KCONFIG = Path(
     "managed_components/espressif__esp-sr/Kconfig.projbuild"
 )
@@ -366,6 +366,9 @@ def _wake_word_sdkconfig_options(
             f"Target {target} supports WakeNet9s models only; "
             f"{normalized!r} is not compatible"
         )
+
+    if normalized.startswith("wn10_") and target not in {"esp32s3", "esp32p4", "esp32s31"}:
+        raise ValueError(f"WakeNet10 is not supported for target {target}")
 
     implementation = (
         "CONFIG_USE_AFE_WAKE_WORD"
@@ -1653,7 +1656,7 @@ def build_board(
                     "nihaoxiaozhi" if selected_language in {"zh-CN", "zh-TW"} else "hiesp"
                 )
         if wake_word is None and final_name == "anime-companion-s3":
-            requested_wake_word = "wn9_heykira_tts3"
+            requested_wake_word = "wn10_en_heybuddy"
         (
             selected_wake_word,
             wake_word_options,

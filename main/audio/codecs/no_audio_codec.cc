@@ -283,27 +283,15 @@ int NoAudioCodec::Read(int16_t* dest, int samples) {
     static_assert(pcm16(0x08000000) == 2048 && pcm16(-0x08000000) == -2048);
     static uint64_t energy = 0;
     static unsigned count = 0, peak = 0;
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-    static unsigned clipped = 0;
-#endif
     for (int i = 0; i < samples; ++i) {
         int sample = pcm16(bit32_buffer[i]);
         dest[i] = static_cast<int16_t>(sample);
         energy += static_cast<uint32_t>(sample * sample);
         peak = std::max(peak, static_cast<unsigned>(std::abs(sample)));
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-        clipped += sample == INT16_MIN || sample == INT16_MAX;
-#endif
     }
     count += samples;
     if (count >= 160000) {
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-        ESP_LOGI("AuraMic", "16-bit PCM RMS=%u peak=%u clipped=%u/%u",
-                 unsigned(std::sqrt(double(energy) / count)), peak, clipped, count);
-        clipped = 0;
-#else
         ESP_LOGI("AuraMic", "16-bit PCM RMS=%u peak=%u", unsigned(std::sqrt(double(energy) / count)), peak);
-#endif
         count = peak = 0;
         energy = 0;
     }

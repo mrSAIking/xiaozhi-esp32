@@ -19,7 +19,7 @@ const snapshot = {
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
   saver:{enabled:true,active:"ai"},
   timer:{status:"inactive",running:false,duration_seconds:0,remaining_seconds:0,alarm_seconds:10,animate:true},
-  voice:{engine:"Experimental microWakeWord",engine_status:"ready",phrase:"Hey Aura",native_threshold:8500,wake:true,single:false,ack:true,interrupt:true},
+  voice:{engine:"Official WakeNet10",phrase:"Hey Buddy",native_threshold:0,wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
@@ -441,7 +441,7 @@ try {
   await evaluate("page('calendar')");
   await until("state.saver.active==='calendar' && $('calendarCaption').textContent.includes('Night Mode')");
   await evaluate("page('voice')");
-  await until("$('voicePhrase').textContent==='Hey Aura' && $('voiceStatus').textContent.includes('ready') && $('nativeThreshold').value==='0.85'");
+  await until("$('voicePhrase').textContent==='Hey Buddy' && $('voiceStatus').textContent==='Official WakeNet10' && $('nativeThreshold').value===''");
   snapshot.saver.active="ai";
   snapshot.calendar={enabled:true,sync:true,night:false,h24:false,showing:false};
   snapshot.clock=oldClock;

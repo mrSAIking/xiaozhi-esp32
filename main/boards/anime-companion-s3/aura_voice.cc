@@ -1,41 +1,28 @@
 #include "aura_voice.h"
 #include "application.h"
 #include "settings.h"
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-#include "micro_wake.h"
-#include "micro_wake_score.h"
-#endif
 #include <atomic>
 #include <mutex>
 
 namespace voice {
 namespace {
 constexpr int defaults = 1 | 4 | 8;
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-constexpr auto kSettingsKey = "tflite_v1";
-#else
-constexpr auto kSettingsKey = "wakenet_v1";
-#endif
+constexpr auto kSettingsKey = "buddy_v1";
 std::atomic<int>& controls() {
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-    // Preserve the shared behavior toggles. Keep the stable WakeNet threshold
-    // and prior settings intact for rollback.
-    static const int previous_flags = Settings("aura_voice").GetInt("wakenet_v1", defaults) & 0xff;
-    static std::atomic<int> value{Settings("aura_voice").GetInt(kSettingsKey, previous_flags)};
-#else
-    static std::atomic<int> value{Settings("aura_voice").GetInt(kSettingsKey, defaults)};
-#endif
+    static std::atomic<int> value{[] {
+        Settings settings("aura_voice");
+        // Keep behavior flags and leave the old detector's threshold for rollback.
+        const int stable_flags = settings.GetInt("wakenet_v1", defaults);
+        const int previous_flags = settings.GetInt("tflite_v1", stable_flags) & 0xff;
+        return settings.GetInt(kSettingsKey, previous_flags);
+    }()};
     return value;
 }
 }
 bool Wake() { return controls().load() & 1; }
 unsigned NativeThreshold() {
     const auto saved = static_cast<unsigned>(controls().load()) >> 8;
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-    return saved ? saved : micro_wake::kDefaultThreshold;
-#else
     return saved;
-#endif
 }
 bool SingleTurn() { return controls().load() & 2; }
 bool MusicCommands() { return controls().load() & 4; }
@@ -44,12 +31,7 @@ bool Acknowledge() { return controls().load() & 8; }
 void Snapshot(cJSON* state) {
     auto* v = cJSON_AddObjectToObject(state, "voice");
     cJSON_AddStringToObject(v, "phrase", WakePhrase());
-#if CONFIG_AURA_HEY_AURA_WAKE_WORD
-    cJSON_AddStringToObject(v, "engine", "Experimental microWakeWord");
-    cJSON_AddStringToObject(v, "engine_status", micro_wake::Status());
-#else
-    cJSON_AddStringToObject(v, "engine", "Official WakeNet9");
-#endif
+    cJSON_AddStringToObject(v, "engine", "Official WakeNet10");
     cJSON_AddNumberToObject(v, "native_threshold", NativeThreshold());
     cJSON_AddBoolToObject(v, "wake", Wake());
     cJSON_AddBoolToObject(v, "single", SingleTurn());
