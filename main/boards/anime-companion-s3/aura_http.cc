@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <cstdlib>
 #include "appearance.h"
 #include "assets.h"
 #include "aura_search.h"
@@ -11,10 +12,14 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "aura_timer.h"
+#include "saver_diagnostics.h"
 #include "saver_settings.h"
+#include "saver_store.h"
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include "esp_http_server.h"
 #include "esp_netif.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "lwip/sockets.h"
 #include "mcp_tools.h"
@@ -31,6 +36,7 @@ std::mutex server_mu;
 httpd_handle_t lan = nullptr;
 bool advertise = false;
 std::atomic<bool> desired{false};
+std::atomic<bool> restore_media{false}, standby_reached{false};
 int home_marker;
 bool Home(httpd_req_t* r) { return r->user_ctx == &home_marker; }
 std::string Header(httpd_req_t* r, const char* key) {
@@ -173,14 +179,12 @@ esp_err_t Api(httpd_req_t* r) {
             error = aura::calendar::Configure(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver")) {
             error = aura::saver::Configure(j);
-            if (!error && !aura::saver::Enabled() &&
-                aura::timer::Status().view == aura::timer::View::Calendar)
+            if (!error && !aura::saver::Current().enabled &&
+                aura::timer::IsSaver(aura::timer::Status().view))
                 aura::timer::Select(aura::timer::View::Ai);
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver_show")) {
-            if (!aura::saver::Enabled())
+            if (!aura::timer::Select(aura::timer::View::ScreenSaver))
                 error = "Enable Screen Saver before opening it";
-            else if (!aura::timer::Select(aura::timer::View::Calendar))
-                error = "Calendar Showcase is unavailable";
             else
                 Application::GetInstance().ShowAuraDisplayFromDashboard();
         } else if (cJSON_IsString(action) && !strncmp(action->valuestring, "timer_", 6))
@@ -212,7 +216,84 @@ esp_err_t Api(httpd_req_t* r) {
     cJSON_free(raw);
     return e;
 }
+esp_err_t Media(httpd_req_t* r) {
+    using namespace aura::saver;
+    if (!PortalHost(r))
+        return Deny(r, "403 Forbidden", "Open the local Aura dashboard");
+    if (r->method != HTTP_GET && Header(r, "X-Aura-Request") != "1")
+        return Deny(r, "403 Forbidden", "Invalid media request");
+    char query[48]{}, type[8]{}, preview[4]{};
+    if (httpd_req_get_url_query_str(r, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "kind", type, sizeof(type)) != ESP_OK ||
+        std::strcmp(type, "image") != 0)
+        return httpd_resp_send_404(r);
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    if (r->method == HTTP_DELETE) {
+        if (!DeleteImage())
+            return Deny(r, "500 Internal Server Error", "Media deletion failed");
+        return httpd_resp_sendstr(r, "{}");
+    }
+    if (r->method == HTTP_POST) {
+        if (Header(r, "Content-Type") != "application/octet-stream")
+            return Deny(r, "400 Bad Request", "Expected processed Aura media");
+        if (!StorageAvailable())
+            return Deny(r, "503 Service Unavailable", "Media storage is unavailable");
+        const size_t size = r->content_len;
+        if (!ValidStorageLength(size))
+            return Deny(r, "413 Content Too Large", "Media exceeds the flash slot");
+        const auto started = esp_timer_get_time();
+        LogMediaStage("upload started", started, size);
+        const auto checksum = Header(r, "X-Aura-CRC32");
+        if (checksum.size() != 8 || checksum.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+            return Deny(r, "400 Bad Request", "Missing image checksum");
+        struct Upload { httpd_req_t* req; int64_t deadline; } input{r, started + 20000000};
+        const auto receive = [](void* context, uint8_t* target, size_t count) -> int {
+            auto& in = *static_cast<Upload*>(context);
+            if (esp_timer_get_time() > in.deadline) return -1;
+            return httpd_req_recv(in.req, reinterpret_cast<char*>(target), count);
+        };
+        const auto error = StreamImage(size, receive, &input, std::strtoul(checksum.c_str(), nullptr, 16));
+        LogMediaStage(error ? "upload rejected" : "upload complete", started, size);
+        if (error)
+            return Deny(r, "400 Bad Request", error);
+        return httpd_resp_sendstr(r, "{}");
+    }
+
+    const auto record = StoredInfo();
+    if (!record.bytes)
+        return httpd_resp_send_404(r);
+    size_t offset = 0, remaining = record.bytes;
+    if (httpd_query_key_value(query, "preview", preview, sizeof(preview)) == ESP_OK &&
+        std::strcmp(preview, "1") == 0) {
+        offset = kJpegOffset;
+        remaining -= offset;
+        httpd_resp_set_type(r, "image/jpeg");
+    } else {
+        httpd_resp_set_type(r, "application/octet-stream");
+        httpd_resp_set_hdr(r, "Content-Disposition", "attachment; filename=aura-image.aura");
+    }
+    char chunk[768];
+    while (remaining) {
+        const auto count = std::min(remaining, sizeof(chunk));
+        if (!ReadImage(record.revision, offset, chunk, count) ||
+            httpd_resp_send_chunk(r, chunk, count) != ESP_OK)
+            return ESP_FAIL;
+        offset += count;
+        remaining -= count;
+    }
+    return httpd_resp_send_chunk(r, nullptr, 0);
+}
+
 esp_err_t Routes(httpd_handle_t s, bool home) {
+    for (const auto method : {HTTP_GET, HTTP_POST, HTTP_DELETE}) {
+        httpd_uri_t media{};
+        media.uri = "/aura-media";
+        media.method = method;
+        media.handler = Media;
+        auto err = httpd_register_uri_handler(s, &media);
+        if (err != ESP_OK)
+            return err;
+    }
     for (auto url : {"/", "/done.html", "/api/aura"}) {
         httpd_uri_t u{};
         u.uri = url;
@@ -306,6 +387,11 @@ void Manage(void*) {
                 }
             }
         }
+        const auto state = Application::GetInstance().GetDeviceState();
+        if ((state == kDeviceStateWifiConfiguring ||
+             (state == kDeviceStateIdle && standby_reached.load())) &&
+            restore_media.exchange(false))
+            aura::saver::InitStorage();
         vTaskDelay(pdMS_TO_TICKS(750));
     }
 }
@@ -345,6 +431,8 @@ void StartControl() {
     if (xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, nullptr) != pdPASS)
         ESP_LOGE("AuraHTTP", "Boot: could not allocate local dashboard worker");
 }
+void RestoreMediaAfterNetworkStart() { restore_media = true; }
+void AllowMediaRestoreAfterStandby() { standby_reached = true; }
 void Network(bool connected) {
     desired = connected;
     Online(connected);

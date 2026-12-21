@@ -6,15 +6,21 @@ BOARD = ROOT / 'main/boards/anime-companion-s3'
 
 
 class KiraCalendar(unittest.TestCase):
-    def test_native_wake_and_calendar_only(self):
+    def test_native_wake_and_image_isolation(self):
         voice = (BOARD / 'aura_voice.cc').read_text(encoding='utf-8')
         self.assertIn('Hey Kira', voice)
         self.assertIn('wn9_heykira_tts3', (ROOT / 'scripts/build.py').read_text(encoding='utf-8'))
         for path in [BOARD / 'aura_voice.h', BOARD / 'timer_render.h',
                      ROOT / 'main/audio/engines/afe_audio_engine.cc', ROOT / 'main/CMakeLists.txt']:
             source = path.read_text(encoding='utf-8').lower()
-            for retired in ('hey buddy', 'hey_buddy', 'heybuddy', 'hey_aura.tflite', 'saver_store.cc'):
+            for retired in ('hey buddy', 'hey_buddy', 'heybuddy', 'hey_aura.tflite'):
                 self.assertNotIn(retired, source, str(path))
+
+        http = (BOARD / 'aura_http.cc').read_text(encoding='utf-8')
+        self.assertIn('StreamImage(', http)
+        self.assertNotIn('heap_caps_malloc(size', http)
+        self.assertIn('esp_partition_mmap(', (BOARD / 'saver_store.cc').read_text())
+        self.assertNotIn('Buffer<uint8_t>', (BOARD / 'saver_screen.cc').read_text())
 
     def test_voice_upgrade(self):
         import shutil

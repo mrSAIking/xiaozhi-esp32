@@ -184,6 +184,7 @@ public:
                  unsigned(uxTaskGetStackHighWaterMark(nullptr)));
         display_.ConnectingWifi();
         WifiBoard::StartNetwork();
+        aura::RestoreMediaAfterNetworkStart();
         gpio_config_t inputs{};
         inputs.pin_bit_mask =
             (1ULL << pins::volume_up) | (1ULL << pins::volume_down) | (1ULL << pins::settings);
@@ -455,19 +456,19 @@ private:
                         Application::GetInstance().Schedule([this] {
                             const auto state = Application::GetInstance().GetDeviceState();
                             const bool standby = state == kDeviceStateIdle && !music::active;
-                            const bool allow_calendar = aura::saver::Enabled() && aura::calendar::Available() &&
+                            const bool allow_calendar = aura::saver::Current().enabled &&
                                 state != kDeviceStateStarting && state != kDeviceStateActivating &&
                                 !display_.CalendarBlocked();
                             using aura::calendar::Press;
                             using aura::timer::View;
                             const auto timer = aura::timer::Status();
-                            const bool calendar_view = timer.view == View::Calendar &&
+                            const bool calendar_view = aura::timer::IsSaver(timer.view) &&
                                 timer.state != aura::timer::Phase::Completed && allow_calendar;
                             switch (aura::calendar::NextPress(allow_calendar,
                                                               calendar_view, IsInWifiConfigMode(),
                                                               standby)) {
                                 case Press::ShowCalendar:
-                                    aura::timer::Select(View::Calendar);
+                                    aura::timer::Select(View::ScreenSaver);
                                     break;
                                 case Press::OpenSettings:
                                     aura::timer::Select(View::Ai);

@@ -57,9 +57,9 @@ def check(build, table):
     index = json.loads(entries["index.json"][0])
     executable = (build / "xiaozhi.bin").read_bytes()
     linkmap = (build / "xiaozhi.map").read_bytes()
-    if b"/aura-media" in executable or any(name in linkmap for name in
-                                          (b"saver_store.cc", b"saver_screen.cc", b"MediaScreen")):
-        raise ValueError("Removed image screen saver is still linked")
+    if b"/aura-media" not in executable or not all(name in linkmap for name in
+                                                   (b"saver_store.cc", b"saver_screen.cc")):
+        raise ValueError("Missing Custom Image implementation")
     bank = entries[index["srmodels"]][0]
     count, = struct.unpack_from("<I", bank)
     name, files = struct.unpack_from("<32sI", bank, 4)
