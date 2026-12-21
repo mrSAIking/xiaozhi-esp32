@@ -1,4 +1,5 @@
 #include "saver_settings.h"
+#include "rgb_wallpaper.h"
 
 #include <atomic>
 #include <cJSON.h>
@@ -52,6 +53,8 @@ void SetActive(const char* active) { active_view.store(active); }
 void Snapshot(cJSON* result) {
     if (auto* saver = cJSON_AddObjectToObject(result, "saver")) {
         cJSON_AddBoolToObject(saver, "enabled", Enabled());
+        cJSON_AddBoolToObject(saver, "image", wallpaper.Ready());
+        cJSON_AddNumberToObject(saver, "style", ImageSelected() ? 2 : 0);
         cJSON_AddStringToObject(saver, "active", active_view.load());
     }
 }

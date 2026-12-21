@@ -56,6 +56,11 @@ private:
     bool Lock(int) override;
     void Tick();
     aura::calendar::Screen calendar_;
+    bool ShowWallpaper();
+    void CloseWallpaper();
+    lv_obj_t* wallpaper_screen_ = nullptr;
+    lv_image_dsc_t wallpaper_descriptor_{};
+    int64_t wallpaper_refresh_us_ = 0;
     aura::timer::TimerScreen timer_screen_;
     uint32_t timer_display_failed_ = 0;
     bool CreateOverlays();

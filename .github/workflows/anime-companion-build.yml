@@ -7,14 +7,14 @@ on:
         type: boolean
         default: false
   push:
-    branches: [anime-companion, aura-custom-wakeword]
+    branches: [anime-companion, aura-custom-wakeword, aura-rgb565-saver]
 
 permissions:
   contents: read
 
 jobs:
   firmware:
-    if: github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword'
+    if: github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword' || github.ref == 'refs/heads/aura-rgb565-saver'
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +39,8 @@ jobs:
           /tmp/test-calendar
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_saver_test.cc -o /tmp/test-saver
           /tmp/test-saver
+          g++ -std=c++17 -pthread -Imain/boards/anime-companion-s3 scripts/tests/rgb_wallpaper_test.cc -o /tmp/test-rgb
+          /tmp/test-rgb
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_timer_test.cc -o /tmp/test-timer
           /tmp/test-timer
           g++ -std=c++20 -Imain/boards/anime-companion-s3 scripts/tests/aura_display_intent_test.cc -o /tmp/test-display-intent
@@ -157,7 +159,7 @@ jobs:
           if-no-files-found: error
 
   calendar-previews:
-    if: "!inputs.higher_spi && (github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword')"
+    if: "!inputs.higher_spi && (github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword' || github.ref == 'refs/heads/aura-rgb565-saver')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

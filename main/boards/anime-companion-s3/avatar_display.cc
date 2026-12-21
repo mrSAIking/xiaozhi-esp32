@@ -19,6 +19,8 @@
 #include "calendar_settings.h"
 #include "aura_timer.h"
 #include "saver_settings.h"
+#include "rgb_wallpaper.h"
+#include "rgb_diagnostics.h"
 #include "lvgl_font.h"
 
 extern "C" const uint8_t boot_pixels[] asm("_binary_aura_boot_rgb565_start");
@@ -36,6 +38,7 @@ int64_t NextBlink(int64_t ms, const avatar::Mode& mode) {
 
 AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
     ESP_LOGI("Avatar", "Previous reset: %s", Board::ResetReasonName(esp_reset_reason()));
+    aura::saver::LogRam("display startup", esp_timer_get_time());
 #if CONFIG_ANIME_PANEL_SELF_TEST
     panel_driver_.RunColorTest();
 #endif
@@ -416,6 +419,10 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 void AvatarDisplay::RefreshComplete() {
     const auto now = esp_timer_get_time();
     timer_screen_.RefreshComplete(now);
+    if (wallpaper_refresh_us_ && lv_screen_active() == wallpaper_screen_) {
+        aura::saver::LogRam("first wallpaper refresh", wallpaper_refresh_us_);
+        wallpaper_refresh_us_ = 0;
+    }
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;
@@ -592,6 +599,49 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, bool listening, bool active) {
     }
 }
 
+// Only the LVGL task attaches or releases this descriptor. The existing
+// flush callback waits for the internal DMA strip before lv_display_flush_ready.
+bool AvatarDisplay::ShowWallpaper() {
+    if (wallpaper_screen_) return true;
+    static_assert(kWidth == 320 && kHeight == 480 && kFrameBytes == aura::saver::RgbWallpaper::bytes);
+    const auto* data = aura::saver::wallpaper.Acquire();
+    if (!data) return false;
+    wallpaper_screen_ = lv_obj_create(nullptr);
+    auto* image = wallpaper_screen_ ? lv_image_create(wallpaper_screen_) : nullptr;
+    if (!image) {
+        if (wallpaper_screen_) lv_obj_delete(wallpaper_screen_);
+        wallpaper_screen_ = nullptr;
+        aura::saver::wallpaper.Release();
+        return false;
+    }
+    lv_obj_remove_style_all(wallpaper_screen_);
+    lv_obj_remove_flag(wallpaper_screen_, LV_OBJ_FLAG_SCROLLABLE);
+    auto& d = wallpaper_descriptor_;
+    d.header.magic = LV_IMAGE_HEADER_MAGIC;
+    d.header.cf = LV_COLOR_FORMAT_RGB565;
+    d.header.w = kWidth;
+    d.header.h = kHeight;
+    d.header.stride = kWidth * 2;
+    d.data_size = kFrameBytes;
+    d.data = data;
+    lv_image_set_src(image, &d);
+    lv_obj_set_pos(image, 0, 0);
+    wallpaper_refresh_us_ = esp_timer_get_time();
+    lv_screen_load(wallpaper_screen_);
+    return true;
+}
+
+void AvatarDisplay::CloseWallpaper() {
+    if (!wallpaper_screen_) return;
+    wallpaper_refresh_us_ = 0;
+    if (lv_screen_active() == wallpaper_screen_) lv_screen_load(setup_screen_);
+    lv_obj_delete(wallpaper_screen_);
+    wallpaper_screen_ = nullptr;
+    lv_image_cache_drop(&wallpaper_descriptor_);
+    wallpaper_descriptor_.data = nullptr;
+    aura::saver::wallpaper.Release();
+}
+
 void AvatarDisplay::Tick() {
     auto& app = Application::GetInstance();
     const auto state = app.GetDeviceState();
@@ -640,6 +690,7 @@ void AvatarDisplay::Tick() {
     const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
                                               recovery_, activation_prompt_, wait_expired);
     if (screen != avatar::Screen::Visual && !music::active) {
+        CloseWallpaper();
         calendar_.Close(setup_screen_);
         timer_screen_.Close(setup_screen_);
         aura::saver::SetActive("ai");
@@ -675,7 +726,11 @@ void AvatarDisplay::Tick() {
     const bool available = !recovery_ && !activation_prompt_ && !music::active;
     const bool standby = available && state == kDeviceStateIdle && !app.IsListeningStartPending();
     const auto timer = aura::timer::Status();
-    const auto view = aura::timer::Visible(timer, standby, aura::saver::Enabled());
+    auto view = aura::timer::Visible(timer, standby, aura::saver::Enabled());
+    if (view == View::ScreenSaver)
+        view = aura::saver::ImageSelected() ? View::Image : View::Calendar;
+    if (view == View::Image && !aura::saver::wallpaper.Ready()) view = View::Calendar;
+    if (view != View::Image) CloseWallpaper();
     if (view != View::Calendar)
         calendar_.Close(setup_screen_);
     if (view != View::Timer)
@@ -700,6 +755,17 @@ void AvatarDisplay::Tick() {
         timer_screen_.Close(setup_screen_);
         ESP_LOGW("AuraTimer", "Timer screen allocation failed");
         ShowNotification("Timer display unavailable", 3000);
+    }
+    if (view == View::Image) {
+        LeaveOrb();
+        if (purple_pixels_) ReleaseCharacter();
+        if (ShowWallpaper()) {
+            aura::saver::SetActive("image");
+            return;
+        }
+        aura::saver::use_image = false;
+        aura::timer::Select(View::Calendar);
+        view = View::Calendar;
     }
     if (view == View::Calendar) {
         if (assets == AssetState::Ready && aura::calendar::Available()) {

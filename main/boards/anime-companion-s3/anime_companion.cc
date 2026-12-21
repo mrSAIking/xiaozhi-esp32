@@ -461,13 +461,13 @@ private:
                             using aura::calendar::Press;
                             using aura::timer::View;
                             const auto timer = aura::timer::Status();
-                            const bool calendar_view = timer.view == View::Calendar &&
+                            const bool calendar_view = aura::timer::IsSaver(timer.view) &&
                                 timer.state != aura::timer::Phase::Completed && allow_calendar;
                             switch (aura::calendar::NextPress(allow_calendar,
                                                               calendar_view, IsInWifiConfigMode(),
                                                               standby)) {
                                 case Press::ShowCalendar:
-                                    aura::timer::Select(View::Calendar);
+                                    aura::timer::Select(View::ScreenSaver);
                                     break;
                                 case Press::OpenSettings:
                                     aura::timer::Select(View::Ai);

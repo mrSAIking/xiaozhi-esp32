@@ -128,7 +128,7 @@ int main(){
     for (int visual=0;visual<3;++visual){
         timer={};Application app;app.Idle(); Board::GetInstance().visual=visual;
         assert(Visible(timer.Read(now),true,true)==View::Ai && app.audio_service_.wake);
-        assert(Select(View::Calendar));
+        assert(Select(View::Image));
         app.BeginWakeWordInvoke("Hey Kira");
         assert(app.state==kDeviceStateSpeaking && !app.audio_service_.processor && timer.Read(now).view==View::Ai);
         app.audio_service_.idle=true;app.PollAuraReply();assert(app.state==kDeviceStateSpeaking);
@@ -149,10 +149,10 @@ int main(){
         assert(app.HandleAuraDisplayTranscript("Open screen saver"));
         app.audio_service_.idle=app.audio_service_.drained=true;app.PollAuraReply();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
-        assert(Visible(timer.Read(now),true,true)==View::Calendar && timer.Read(now).original==300);
+        assert(Visible(timer.Read(now),true,true)==View::ScreenSaver && timer.Read(now).original==300);
         app.HandleToggleChatEvent();assert(timer.Read(now).view==View::Ai);
-        assert(Select(View::Calendar));app.ShowAuraDisplayFromDashboard();
-        assert(Visible(timer.Read(now),true,true)==View::Calendar && app.state==kDeviceStateIdle);
+        assert(Select(View::Image));app.ShowAuraDisplayFromDashboard();
+        assert(Visible(timer.Read(now),true,true)==View::Image && app.state==kDeviceStateIdle);
         app.HandleToggleChatEvent();
         assert(app.HandleAuraDisplayTranscript("Set a timer for 30 seconds"));
         now+=10000000;app.PollAuraReply();

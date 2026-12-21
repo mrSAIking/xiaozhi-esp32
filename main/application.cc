@@ -1714,7 +1714,7 @@ bool Application::HandleAuraDisplayTranscript(std::string_view text) {
     if (intent.action == voice::DisplayAction::None) return false;
     if (AuraDisplayActionAcknowledged(intent.action)) return true;
     const bool applied = intent.action == voice::DisplayAction::Timer
-        ? aura::timer::Start(intent.seconds) : aura::timer::Select(aura::timer::View::Calendar);
+        ? aura::timer::Start(intent.seconds) : aura::timer::Select(aura::timer::View::ScreenSaver);
     if (applied) ConfirmAuraDisplayAction(intent.action);
     return applied;
 }

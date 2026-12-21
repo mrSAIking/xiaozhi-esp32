@@ -12,6 +12,9 @@
 #include "calendar_settings.h"
 #include "aura_timer.h"
 #include "saver_settings.h"
+#include "rgb_wallpaper.h"
+#include "rgb_diagnostics.h"
+#include <cstdlib>
 #include <esp_log.h>
 #include "esp_http_server.h"
 #include "esp_netif.h"
@@ -172,14 +175,17 @@ esp_err_t Api(httpd_req_t* r) {
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "calendar"))
             error = aura::calendar::Configure(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver")) {
+            const auto* style = cJSON_GetObjectItemCaseSensitive(j, "style");
             error = aura::saver::Configure(j);
+            if (!error && cJSON_IsNumber(style))
+                aura::saver::use_image = style->valuedouble == 2 && aura::saver::wallpaper.Ready();
             if (!error && !aura::saver::Enabled() &&
-                aura::timer::Status().view == aura::timer::View::Calendar)
+                aura::timer::IsSaver(aura::timer::Status().view))
                 aura::timer::Select(aura::timer::View::Ai);
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver_show")) {
             if (!aura::saver::Enabled())
                 error = "Enable Screen Saver before opening it";
-            else if (!aura::timer::Select(aura::timer::View::Calendar))
+            else if (!aura::timer::Select(aura::timer::View::ScreenSaver))
                 error = "Calendar Showcase is unavailable";
             else
                 Application::GetInstance().ShowAuraDisplayFromDashboard();
@@ -197,7 +203,9 @@ esp_err_t Api(httpd_req_t* r) {
 
     voice::Snapshot(state);
     aura::AddAppearance(state);
-    aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
+    const auto view = aura::timer::Status().view;
+    aura::calendar::Snapshot(state, view == aura::timer::View::Calendar ||
+                             (view == aura::timer::View::ScreenSaver && !aura::saver::ImageSelected()));
     aura::timer::AddStatus(state);
     aura::saver::Snapshot(state);
     aura::SearchSnapshot(state, false);
@@ -212,6 +220,44 @@ esp_err_t Api(httpd_req_t* r) {
     cJSON_free(raw);
     return e;
 }
+esp_err_t UploadRgb(httpd_req_t* r) {
+    using namespace aura::saver;
+    if (!PortalHost(r) || Header(r, "X-Aura-Request") != "1")
+        return Deny(r, "403 Forbidden", "Open the local dashboard");
+    const auto crc = Header(r, "X-Aura-CRC32");
+    if (Header(r, "Content-Type") != "application/octet-stream" ||
+        Header(r, "X-Aura-Format") != "320x480-rgb565le" ||
+        r->content_len != RgbWallpaper::bytes || crc.size() != 8 ||
+        crc.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+        return Deny(r, "400 Bad Request", "Invalid RGB565 frame");
+    const auto start = esp_timer_get_time();
+    LogRam("receive start", start);
+    auto result = wallpaper.Upload(320, 480, r->content_len, std::strtoul(crc.c_str(), nullptr, 16),
+        [r, start, received = size_t{0}](uint8_t* data, size_t count) mutable -> int {
+            if (esp_timer_get_time() - start > 30000000) return -1;
+            const int n = httpd_req_recv(r, reinterpret_cast<char*>(data), count);
+            if (n > 0 && (received += size_t(n)) >= 16 * 1024) {
+                received = 0;
+                vTaskDelay(1);
+            }
+            return n;
+        },
+        []() -> uint8_t* {
+            constexpr auto caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+            if (heap_caps_get_largest_free_block(caps) < RgbWallpaper::bytes) return nullptr;
+            return static_cast<uint8_t*>(heap_caps_aligned_alloc(64, RgbWallpaper::bytes, caps));
+        }, heap_caps_free, [] { vTaskDelay(pdMS_TO_TICKS(10) + 1); });
+    LogRam(result == Result::Ok ? "receive verified" : "receive rejected", start);
+    if (result == Result::Busy)
+        return Deny(r, "409 Conflict", "Image busy. Retry after the current operation.");
+    if (result == Result::Memory)
+        return Deny(r, "503 Service Unavailable", "Insufficient contiguous PSRAM");
+    if (result != Result::Ok)
+        return Deny(r, "400 Bad Request", "Incomplete image or checksum mismatch");
+    use_image = true;
+    return httpd_resp_sendstr(r, "{}");
+}
+
 esp_err_t Routes(httpd_handle_t s, bool home) {
     for (auto url : {"/", "/done.html", "/api/aura"}) {
         httpd_uri_t u{};
@@ -241,6 +287,12 @@ esp_err_t Routes(httpd_handle_t s, bool home) {
     if (result != ESP_OK)
         return result;
     httpd_uri_t u{};
+    u.uri = "/aura-rgb565";
+    u.method = HTTP_POST;
+    u.handler = UploadRgb;
+    u.user_ctx = home ? &home_marker : nullptr;
+    result = httpd_register_uri_handler(s, &u);
+    if (result != ESP_OK) return result;
     u.uri = "/api/aura";
     u.method = HTTP_POST;
     u.handler = Api;

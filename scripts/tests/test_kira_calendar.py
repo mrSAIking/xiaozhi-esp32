@@ -6,7 +6,7 @@ BOARD = ROOT / 'main/boards/anime-companion-s3'
 
 
 class KiraCalendar(unittest.TestCase):
-    def test_native_wake_and_calendar_only(self):
+    def test_native_wake_without_wallpaper_storage(self):
         voice = (BOARD / 'aura_voice.cc').read_text(encoding='utf-8')
         self.assertIn('Hey Kira', voice)
         self.assertIn('wn9_heykira_tts3', (ROOT / 'scripts/build.py').read_text(encoding='utf-8'))

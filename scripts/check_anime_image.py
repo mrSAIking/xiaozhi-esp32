@@ -57,6 +57,8 @@ def check(build, table):
     index = json.loads(entries["index.json"][0])
     executable = (build / "xiaozhi.bin").read_bytes()
     linkmap = (build / "xiaozhi.map").read_bytes()
+    if b"/aura-rgb565" not in executable:
+        raise ValueError("Missing RAM-only RGB565 upload route")
     if b"/aura-media" in executable or any(name in linkmap for name in
                                           (b"saver_store.cc", b"saver_screen.cc", b"MediaScreen")):
         raise ValueError("Removed image screen saver is still linked")

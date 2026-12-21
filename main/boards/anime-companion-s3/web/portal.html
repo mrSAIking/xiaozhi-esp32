@@ -71,7 +71,15 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 @media(max-width:720px){#timer>.grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Screen Saver */
-.saverChooser{max-width:850px}
+.saverChooser{max-width:850px}.saverChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.saverChoices button{text-align:left;min-width:0}.saverChoices small{display:block;font-weight:400}.saverChoices [aria-pressed=true]{border-color:var(--hi);background:var(--input)}
+.saverStudio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:start;gap:20px;max-width:850px}.saverControls{min-width:0}
+.saverPairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.saverControls progress{width:100%;margin-top:12px;accent-color:var(--accent)}
+.saverFrame{margin:0;position:sticky;top:18px;min-width:0}.saverFrame canvas,.saverFrame img,.saverFrame>span{display:block;width:100%;aspect-ratio:2/3;border:1px solid var(--line);border-radius:14px;background:var(--input)}
+.saverFrame canvas{touch-action:none;cursor:grab}.saverFrame canvas:active{cursor:grabbing}.saverFrame img{object-fit:cover}
+.saverFrame>span{display:grid;place-items:center;color:var(--muted)}.saverFrame figcaption{text-align:center;color:var(--muted);margin:8px 0}
+@media(max-width:740px){.saverStudio{grid-template-columns:minmax(0,1fr)}.saverFrame{position:static;grid-row:1;width:min(100%,260px);margin:auto}}
+@media(max-width:400px){.saverChoices small{display:none}}
 
 /* Calendar Showcase */
 .calendarLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:20px;align-items:start;max-width:850px}
@@ -275,10 +283,13 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 <section id="calendar" hidden>
   <div class="box saverChooser">
     <label><input id="saverEnabled" class="switch" type="checkbox"> Enable Screen Saver</label>
-    <h2>Calendar Showcase</h2>
+    <div class="saverChoices" role="group" aria-label="Screen Saver for this session">
+      <button type="button" class="btn" data-saver="0"><strong>Calendar Showcase</strong><small>Clock and monthly calendar</small></button>
+      <button type="button" class="btn" data-saver="2"><strong>Custom Image</strong><small id="saverImageSummary">Upload a wallpaper</small></button>
+    </div>
     <p id="saverActive" role="status"></p>
     <div class="actions">
-      <button type="button" class="btn primary" id="saverSave">Save Screen Saver</button>
+      <button type="button" class="btn primary" id="saverSave">Apply settings</button>
       <button type="button" class="btn" id="saverApply">Open on Aura</button>
     </div>
   </div>
@@ -306,6 +317,37 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <figure class="calendarPreview">
       <canvas id="calendarPreview" width="320" height="480" aria-label="Live calendar preview"></canvas>
       <figcaption id="calendarCaption">Calendar preview</figcaption>
+    </figure>
+  </div>
+  <div id="saverStudio" class="saverStudio" hidden>
+    <div class="box saverControls">
+      <h2>Edit image</h2>
+      <p id="saverStorage"></p>
+      <fieldset id="saverEditorFields">
+        <label for="saverFile">Choose or replace image</label>
+        <input id="saverFile" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        <div id="saverAdjustments" hidden>
+          <div class="saverPairs">
+            <label>Framing <select id="saverFit"><option value="fill">Fill</option><option value="fit">Fit</option></select></label>
+            <label>Padding <input id="saverPad" type="color" value="#000000"></label>
+          </div>
+          <label for="saverZoom">Zoom</label>
+          <input id="saverZoom" type="range" min="1" max="4" value="1" step=".01">
+          <div class="actions">
+            <button type="button" class="btn" id="saverRotate">Rotate 90°</button>
+            <button type="button" class="btn" id="saverReset">Reset crop</button>
+          </div>
+          <p id="saverEstimate"></p>
+          <button type="button" class="btn primary" id="saverUpload">Upload to Aura</button>
+        </div>
+      </fieldset>
+      <progress id="saverProgress" value="0" max="100" hidden></progress>
+      <p id="saverProgressText" role="status"></p>
+    </div>
+    <figure class="saverFrame">
+      <canvas id="saverCanvas" width="320" height="480" hidden aria-label="Final 320 by 480 crop preview"></canvas>
+      <span id="saverEmpty">Choose an image to preview</span>
+      <figcaption id="saverFrameCaption">320 × 480 display preview</figcaption>
     </figure>
   </div>
 </section>
@@ -955,7 +997,7 @@ function drawCalendar(canvas, night, date, h24) {
   }
 }
 function tickCalendar() {
-  if (section!=="calendar" || document.hidden) return;
+  if (section!=="calendar" || saverStyle!==0 || document.hidden) return;
   const date=clockAnchor?new Date((clockAnchor.epoch+clockAnchor.shift)*1000+performance.now()-clockAnchor.start):null;
   const draft=calendarOptions(), saved=state?.calendar||draft;
   const active=calendarNight(saved,date)?"Night Mode":"Day Mode";
@@ -980,26 +1022,205 @@ $("calendarNight").onclick=()=>{manualNight=true;mark("calendar");tickCalendar()
 $("calendarSave").onclick=()=>act($("calendarSave"),calendarOptions(),true);
 setInterval(tickCalendar,500);
 
+let saverStyle=0, saverSource=null, saverUrl="", saverBusy=false, saverWork=0;
+let saverTransform={x:0,y:0,angle:0};
+const saverCrop=$("saverCanvas");
+const saverMark=()=>mark("saver");
 function updateSaver(options=state?.saver) {
-  if (options&&!edited.has("saver")) $("saverEnabled").checked=options.enabled;
-  $("saverActive").textContent="Active on Aura: "+
-    ({calendar:"Calendar Showcase",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
-  $("saverApply").disabled=!$("saverEnabled").checked;
+  if(options&&!edited.has("saver")) {
+    const style=options.style===2?2:0;
+    if(saverStyle!==style && saverSource) clearSaverEditor();
+    saverStyle=style;
+    $("saverEnabled").checked=options.enabled;
+  }
+  $("saverActive").textContent="Active on Aura: "+({calendar:"Calendar Showcase",image:"Custom Image",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
+  document.querySelectorAll("[data-saver]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.saver)===saverStyle)));
+  $("saverCalendar").hidden=saverStyle!==0;
+  $("saverStudio").hidden=saverStyle===0;
+  $("saverImageSummary").textContent=options?.image?"Image in RAM":"Upload a wallpaper";
+  $("saverStorage").textContent="Temporary image. Rebooting clears it. Replacing it discards the previous image.";
+  $("saverEmpty").hidden=Boolean(saverSource);
+  $("saverEmpty").textContent=options?.image?"Image on Aura · Select a file to replace it":"Choose an image to preview";
+  $("saverApply").disabled=!$("saverEnabled").checked || (saverStyle===2&&!options?.image);
+  $("saverUpload").disabled=saverBusy||!connected;
 }
 function saverOptions() {
-  return {action:"saver",enabled:$("saverEnabled").checked};
+  return {action:"saver",enabled:$("saverEnabled").checked,style:saverStyle};
 }
-$("saverEnabled").oninput=()=>{mark("saver");updateSaver();};
+function clearSaverEditor() {
+  ++saverWork;
+  if(saverUrl) URL.revokeObjectURL(saverUrl);
+  saverSource=null; saverUrl="";
+  $("saverFile").value="";
+  saverCrop.hidden=true;
+  $("saverAdjustments").hidden=true;
+  $("saverProgress").hidden=true;
+  $("saverProgressText").textContent="";
+}
+function saveProgress(pct,text) {
+  $("saverProgress").hidden=false;
+  $("saverProgress").value=pct;
+  $("saverProgressText").textContent=text;
+}
+document.querySelectorAll("[data-saver]").forEach(button=>button.onclick=()=>{
+  if(saverBusy) return;
+  const style=Number(button.dataset.saver);
+  if(style!==saverStyle) clearSaverEditor();
+  saverStyle=style;
+  saverMark();
+  updateSaver();
+  tickCalendar();
+});
+$("saverEnabled").oninput=()=>{saverMark();updateSaver();};
 $("saverSave").onclick=()=>act($("saverSave"),saverOptions(),true);
 $("saverApply").onclick=async()=>{
-  if(!connected) return;
+  if(saverBusy||!connected) return;
   try {
-    const result=await api(saverOptions());
-    edited.delete("saver");
-    render(result);
+    await saveSaverChoices();
     render(await api({action:"saver_show"}));
-    message("Calendar Showcase selected.");
+    message("Screen Saver selected.");
   }catch(error){message(error.message,true);}
+};
+async function saveSaverChoices() {
+  const result=await api(saverOptions());
+  edited.delete("saver");
+  render(result);
+}
+function saverCropGeometry(width,height,angle,fit,zoom,x,y) {
+  const swapped=angle%180!==0, w=swapped?height:width, h=swapped?width:height;
+  const factor=(fit?Math.min(320/w,480/h):Math.max(320/w,480/h))*zoom;
+  const clamp=(v,bound)=>Math.max(-bound,Math.min(bound,v));
+  const dx=clamp(x,fit?160:Math.max(0,(w*factor-320)/2));
+  const dy=clamp(y,fit?240:Math.max(0,(h*factor-480)/2));
+  return {factor,x:dx,y:dy};
+}
+function drawSaver(canvas=saverCrop) {
+  if(!saverSource) return;
+  const width=saverSource.naturalWidth, height=saverSource.naturalHeight;
+  const g=saverCropGeometry(width,height,saverTransform.angle,$("saverFit").value==="fit",
+      Number($("saverZoom").value),saverTransform.x,saverTransform.y);
+  const ctx=canvas.getContext("2d");
+  ctx.save();
+  ctx.scale(canvas.width/320,canvas.height/480);
+  ctx.fillStyle=$("saverPad").value;
+  ctx.fillRect(0,0,320,480);
+  ctx.translate(160+g.x,240+g.y);
+  ctx.rotate(saverTransform.angle*Math.PI/180);
+  ctx.scale(g.factor,g.factor);
+  ctx.drawImage(saverSource,-width/2,-height/2,width,height);
+  ctx.restore();
+}
+let saverDrag=null;
+saverCrop.onpointerdown=e=>{
+  if(saverBusy||!saverSource)return;
+  saverCrop.setPointerCapture(e.pointerId);
+  saverDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+};
+saverCrop.onpointermove=e=>{
+  if(saverDrag?.id!==e.pointerId||saverBusy)return;
+  const rect=saverCrop.getBoundingClientRect();
+  saverTransform.x+=(e.clientX-saverDrag.x)*320/rect.width;
+  saverTransform.y+=(e.clientY-saverDrag.y)*480/rect.height;
+  saverDrag.x=e.clientX;saverDrag.y=e.clientY;
+  drawSaver();
+};
+saverCrop.onpointercancel=saverCrop.onpointerup=()=>{saverDrag=null;updateSaverEstimate();};
+$("saverRotate").onclick=()=>{
+  saverTransform.angle=(saverTransform.angle+90)%360;
+  saverTransform.x=saverTransform.y=0;
+  drawSaver();updateSaverEstimate();
+};
+$("saverReset").onclick=()=>{
+  saverTransform={x:0,y:0,angle:0};$("saverZoom").value=1;
+  drawSaver();updateSaverEstimate();
+};
+for(const id of ["saverZoom","saverFit","saverPad"]) $(id).oninput=()=>{
+  if(id==="saverFit") saverTransform.x=saverTransform.y=0;
+  drawSaver();updateSaverEstimate();
+};
+$("saverFile").onchange=async()=>{
+  const file=$("saverFile").files[0];
+  if(!file||saverBusy)return;
+  if(!/\.(jpg|jpeg|png|webp)$/i.test(file.name)) {
+    message("Choose JPG, PNG or WebP.",true);
+    return;
+  }
+  clearSaverEditor();
+  const job=saverWork;
+  saverUrl=URL.createObjectURL(file);
+  try {
+    const source=new Image();
+    source.src=saverUrl;await source.decode();
+    if(job!==saverWork)return;
+    saverSource=source;
+    saverTransform={x:0,y:0,angle:0};$("saverZoom").value=1;
+    $("saverAdjustments").hidden=saverCrop.hidden=false;
+    updateSaver();drawSaver();updateSaverEstimate();message();
+  } catch(error) {
+    if(job===saverWork) {
+      clearSaverEditor();updateSaver();
+      message("Could not decode this file in your browser.",true);
+    }
+  }
+};
+function updateSaverEstimate() {
+  $("saverEstimate").textContent="320 × 480 · RGB565 · 300 KiB";
+}
+// The existing LVGL buffer uses top-to-bottom rows of little-endian RGB565.
+function packRgb565(rgba) {
+  const pixels=new Uint8Array(rgba.length/2);
+  for(let src=0,dst=0;src<rgba.length;src+=4){
+    const pixel=((rgba[src]&248)<<8)|((rgba[src+1]&252)<<3)|(rgba[src+2]>>3);
+    pixels[dst++]=pixel&255;
+    pixels[dst++]=pixel>>>8;
+  }
+  return pixels;
+}
+function sendFrame(pixels) {
+  let crc=0xffffffff;
+  const parts=[];
+  for(let start=0;start<pixels.length;start+=4096){
+    const block=pixels.subarray(start,start+4096);
+    parts.push(block);
+    for(const byte of block){
+      crc^=byte;
+      for(let bit=0;bit<8;++bit)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+    }
+  }
+  return new Promise((resolve,reject)=>{
+    const req=new XMLHttpRequest();
+    req.open("POST","/aura-rgb565");
+    req.timeout=35000;
+    req.setRequestHeader("X-Aura-Request","1");
+    req.setRequestHeader("X-Aura-Format","320x480-rgb565le");
+    req.setRequestHeader("X-Aura-CRC32",((~crc)>>>0).toString(16).padStart(8,"0"));
+    req.upload.onprogress=e=>{if(e.lengthComputable)saveProgress(e.loaded/e.total*100,"Sending image…");};
+    req.onload=()=>req.status===200?resolve():reject(new Error(req.responseText||"Upload failed."));
+    req.onerror=req.ontimeout=req.onabort=()=>reject(new Error("Upload interrupted. Retry when connected."));
+    req.send(new Blob(parts,{type:"application/octet-stream"}));
+  });
+}
+$("saverUpload").onclick=async()=>{
+  if(saverBusy||!saverSource||!connected)return;
+  saverBusy=true;++writing;
+  $("saverEditorFields").disabled=true;
+  try {
+    drawSaver();
+    const rgba=saverCrop.getContext("2d").getImageData(0,0,320,480).data;
+    saveProgress(0,"Converting image…");
+    await sendFrame(packRgb565(rgba));
+    await saveSaverChoices();
+    if($("saverEnabled").checked)render(await api({action:"saver_show"}));
+    saveProgress(100,"Image in RAM until reboot.");
+    message("Temporary wallpaper uploaded.");
+  } catch(error) {
+    saveProgress(0,error.message);
+    message(error.message,true);
+  } finally {
+    saverBusy=false;--writing;
+    $("saverEditorFields").disabled=false;
+    updateSaver();
+  }
 };
 
 function tickClock() {
@@ -1043,8 +1264,7 @@ function render(s) {
   showFrame();
   if(s.voice) {
     $("voicePhrase").textContent=$("wakeCard").textContent=s.voice.phrase||"—";
-    $("voiceStatus").textContent=s.voice.engine_status
-      ? s.voice.engine+" · "+s.voice.engine_status : s.voice.engine;
+    $("voiceStatus").textContent=s.voice.engine;
     $("wakeStatus").textContent=s.voice.wake?s.voice.engine:"Wake phrase disabled";
     if(!edited.has("voice")) {
       $("voiceWake").checked=s.voice.wake;
