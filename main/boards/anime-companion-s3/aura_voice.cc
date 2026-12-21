@@ -7,9 +7,21 @@
 namespace voice {
 namespace {
 constexpr int defaults = 1 | 4 | 8;
+constexpr auto kSettingsKey = "kira_v2";
+int LoadControls() {
+    Settings settings("aura_voice");
+    const int saved = settings.GetInt(kSettingsKey, -1);
+    if (saved >= 0) return saved;
+
+    // Carry behavior switches forward, but only Kira's own threshold.
+    // Keep rollback settings intact and defer persistence until an explicit save.
+    const int kira = settings.GetInt("wakenet_v1", defaults);
+    const int previous = settings.GetInt("tflite_v1", kira);
+    const int buddy = settings.GetInt("buddy_v1", previous);
+    return (kira & ~0xff) | (buddy & 0x0f);
+}
 std::atomic<int>& controls() {
-    // A new key starts WakeNet with its own defaults on upgrade.
-    static std::atomic<int> value{Settings("aura_voice").GetInt("wakenet_v1", defaults)};
+    static std::atomic<int> value{LoadControls()};
     return value;
 }
 }
@@ -49,7 +61,7 @@ const char* Configure(const cJSON* request) {
     std::lock_guard lock(save_mutex);
     nvs_handle_t h;
     if (nvs_open("aura_voice", NVS_READWRITE, &h) != ESP_OK) return "Cannot open voice settings";
-    auto err = nvs_set_i32(h, "wakenet_v1", value);
+    auto err = nvs_set_i32(h, kSettingsKey, value);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     if (err != ESP_OK) return "Cannot save voice settings";

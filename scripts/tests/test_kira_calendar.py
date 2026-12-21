@@ -15,3 +15,40 @@ class KiraCalendar(unittest.TestCase):
             source = path.read_text(encoding='utf-8').lower()
             for retired in ('hey buddy', 'hey_buddy', 'heybuddy', 'hey_aura.tflite', 'saver_store.cc'):
                 self.assertNotIn(retired, source, str(path))
+
+    def test_voice_upgrade(self):
+        import shutil
+        from test_aura_transitions import build_and_run, method
+        path = 'main/boards/anime-companion-s3/aura_voice.cc'
+        source = (ROOT / path).read_text(encoding='utf-8')
+        self.assertIn('nvs_set_i32(h, kSettingsKey, value)', source)
+        self.assertIn('value{LoadControls()}', source)
+        if not (shutil.which('c++') or shutil.which('cl')):
+            self.skipTest('requires a host C++ compiler')
+        build_and_run(r"""
+#include <cassert>
+#include <map>
+#include <string>
+std::map<std::string, int> saved;
+struct Settings {
+    Settings(const char*) {}
+    int GetInt(std::string key, int fallback) {
+        return saved.count(key) ? saved.at(key) : fallback;
+    }
+};
+""" + source[source.index("constexpr int defaults"):source.index("int LoadControls()")] +
+                      method(path, "int LoadControls()") + r"""
+int main() {
+    assert(LoadControls() == 13);
+    saved["wakenet_v1"] = (6100 << 8) | 13;
+    assert(LoadControls() == saved["wakenet_v1"]);
+    saved["tflite_v1"] = (8500 << 8) | 3;
+    assert(LoadControls() == ((6100 << 8) | 3));
+    saved["buddy_v1"] = (7900 << 8) | 2;
+    assert(LoadControls() == ((6100 << 8) | 2));
+    saved.erase("wakenet_v1");
+    assert(LoadControls() == 2);
+    saved["kira_v2"] = 0;
+    assert(LoadControls() == 0);
+}
+""")
