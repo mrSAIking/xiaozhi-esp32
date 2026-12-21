@@ -60,20 +60,20 @@ int main() {
     aura::timer::TimerScreen timer_screen;
     assert(countdown.Start(60, 0));
     fail_alloc = true;
-    assert(!timer_screen.Tick(countdown.Read(100), 100, true));
+    assert(!timer_screen.Tick(countdown.Read(100)));
     timer_screen.Close(&fallback);
     assert(allocated == 0);
     fail_alloc = false;
     fail_object = true;
-    assert(!timer_screen.Tick(countdown.Read(100), 100, true));
+    assert(!timer_screen.Tick(countdown.Read(100)));
     timer_screen.Close(&fallback);
     assert(allocated == 0 && displayed == &fallback);
     fail_object = false;
     for (int i = 0; i < 4; ++i) {
         const int64_t now = i * aura::timer::kSecond;
-        assert(timer_screen.Tick(countdown.Read(now + 1), now + 1, true));
+        assert(timer_screen.Tick(countdown.Read(now + 1)));
         assert(allocated == 1 && displayed == &screen);
-        timer_screen.RefreshComplete(now + 100000);
+        assert(timer_screen.Tick(countdown.Read(now + 2)));
         timer_screen.Close(&fallback);
         assert(allocated == 0 && displayed == &fallback);
     }

@@ -7,6 +7,9 @@ struct cJSON;
 namespace aura::timer {
 void Init();
 bool Start(int duration);
+bool Pause();
+bool Resume();
+bool Cancel();
 void RegisterTools();
 Snapshot Status();
 bool Select(View view);

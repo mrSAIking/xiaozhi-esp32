@@ -5,7 +5,7 @@
 #include <span>
 #include <string_view>
 namespace voice {
-enum class DisplayAction : uint8_t { None, Timer, Saver };
+enum class DisplayAction : uint8_t { None, Timer, Saver, Ask, Limit, Invalid, Show, Pause, Resume, Cancel, Unavailable };
 struct DisplayIntent {
     DisplayAction action = DisplayAction::None;
     int seconds = 0;
@@ -16,7 +16,7 @@ inline int DurationNumber(std::span<const std::string_view>& words) {
     const auto word = words.front();
     int digits = 0;
     const auto parse = std::from_chars(word.data(), word.data() + word.size(), digits);
-    if (parse.ec == std::errc{} && parse.ptr == word.data() + word.size() && digits > 0 && digits <= 3600) {
+    if (parse.ec == std::errc{} && parse.ptr == word.data() + word.size() && digits > 0) {
         words = words.subspan(1);
         return digits;
     }
@@ -45,7 +45,7 @@ inline int DurationNumber(std::span<const std::string_view>& words) {
     return 0;
 }
 
-inline DisplayIntent MatchDisplayIntent(std::string_view text) {
+inline DisplayIntent MatchDisplayIntent(std::string_view text, bool answering = false) {
     char normalized[112];
     if (text.size() >= sizeof(normalized)) return {};
     while (!text.empty() && (text.back() == ' ' || text.back() == '.' || text.back() == '!' || text.back() == '?'))
@@ -54,6 +54,7 @@ inline DisplayIntent MatchDisplayIntent(std::string_view text) {
     for (size_t i = 0; i < text.size(); ++i) {
         const char c = text[i];
         if (alpha_num(c)) normalized[i] = (c >= 'A' && c <= 'Z') ? c + ('a' - 'A') : c;
+        else if (c == '.' || (c == '-' && (!i || !alpha_num(text[i-1])))) normalized[i] = c;
         else if (c == ' ' || c == '\t' || (c == ',' && i + 1 < text.size() && text[i+1] == ' ') ||
                  (c == '-' && i > 0 && i + 1 < text.size() && alpha_num(text[i-1]) && alpha_num(text[i+1])))
             normalized[i] = ' ';
@@ -76,32 +77,69 @@ inline DisplayIntent MatchDisplayIntent(std::string_view text) {
     };
     take("please");
     if (!words.empty() && words.back() == "please") words = words.first(words.size() - 1);
-    if (take("show") || take("open") || (take("switch") && take("to")) || (take("turn") && take("on"))) {
-        take("the");
-        if ((take("screensaver") || (take("screen") && take("saver"))) && words.empty())
+    if (take("can") || take("could") || take("would")) {
+        if (!take("you")) return {};
+        take("please");
+    }
+    DisplayAction command = DisplayAction::None;
+    if (take("show") || take("open") || (take("switch") && take("to")) || (take("turn") && take("on")))
+        command = DisplayAction::Show;
+    else if (take("pause")) command = DisplayAction::Pause;
+    else if (take("resume") || take("continue")) command = DisplayAction::Resume;
+    else if (take("cancel") || take("stop")) command = DisplayAction::Cancel;
+    if (command != DisplayAction::None) {
+        take("me");
+        if (!take("the")) take("my");
+        if ((take("timer") || take("countdown")) && words.empty()) return {command};
+        if (command == DisplayAction::Show &&
+            (take("screensaver") || (take("screen") && take("saver"))) && words.empty())
             return {DisplayAction::Saver};
         return {};
     }
-    if (!take("set") && !take("start")) return {};
-    if (!take("a")) take("the");
-    if (take("timer")) {
-        if (!take("for")) return {};
-    } else {
-        if (words.empty() || words.back() != "timer") return {};
-        words = words.first(words.size() - 1);
+    if (take("set") || take("start")) {
+        if (!take("a") && !take("my")) take("the");
+        if (take("timer") || take("countdown")) {
+            take("for");
+            if (words.empty()) return {DisplayAction::Ask};
+        } else {
+            if (words.empty() || (words.back() != "timer" && words.back() != "countdown")) return {};
+            words = words.first(words.size() - 1);
+        }
+    } else if (!answering) return {};
+
+    if (take("half")) {
+        take("an");
+        if (take("hour") && words.empty()) return {DisplayAction::Timer, 1800};
+        return {DisplayAction::Invalid};
     }
     int seconds = 0;
     do {
-        const auto number = DurationNumber(words);
-        if (!number) return {};
-        if (take("second") || take("seconds")) seconds += number;
-        else if (take("minute") || take("minutes")) seconds += number * 60;
-        else if (take("hour") || take("hours")) seconds += number * 3600;
-        else return {};
-        if (seconds > 3600) return {};
-        if (words.empty()) return {DisplayAction::Timer, seconds};
-    } while (take("and"));
-    return {};
+        if (seconds == 3600 && !words.empty()) return {DisplayAction::Limit};
+        if (words.size() >= 2 && words.front().find('.') != std::string_view::npos) {
+            int whole = 0;
+            const auto token = words.front();
+            auto parsed = std::from_chars(token.data(), token.data()+token.size(), whole);
+            if (parsed.ec == std::errc{} &&
+                ((whole >= 1 && (words[1]=="hour" || words[1]=="hours")) ||
+                 (whole >= 60 && (words[1]=="minute" || words[1]=="minutes"))))
+                return {DisplayAction::Limit};
+            return {DisplayAction::Invalid};
+        }
+        const int number = (take("an") || take("a")) ? 1 : DurationNumber(words);
+        if (!number) return {DisplayAction::Invalid};
+        int unit = 0;
+        if (take("minute") || take("minutes") || take("min") || take("mins")) unit = 60;
+        else if (take("hour") || take("hours") || take("hr") || take("hrs")) unit = 3600;
+        else if (take("second") || take("seconds")) unit = 1;
+        else if (answering && words.empty()) unit = 60;
+        else return {DisplayAction::Invalid};
+        if (number > (3600-seconds)/unit) return {DisplayAction::Limit};
+        seconds += number*unit;
+        if (words.empty()) return seconds%60 == 0 ? DisplayIntent{DisplayAction::Timer, seconds}
+                                                 : DisplayIntent{DisplayAction::Invalid};
+        if (take("and") && words.empty()) return {DisplayAction::Invalid};
+    } while (!words.empty());
+    return {DisplayAction::Invalid};
 }
 
 }  // namespace voice

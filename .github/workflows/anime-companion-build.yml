@@ -39,7 +39,8 @@ jobs:
           /tmp/test-calendar
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_saver_test.cc -o /tmp/test-saver
           /tmp/test-saver
-          g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_timer_test.cc -o /tmp/test-timer
+          python scripts/pack_timer.py /tmp/timer_art.h
+          g++ -O2 -std=c++17 -I/tmp -Imain/boards/anime-companion-s3 scripts/tests/aura_timer_test.cc -o /tmp/test-timer
           /tmp/test-timer
           g++ -std=c++20 -Imain/boards/anime-companion-s3 scripts/tests/aura_display_intent_test.cc -o /tmp/test-display-intent
           /tmp/test-display-intent
@@ -169,7 +170,8 @@ jobs:
           "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/aura_calendar_preview.py /tmp/calendar-preview previews/calendar
           export BROWSER="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
           test -n "$BROWSER"
-          g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/aura_timer_preview.cc -o /tmp/timer-preview
+          "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/pack_timer.py /tmp/timer_art.h
+          g++ -O2 -std=c++17 -I/tmp -Imain/boards/anime-companion-s3 scripts/aura_timer_preview.cc -o /tmp/timer-preview
           "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/aura_timer_preview.py /tmp/timer-preview previews/timer
           AURA_TFT_PREVIEWS=previews/calendar AURA_PREVIEWS=previews/dashboard node scripts/preview_aura_portal.mjs
       - uses: actions/upload-artifact@v4
@@ -188,7 +190,6 @@ jobs:
           name: aura-timer-previews-${{ github.sha }}
           path: |
             previews/timer/timer-*.png
-            previews/timer/timer-countdown.gif
             previews/dashboard/desktop-timer.png
             previews/dashboard/mobile-timer.png
           if-no-files-found: error

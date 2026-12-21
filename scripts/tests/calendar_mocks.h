@@ -43,7 +43,7 @@ inline void lv_obj_remove_style_all(lv_obj_t*) {}
 inline void lv_obj_remove_flag(lv_obj_t*, int) {}
 inline void lv_obj_set_pos(lv_obj_t*, int, int) {}
 inline void lv_image_set_src(lv_obj_t*, const lv_image_dsc_t* dsc) {
-    assert(dsc->data && dsc->data_size == 320 * 480 * 2);
+    assert(dsc->data && (dsc->data_size == 320 * 480 * 2 || dsc->data_size == 320 * 60 * 2));
 }
 inline void lv_obj_invalidate(lv_obj_t*) { invalidated = -1; }
 inline void lv_obj_invalidate_area(lv_obj_t*, const lv_area_t* area) { ++invalidated; updated = *area; }

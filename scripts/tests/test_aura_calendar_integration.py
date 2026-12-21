@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 from pathlib import Path
 
@@ -41,6 +42,8 @@ class CalendarIntegration(unittest.TestCase):
         msvc = Path(compiler[0]).stem.lower() == "cl"
         with tempfile.TemporaryDirectory() as path:
             build = Path(path)
+            subprocess.run([sys.executable, str(ROOT / "scripts/pack_timer.py"),
+                            str(build / "timer_art.h")], check=True)
             for name in ("calendar_settings.cc", "calendar_screen.cc", "timer_screen.cc"):
                 shutil.copyfile(BOARD / name, build / name)
             for name in ("lvgl.h", "assets.h", "aura_service.h", "nvs.h", "cJSON.h",

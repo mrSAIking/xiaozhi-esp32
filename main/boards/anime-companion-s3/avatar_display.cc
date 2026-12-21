@@ -415,7 +415,6 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 
 void AvatarDisplay::RefreshComplete() {
     const auto now = esp_timer_get_time();
-    timer_screen_.RefreshComplete(now);
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;
@@ -692,7 +691,7 @@ void AvatarDisplay::Tick() {
         LeaveOrb();
         if (purple_pixels_)
             ReleaseCharacter();
-        if (timer_screen_.Tick(timer, now_us, aura::timer::Animate())) {
+        if (timer_screen_.Tick(timer)) {
             aura::saver::SetActive("timer");
             return;
         }

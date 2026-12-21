@@ -1,21 +1,29 @@
 #include "display_intent.h"
 #include <cassert>
-
-int main() {
-    using voice::DisplayAction;
-    for (auto phrase : {"Set a timer for 5 minutes.", "Set a timer for five minutes"}) {
-        const auto intent = voice::MatchDisplayIntent(phrase);
-        assert(intent.action == DisplayAction::Timer && intent.seconds == 300);
+#include <string>
+int main(){
+    using namespace voice;
+    for(int i=1;i<=60;++i){
+        const auto r=MatchDisplayIntent("Set a timer for "+std::to_string(i)+" minutes.");
+        assert(r.action==DisplayAction::Timer && r.seconds==60*i);
     }
-    assert(voice::MatchDisplayIntent("Start a 10-minute timer.").seconds == 600);
-    assert(voice::MatchDisplayIntent("Set a timer for 30 seconds.").seconds == 30);
-    assert(voice::MatchDisplayIntent("Set a timer for one minute and 30 seconds").seconds == 90);
-    assert(voice::MatchDisplayIntent("Please start a twenty-five second timer").seconds == 25);
-    for (auto phrase : {"Show screen saver", "Switch to screen saver", "Open screensaver",
-                        "Turn on screen saver", "Open the screen saver, please"})
-        assert(voice::MatchDisplayIntent(phrase).action == DisplayAction::Saver);
-    for (auto phrase : {"Could you suggest a 30-second timer?", "Do not start a timer for 3 minutes",
-                        "Set a timer for 1.5 minutes", "Set a timer for 61 minutes", "Open screen saver settings",
-                        "Set a timer for -5 seconds", "Set a timer for 0 seconds", "start a timer for 9 minutes and"})
-        assert(voice::MatchDisplayIntent(phrase).action == DisplayAction::None);
+    assert(MatchDisplayIntent("Start a 10-minute timer.").seconds==600);
+    assert(MatchDisplayIntent("Set a timer for half an hour.").seconds==1800);
+    assert(MatchDisplayIntent("Start a twenty-five minute timer").seconds==1500);
+    assert(MatchDisplayIntent("Set a timer for one hour").seconds==3600);
+    assert(MatchDisplayIntent("Set a timer").action==DisplayAction::Ask);
+    assert(MatchDisplayIntent("17",true).seconds==1020);
+    assert(MatchDisplayIntent("five minutes",true).seconds==300);
+    for(auto text:{"Set a timer for 61 minutes","Start a 2-hour timer","Set a timer for 1.5 hours","Set a timer for an hour and a half","Set a timer for one hour and five minutes"})
+        assert(MatchDisplayIntent(text).action==DisplayAction::Limit);
+    for(auto text:{"Set a timer for 30 seconds","Set a timer for 0 minutes","Set a timer for 1.5 minutes","Start a -5 minute timer"})
+        assert(MatchDisplayIntent(text).action==DisplayAction::Invalid);
+    for(auto text:{"Show screen saver","Switch to screen saver","Open screensaver","Turn on screen saver","Open the screen saver, please"})
+        assert(MatchDisplayIntent(text).action==DisplayAction::Saver);
+    assert(MatchDisplayIntent("show my timer").action==DisplayAction::Show);
+    assert(MatchDisplayIntent("pause the timer").action==DisplayAction::Pause);
+    assert(MatchDisplayIntent("resume timer").action==DisplayAction::Resume);
+    assert(MatchDisplayIntent("cancel the timer").action==DisplayAction::Cancel);
+    for(auto text:{"Could you suggest a 30-second timer?","Do not start a timer for 3 minutes","Open screen saver settings","17"})
+        assert(MatchDisplayIntent(text).action==DisplayAction::None);
 }

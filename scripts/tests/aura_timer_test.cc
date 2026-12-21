@@ -4,70 +4,45 @@
 using namespace aura::timer;
 int main() {
     Controller t;
-    assert(t.Read(0).state == Phase::Inactive);
-    for (int s : {1, 30, 60, 90, 360, 540, 3600}) {
-        assert(t.Start(s, 15));
-        auto status = t.Read(16);
-        assert(status.original == s && status.remaining == s && status.view == View::Timer);
-        assert(t.Read(15 + s * kSecond - 1).remaining == 1);
-        assert(t.Read(15 + s * kSecond).state == Phase::Completed);
+    for(int m=1;m<=60;++m){
+        assert(t.Start(m*60,15));
+        assert(t.Read(15).remaining==m*60 && t.Read(15).view==View::Timer);
+        assert(t.Read(15+m*60*kSecond-1).remaining==1);
+        assert(t.Read(15+m*60*kSecond).state==Phase::Completed);
     }
-    assert(t.Start(540, 0));
-    for (int s : {0, -1, 3601}) {
-        assert(!t.Start(s, kSecond));
-        assert(t.Read(kSecond).remaining == 539);
-    }
+    assert(t.Start(1020,0));
+    for(int s:{-1,0,1,59,61,90,3599,3601,3660}) assert(!t.Start(s,0));
+    assert(t.Pause(250000) && !t.Pause(kSecond));
+    assert(t.Read(9999*kSecond).remaining_us==1020*kSecond-250000);
+    assert(t.SetView(View::Calendar,10000*kSecond));
+    assert(t.TryAlarm(10001*kSecond,true,2)==Alarm::None);
+    assert(t.Resume(10002*kSecond) && !t.Resume(10003*kSecond));
+    assert(t.Read(10003*kSecond).remaining_us==1019*kSecond-250000);
+    assert(t.Start(60,10004*kSecond));
+    auto start=10004*kSecond;
     t.Wake();
-    assert(t.Read(15*kSecond).view == View::Timer);
-    t.SetView(View::Calendar, 20*kSecond);
-    assert(t.Read(20*kSecond).remaining == 520);
-    assert(t.TryAlarm(540*kSecond, false, 10) == Alarm::None);
-    assert(t.TryAlarm(550*kSecond, true, 10) == Alarm::Chime);
-    assert(t.TryAlarm(550*kSecond + 1, true, 10) == Alarm::None);
-    assert(t.TryAlarm(560*kSecond, true, 10) == Alarm::Stop);
-    assert(t.Read(560*kSecond).view == View::Calendar);
-    assert(t.Read(560*kSecond).state == Phase::Inactive);
-    assert(t.Start(1, 561*kSecond));
-    assert(t.Cancel(561*kSecond) && t.Read(562*kSecond).state == Phase::Cancelled);
-    assert(t.TryAlarm(1000*kSecond, true, 10) == Alarm::None);
-
-    assert(!t.SetView(View::Timer, 1));
-    assert(t.SetView(View::Calendar, 1));
-    assert(Visible(t.Read(1), true, false) == View::Ai);
-    t.Wake();
-    assert(t.Read(1).view == View::Ai);
-    assert(t.Start(60, 20));
-    assert(Visible(t.Read(20), false, true) == View::Ai);
-    t.Wake();
-    assert(Visible(t.Read(20), true, true) == View::Timer);
-    assert(Visible(t.Read(60*kSecond+20), true, true) == View::Timer);
-    assert(t.Dismiss(60*kSecond+20));
-    assert(Visible(t.Read(60*kSecond+20), true, true) == View::Ai);
-    assert(!t.Dismiss(60*kSecond+20));
-
-    Controller demo;
-    std::vector<uint16_t> live(kFrameBytes / 2), full(kFrameBytes / 2);
-    assert(demo.Start(12, 0));
-    auto previous = Pose(demo.Read(0), 0, true);
-    DrawFrame(live.data(), previous);
-    for (int64_t now = 50000; now <= 14 * kSecond; now += 50000) {
-        const auto next = Pose(demo.Read(now), now, true);
-        int dirty = 0;
-        DrawChanges(live.data(), previous, next, [&](Rect rect) {
-            assert(rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= 320 && rect.y + rect.h <= 480);
-            ++dirty;
+    assert(Visible(t.Read(start),false,true)==View::Ai);
+    assert(Visible(t.Read(start),true,true)==View::Timer);
+    assert(t.SetView(View::Calendar,start+123));
+    assert(t.Read(start+59*kSecond).remaining==1);
+    assert(t.TryAlarm(start+60*kSecond,false,2)==Alarm::None);
+    assert(t.Read(start+61*kSecond).remaining==0);
+    assert(t.TryAlarm(start+61*kSecond,true,2)==Alarm::Chime);
+    assert(t.TryAlarm(start+61*kSecond+1,true,2)==Alarm::None);
+    assert(t.TryAlarm(start+63*kSecond,true,2)==Alarm::Stop);
+    assert(t.Read(start+64*kSecond).view==View::Calendar);
+    assert(t.Start(120,0) && t.Pause(1) && t.Cancel(2));
+    assert(!t.Resume(3) && !t.SetView(View::Timer,3));
+    assert(t.Start(60,0) && t.Dismiss(60*kSecond) && !t.Dismiss(61*kSecond));
+    std::vector<uint16_t> live(kBandBytes/2), full(live.size());
+    for(int s=3600;s>=0;--s){
+        int dirty=0;
+        DrawBand(live.data(),s==3600?-1:s+1,s,[&](int x,int width){
+            assert(x>=0 && x+width<=320); ++dirty;
         });
-        assert(dirty < 32);
-        DrawFrame(full.data(), next);
-        if (live != full) {
-            const auto i = std::mismatch(live.begin(), live.end(), full.begin()).first - live.begin();
-            std::fprintf(stderr, "Redraw mismatch at %lld us, (%d,%d), old/new level %d/%d, glow %d/%d\n",
-                         static_cast<long long>(now), int(i % 320), int(i / 320), previous.units,
-                         next.units, previous.glow, next.glow);
-            return 1;
-        }
-        previous = next;
+        assert(dirty>0 && dirty<=5);
+        DrawBand(full.data(),-1,s,[](int,int){});
+        assert(live==full);
+        DrawBand(live.data(),s,s,[](int,int){assert(false);});
     }
-    const auto hour = Pose({Phase::Running, View::Timer, 3600, 3600, 3600*kSecond}, 0, false);
-    assert(hour.digits[0] == 0 && hour.digits[1] == 1 && hour.units == kSegments*kSteps);
 }

@@ -1,22 +1,17 @@
 #pragma once
-
-#include "timer_render.h"
+#include "timer_model.h"
 #include <lvgl.h>
 
 namespace aura::timer {
 class TimerScreen {
 public:
-    bool Tick(Snapshot status, int64_t now, bool animate);
+    bool Tick(Snapshot status);
     void Close(lv_obj_t* fallback);
-    void RefreshComplete(int64_t now);
-
 private:
     lv_obj_t* screen_ = nullptr;
-    lv_obj_t* image_ = nullptr;
-    lv_image_dsc_t image_data_{};
+    lv_obj_t* digits_ = nullptr;
+    lv_image_dsc_t background_{}, band_{};
     uint16_t* pixels_ = nullptr;
-    int64_t due_ = 0, redraw_started_ = 0;
-    int glow_ms_ = 200;
-    Frame pose_{};
+    int previous_ = -1;
 };
-}  // namespace aura::timer
+}

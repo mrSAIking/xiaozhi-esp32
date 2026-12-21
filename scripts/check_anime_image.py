@@ -80,7 +80,7 @@ def check(build, table):
     print(f"- Model bank SHA-256: {hashlib.sha256(bank).hexdigest()}")
     from pack_anime_assets import bank, foreground
     root = Path("character")
-    for phrase in ("ack", "timer_started", "saver_open"):
+    for phrase in ("ack", "timer_started", "saver_open", 'timer_ask', 'timer_invalid', 'timer_limit', 'timer_pause', 'timer_resume', 'timer_cancel', 'timer_show', 'timer_none'):
         audio = Path(f"main/boards/anime-companion-s3/wake/{phrase}.ogg").read_bytes()
         if not audio.startswith(b"OggS") or audio not in executable:
             raise ValueError(f"Missing local voice acknowledgement {phrase}")

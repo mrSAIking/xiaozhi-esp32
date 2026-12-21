@@ -1710,13 +1710,23 @@ bool Application::AuraDisplayActionAcknowledged(voice::DisplayAction action) con
 
 bool Application::HandleAuraDisplayTranscript(std::string_view text) {
     if (GetDeviceState() != kDeviceStateListening) return false;
-    const auto intent = voice::MatchDisplayIntent(text);
-    if (intent.action == voice::DisplayAction::None) return false;
-    if (AuraDisplayActionAcknowledged(intent.action)) return true;
-    const bool applied = intent.action == voice::DisplayAction::Timer
-        ? aura::timer::Start(intent.seconds) : aura::timer::Select(aura::timer::View::Calendar);
-    if (applied) ConfirmAuraDisplayAction(intent.action);
-    return applied;
+    using Action = voice::DisplayAction;
+    const auto intent = voice::MatchDisplayIntent(text, AuraDisplayActionAcknowledged(Action::Ask));
+    bool applied = true;
+    switch (intent.action) {
+        case Action::None: return false;
+        case Action::Saver:
+            if (!aura::timer::Select(aura::timer::View::Calendar)) return false;
+            break;
+        case Action::Timer: applied = aura::timer::Start(intent.seconds); break;
+        case Action::Show: applied = aura::timer::Select(aura::timer::View::Timer); break;
+        case Action::Pause: applied = aura::timer::Pause(); break;
+        case Action::Resume: applied = aura::timer::Resume(); break;
+        case Action::Cancel: applied = aura::timer::Cancel(); break;
+        default: break;  // Local clarification or duration error.
+    }
+    ConfirmAuraDisplayAction(applied ? intent.action : Action::Unavailable);
+    return true;
 }
 
 void Application::ShowAuraDisplayFromDashboard() {
@@ -1754,6 +1764,38 @@ void Application::PlayAuraLocalReply() {
     const char *start = wake, *end = wake_end, *text = "Yes, I'm here.";
     if (aura_display_action_ == voice::DisplayAction::Timer) {
         start = timer; end = timer_end; text = "Timer started.";
+    } else if (aura_display_action_ == voice::DisplayAction::Ask) {
+        extern const char timer_ask[] asm("_binary_timer_ask_ogg_start");
+        extern const char timer_ask_end[] asm("_binary_timer_ask_ogg_end");
+        start = timer_ask; end = timer_ask_end; text = "How many minutes would you like?";
+    } else if (aura_display_action_ == voice::DisplayAction::Invalid) {
+        extern const char timer_invalid[] asm("_binary_timer_invalid_ogg_start");
+        extern const char timer_invalid_end[] asm("_binary_timer_invalid_ogg_end");
+        start = timer_invalid; end = timer_invalid_end; text = "Please choose a whole number of minutes, from one to sixty.";
+    } else if (aura_display_action_ == voice::DisplayAction::Limit) {
+        extern const char timer_limit[] asm("_binary_timer_limit_ogg_start");
+        extern const char timer_limit_end[] asm("_binary_timer_limit_ogg_end");
+        start = timer_limit; end = timer_limit_end; text = "Sorry, the maximum timer duration is one hour.";
+    } else if (aura_display_action_ == voice::DisplayAction::Pause) {
+        extern const char timer_pause[] asm("_binary_timer_pause_ogg_start");
+        extern const char timer_pause_end[] asm("_binary_timer_pause_ogg_end");
+        start = timer_pause; end = timer_pause_end; text = "Timer paused.";
+    } else if (aura_display_action_ == voice::DisplayAction::Resume) {
+        extern const char timer_resume[] asm("_binary_timer_resume_ogg_start");
+        extern const char timer_resume_end[] asm("_binary_timer_resume_ogg_end");
+        start = timer_resume; end = timer_resume_end; text = "Timer resumed.";
+    } else if (aura_display_action_ == voice::DisplayAction::Cancel) {
+        extern const char timer_cancel[] asm("_binary_timer_cancel_ogg_start");
+        extern const char timer_cancel_end[] asm("_binary_timer_cancel_ogg_end");
+        start = timer_cancel; end = timer_cancel_end; text = "Timer cancelled.";
+    } else if (aura_display_action_ == voice::DisplayAction::Show) {
+        extern const char timer_show[] asm("_binary_timer_show_ogg_start");
+        extern const char timer_show_end[] asm("_binary_timer_show_ogg_end");
+        start = timer_show; end = timer_show_end; text = "Here is your timer.";
+    } else if (aura_display_action_ == voice::DisplayAction::Unavailable) {
+        extern const char timer_none[] asm("_binary_timer_none_ogg_start");
+        extern const char timer_none_end[] asm("_binary_timer_none_ogg_end");
+        start = timer_none; end = timer_none_end; text = "There is no active timer.";
     } else if (aura_display_action_ == voice::DisplayAction::Saver) {
         start = saver; end = saver_end; text = "Screen saver opened.";
     }
@@ -1778,7 +1820,10 @@ void Application::PollAuraReply() {
     }
     finish_voice_turn_ = false;
     const bool local = local_ack_.exchange(false);
-    if (action) {
+    if (action && aura_display_action_ == voice::DisplayAction::Ask) {
+        aura_display_action_expires_ = esp_timer_get_time() + 30000000;
+        SetListeningMode(GetDefaultListeningMode());
+    } else if (action) {
         Board::GetInstance().GetDisplay()->FinishConversationText();
         EndAuraConversation();
     } else if (local || !voice::SingleTurn()) {

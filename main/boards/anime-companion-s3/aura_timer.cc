@@ -27,16 +27,9 @@ AudioService& Audio() { return Application::GetInstance().GetAudioService(); }
 
 int AlarmDuration() { return preferences.load() & kDurationMask; }
 
-bool Cancel() {
-    std::lock_guard lock(mutex);
-    if (!timer.Cancel(esp_timer_get_time()))
-        return false;
-    Audio().StopTimerChime();
-    return true;
-}
-
 const char* StateName(Phase phase) {
     switch (phase) {
+        case Phase::Paused: return "paused";
         case Phase::Running: return "running";
         case Phase::Completed: return "completed";
         case Phase::Cancelled: return "cancelled";
@@ -117,6 +110,24 @@ bool Start(int duration) {
     return true;
 }
 
+bool Cancel() {
+    std::lock_guard lock(mutex);
+    if (!timer.Cancel(esp_timer_get_time()))
+        return false;
+    Audio().StopTimerChime();
+    return true;
+}
+
+bool Pause() {
+    std::lock_guard lock(mutex);
+    return timer.Pause(esp_timer_get_time());
+}
+
+bool Resume() {
+    std::lock_guard lock(mutex);
+    return timer.Resume(esp_timer_get_time());
+}
+
 Snapshot Status() {
     std::lock_guard lock(mutex);
     return timer.Read(esp_timer_get_time());
@@ -178,7 +189,7 @@ const char* Command(const cJSON* input) {
     const std::string_view name(action->valuestring);
     if (name == "timer_start") {
         if (!Start(Integer(cJSON_GetObjectItemCaseSensitive(input, "duration_seconds"))))
-            return "Timer duration must be a whole number of seconds from 1 to 3600";
+            return "Choose 1 to 60 whole minutes";
         Application::GetInstance().ShowAuraDisplayFromDashboard();
         return nullptr;
     }
@@ -200,26 +211,37 @@ void RegisterTools() {
     auto& mcp = McpServer::GetInstance();
     mcp.AddTool("self.timer.start",
         "Start or replace Aura's local countdown and show Timer Mode. Call for set a timer or "
-        "start a countdown. Convert spoken hours and minutes to total seconds (half an hour is 1800). "
+        "start a countdown. Ask how many minutes if missing. Accept 1 to 60 whole minutes only. "
+        "Explain the one hour maximum if exceeded. Never round. Convert to seconds (half an hour is 1800). "
         "Call the tool before answering. Aura gives a short local confirmation and returns to standby.",
-        PropertyList({Property("duration_seconds", kPropertyTypeInteger, 1, kMaxDuration)}),
+        PropertyList({Property("duration_seconds", kPropertyTypeInteger, 60, kMaxDuration)}),
         [](const PropertyList& props) -> ToolResult {
             auto& app = Application::GetInstance();
+            if (app.AuraDisplayActionAcknowledged(voice::DisplayAction::Limit) ||
+                app.AuraDisplayActionAcknowledged(voice::DisplayAction::Invalid) ||
+                app.AuraDisplayActionAcknowledged(voice::DisplayAction::Ask))
+                return std::unexpected("Ask for a duration of 1 to 60 whole minutes");
             if (!app.AuraDisplayActionAcknowledged(voice::DisplayAction::Timer)) {
                 if (!Start(props["duration_seconds"].value<int>()))
-                    return std::unexpected("Timer duration must be between 1 second and 1 hour");
+                    return std::unexpected("Timer duration must be 1 to 60 whole minutes");
                 app.ConfirmAuraDisplayAction(voice::DisplayAction::Timer);
             }
             return Report();
         });
-    mcp.AddTool("self.timer.cancel",
-        "Cancel Aura's timer or stop its completion alarm and return to the character. "
-        "Call when asked to stop or cancel the timer.",
-        PropertyList{}, [](const PropertyList&) -> ToolResult {
-            if (!Cancel())
-                return std::unexpected("There is no active timer or completion alarm");
+    const auto control = [&mcp](const char* name, const char* description,
+                                voice::DisplayAction action, bool (*apply)()) {
+        mcp.AddTool(name, description, PropertyList{}, [action, apply](const PropertyList&) -> ToolResult {
+            auto& app = Application::GetInstance();
+            if (!app.AuraDisplayActionAcknowledged(action)) {
+                if (!apply()) return std::unexpected("Timer is not in the required state");
+                app.ConfirmAuraDisplayAction(action);
+            }
             return Report();
         });
+    };
+    control("self.timer.pause", "Pause the running countdown.", voice::DisplayAction::Pause, Pause);
+    control("self.timer.resume", "Resume a paused timer.", voice::DisplayAction::Resume, Resume);
+    control("self.timer.cancel", "Stop the timer or its alarm.", voice::DisplayAction::Cancel, Cancel);
     mcp.AddTool("self.timer.get_status",
         "Read the local countdown. Call for how much time is left and use the actual remaining seconds.",
         PropertyList{}, [](const PropertyList&) -> ToolResult { return Report(); });
@@ -248,6 +270,8 @@ void RegisterTools() {
             }
             if (view == View::Calendar)
                 app.ConfirmAuraDisplayAction(voice::DisplayAction::Saver);
+            else if (view == View::Timer)
+                app.ConfirmAuraDisplayAction(voice::DisplayAction::Show);
             return Report();
         });
 }

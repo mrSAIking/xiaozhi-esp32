@@ -76,8 +76,8 @@ const server = createServer(async (req, res) => {
       }
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
       if (p.action==="timer_start") {
-        assert.equal(p.duration_seconds,90);
-        Object.assign(snapshot.timer,{status:"running",running:true,duration_seconds:90,remaining_seconds:90});
+        assert.equal(p.duration_seconds,1020);
+        Object.assign(snapshot.timer,{status:"running",running:true,duration_seconds:1020,remaining_seconds:1020});
       }
       if (p.action==="timer_cancel")
         Object.assign(snapshot.timer,{status:"cancelled",running:false,duration_seconds:0,remaining_seconds:0});
@@ -366,17 +366,17 @@ try {
     await screenshot(device+"-timezones",width,height);
     await evaluate("$('zonePicker').open=false");
   }
-  await evaluate("page('timer');$('timerMinutes').value='1';$('timerSeconds').value='30'");
+  await evaluate("page('timer');$('timerMinutes').value='17'");
   await click("timerStart");
-  await until("state.timer.running && $('timerRemaining').textContent==='00:01:30'");
+  await until("state.timer.running && $('timerRemaining').textContent==='0:17:00'");
   await click("timerCancel");
-  await until("state.timer.status==='cancelled' && $('timerRemaining').textContent==='00:00:00'");
-  await evaluate("$('timerAlarm').value='8';$('timerAlarm').oninput();$('timerAnimate').click()");
+  await until("state.timer.status==='cancelled' && $('timerRemaining').textContent==='0:00:00'");
+  await evaluate("$('timerAlarm').value='8';$('timerAlarm').oninput()");
   await click("timerSavePrefs");
-  await until("state.timer.alarm_seconds===8 && !state.timer.animate");
+  await until("state.timer.alarm_seconds===8");
   await openDashboard("192.168.4.1");
   await evaluate("page('timer')");
-  assert.equal(await evaluate("$('timerAlarm').value==='8' && !$('timerAnimate').checked"),true);
+  assert.equal(await evaluate("$('timerAlarm').value==='8'"),true);
   const oldClock=snapshot.clock;
   async function assertTftMatch(sample) {
     if (!process.env.AURA_TFT_PREVIEWS) return;

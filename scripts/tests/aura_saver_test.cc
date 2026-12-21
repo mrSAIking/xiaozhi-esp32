@@ -26,13 +26,13 @@ int main() {
 
     using namespace aura::timer;
     Controller controller;
-    assert(controller.Start(20, 0));
+    assert(controller.Start(60, 0));
     assert(controller.SetView(View::Calendar, kSecond));
     assert(Visible(controller.Read(kSecond), true, true) == View::Calendar);
     assert(Visible(controller.Read(kSecond), true, false) == View::Ai);
     assert(Visible(controller.Read(kSecond), false, true) == View::Ai);
     controller.Wake();
     assert(controller.Read(2 * kSecond).view == View::Ai);
-    assert(controller.Read(2 * kSecond).remaining == 18);
-    assert(controller.TryAlarm(20 * kSecond, true, 5) == Alarm::Chime);
+    assert(controller.Read(2 * kSecond).remaining == 58);
+    assert(controller.TryAlarm(60 * kSecond, true, 5) == Alarm::Chime);
 }

@@ -62,6 +62,9 @@ namespace aura::timer {
     Controller timer;
     bool Start(int seconds){return timer.Start(seconds, now);}
     bool Select(View view){return timer.SetView(view,now);}
+    bool Pause(){return timer.Pause(now);}
+    bool Resume(){return timer.Resume(now);}
+    bool Cancel(){return timer.Cancel(now);}
     void OnWake(){timer.Wake();}
 }
 struct Application {
@@ -154,9 +157,27 @@ int main(){
         assert(Select(View::Calendar));app.ShowAuraDisplayFromDashboard();
         assert(Visible(timer.Read(now),true,true)==View::Calendar && app.state==kDeviceStateIdle);
         app.HandleToggleChatEvent();
-        assert(app.HandleAuraDisplayTranscript("Set a timer for 30 seconds"));
+        assert(app.HandleAuraDisplayTranscript("Set a timer for 1 minute"));
         now+=10000000;app.PollAuraReply();
-        assert(app.state==kDeviceStateIdle && app.audio_service_.wake && timer.Read(now).remaining==20);
+        assert(app.state==kDeviceStateIdle && app.audio_service_.wake && timer.Read(now).remaining==50);
+        auto drain=[&]{
+            app.audio_service_.idle=app.audio_service_.drained=true;
+            app.PollAuraReply();
+        };
+        app.HandleToggleChatEvent();
+        assert(app.HandleAuraDisplayTranscript("Set a timer"));
+        drain();
+        assert(app.state==kDeviceStateListening);
+        assert(app.HandleAuraDisplayTranscript("17 minutes"));
+        drain();
+        assert(timer.Read(now).original==1020 && app.audio_service_.wake);
+        for(auto cmd:{"Set a timer for 61 minutes","Pause the timer","Show my timer","Resume timer","Cancel timer"}){
+            app.HandleToggleChatEvent();
+            assert(app.HandleAuraDisplayTranscript(cmd));
+            drain();
+            assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
+        }
+        assert(timer.Read(now).state==Phase::Cancelled);
         app.audio_service_.idle=app.audio_service_.drained=true;
         app.audio_service_.available=false;app.HandleToggleChatEvent();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);

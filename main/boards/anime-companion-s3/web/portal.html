@@ -66,7 +66,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 .keyEye{padding:8px 10px}.keyEye .icon{display:block}.keyEye .eyeOff,.keyEye[aria-pressed=true] .eyeOpen{display:none}.keyEye[aria-pressed=true] .eyeOff{display:inline}
 .keyActions{margin-top:7px}.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #timerRemaining{font-variant-numeric:tabular-nums}
-.timerFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.timerFields{display:grid;gap:8px}
 .timerFields legend{margin:0}.timerFields label{margin-top:8px}.timerFields input{display:block;padding-inline:7px}
 @media(max-width:720px){#timer>.grid{grid-template-columns:minmax(0,1fr)}}
 
@@ -249,13 +249,11 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
   <div class="grid">
     <div class="box">
       <h2>Countdown</h2>
-      <p><strong class="big" id="timerRemaining">00:00:00</strong></p>
+      <p><strong class="big" id="timerRemaining">0:00:00</strong></p>
       <p id="timerState" role="status">No active timer</p>
       <fieldset class="timerFields">
         <legend>Set duration</legend>
-        <label>Hours <input id="timerHours" type="number" inputmode="numeric" min="0" max="1" step="1" value="0"></label>
-        <label>Minutes <input id="timerMinutes" type="number" inputmode="numeric" min="0" max="59" step="1" value="5"></label>
-        <label>Seconds <input id="timerSeconds" type="number" inputmode="numeric" min="0" max="59" step="1" value="0"></label>
+        <label>Minutes (1–60) <input id="timerMinutes" type="number" inputmode="numeric" min="1" max="60" step="1" value="5" required></label>
       </fieldset>
       <div class="actions">
         <button type="button" class="btn primary" id="timerStart">Start timer</button>
@@ -266,7 +264,6 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
       <h2>Timer settings</h2>
       <label for="timerAlarm">Alarm duration (seconds)</label>
       <input id="timerAlarm" type="number" inputmode="numeric" min="1" max="30" step="1" value="10">
-      <label><input id="timerAnimate" class="switch" type="checkbox" checked> Animate ring glow</label>
       <p>The countdown runs on Aura and resets when the device restarts.</p>
       <button type="button" class="btn primary" id="timerSavePrefs">Save settings</button>
     </div>
@@ -820,20 +817,15 @@ $("saveWeather").onclick=()=>act($("saveWeather"),{
 },true);
 $("saveTime").onclick=()=>act($("saveTime"),{action:"time",zone,automatic:$("automatic").checked,h24:$("format").value==="24"},true);
 $("sync").onclick=()=>act($("sync"),{action:"sync"});
-const timerOptions=["timerAlarm","timerAnimate"];
+const timerOptions=["timerAlarm"];
 for (const id of timerOptions) $(id).oninput=()=>mark("timer_preferences");
 $("timerStart").onclick=()=>{
-  const inputs=["timerHours","timerMinutes","timerSeconds"].map($);
-  if(inputs.some(input=>!input.checkValidity())) {
-    message("Enter whole hours, minutes and seconds.",true);
+  const input=$("timerMinutes");
+  if(!input.checkValidity()) {
+    message("Choose 1 to 60 whole minutes.",true);
     return;
   }
-  const [h,m,s]=inputs.map(input=>Number(input.value));
-  const duration=h*3600+m*60+s;
-  if(duration<1 || duration>3600) {
-    message("Set a duration from 1 second to 1 hour.",true);
-    return;
-  }
+  const duration=Number(input.value)*60;
   act($("timerStart"),{action:"timer_start",duration_seconds:duration});
 };
 $("timerCancel").onclick=()=>act($("timerCancel"),{action:"timer_cancel"});
@@ -844,23 +836,22 @@ $("timerSavePrefs").onclick=()=>{
     return;
   }
   act($("timerSavePrefs"),{action:"timer_preferences",alarm_seconds:Number(input.value),
-    animate:$("timerAnimate").checked},true);
+    animate:state?.timer?.animate??true},true);
 };
 function showTimer(timer) {
   const s=Math.max(0, timer?.remaining_seconds||0);
   $("timerRemaining").textContent=[Math.floor(s/3600),Math.floor(s/60)%60,s%60]
-    .map(n=>String(n).padStart(2,"0")).join(":");
-  $("timerState").textContent=({running:"Timer running",completed:"Time’s up",
+    .map((n,i)=>String(n).padStart(i?2:1,"0")).join(":");
+  $("timerState").textContent=({running:"Timer running",paused:"Timer paused",completed:"Time’s up",
     cancelled:"Timer cancelled"})[timer?.status]||"No active timer";
   if(timer && !edited.has("timer_preferences")) {
     $("timerAlarm").value=timer.alarm_seconds;
-    $("timerAnimate").checked=timer.animate;
   }
 }
 function updateActionAvailability(s) {
   for (const [id,ready] of [["search",s.station_connected],["sync",s.station_connected],
       ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching],
-      ["timerCancel",s.timer?.running || s.timer?.status==="completed"]]) {
+      ["timerCancel",s.timer?.running || ["paused","completed"].includes(s.timer?.status)]]) {
     $(id).disabled=!ready || $(id).classList.contains("busy");
   }
 }

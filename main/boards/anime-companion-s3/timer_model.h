@@ -6,11 +6,11 @@ namespace aura::timer {
 
 constexpr int64_t kSecond = 1000000;
 constexpr int kMaxDuration = 3600;
-constexpr int kDefaultAlarm = 10;
+constexpr int kDefaultAlarm = 2;
 constexpr int kMaxAlarm = 30;
 constexpr int64_t kChimeMicros = 230000;
 
-enum class Phase { Inactive, Running, Completed, Cancelled };
+enum class Phase { Inactive, Running, Paused, Completed, Cancelled };
 enum class View { Ai, Calendar, Timer };
 enum class Alarm { None, Chime, Stop };
 
@@ -27,13 +27,14 @@ struct Snapshot {
 class Controller {
 public:
     bool Start(int seconds, int64_t now) {
-        if (seconds < 1 || seconds > kMaxDuration)
+        if (seconds < 60 || seconds > kMaxDuration || seconds % 60 != 0)
             return false;
         if (view_ != View::Timer)
             previous_ = last_normal_;
         view_ = View::Timer;
         phase_ = Phase::Running;
         original_ = seconds;
+        paused_us_ = 0;
         deadline_ = now + seconds * kSecond;
         alarm_end_ = next_chime_ = 0;
         ++sequence_;
@@ -42,14 +43,14 @@ public:
 
     Snapshot Read(int64_t now) {
         Advance(now);
-        const auto us = phase_ == Phase::Running ? deadline_ - now : 0;
+        const auto us = phase_ == Phase::Running ? deadline_ - now : paused_us_;
         return {phase_, view_, original_, int((us + kSecond - 1) / kSecond), us,
                 phase_ == Phase::Completed ? deadline_ : 0, sequence_};
     }
 
     bool SetView(View view, int64_t now) {
         Advance(now);
-        if (view == View::Timer && phase_ != Phase::Running && phase_ != Phase::Completed)
+        if (view == View::Timer && phase_ != Phase::Running && phase_ != Phase::Paused && phase_ != Phase::Completed)
             return false;
         if (view == View::Timer && view_ != View::Timer)
             previous_ = last_normal_;
@@ -64,9 +65,25 @@ public:
             view_ = last_normal_ = View::Ai;
     }
 
+    bool Pause(int64_t now) {
+        Advance(now);
+        if (phase_ != Phase::Running) return false;
+        paused_us_ = deadline_ - now;
+        phase_ = Phase::Paused;
+        return true;
+    }
+
+    bool Resume(int64_t now) {
+        if (phase_ != Phase::Paused) return false;
+        deadline_ = now + paused_us_;
+        paused_us_ = 0;
+        phase_ = Phase::Running;
+        return true;
+    }
+
     bool Cancel(int64_t now) {
         Advance(now);
-        if (phase_ != Phase::Running && phase_ != Phase::Completed)
+        if (phase_ != Phase::Running && phase_ != Phase::Paused && phase_ != Phase::Completed)
             return false;
         Finish(Phase::Cancelled);
         view_ = last_normal_ = View::Ai;
@@ -108,13 +125,13 @@ private:
             view_ = last_normal_ = previous_;
         phase_ = next;
         original_ = 0;
-        deadline_ = alarm_end_ = next_chime_ = 0;
+        paused_us_ = deadline_ = alarm_end_ = next_chime_ = 0;
     }
 
     Phase phase_ = Phase::Inactive;
     View view_ = View::Ai, last_normal_ = View::Ai, previous_ = View::Ai;
     int original_ = 0;
-    int64_t deadline_ = 0, alarm_end_ = 0, next_chime_ = 0;
+    int64_t paused_us_ = 0, deadline_ = 0, alarm_end_ = 0, next_chime_ = 0;
     uint32_t sequence_ = 0;
 };
 
@@ -124,7 +141,7 @@ constexpr View Visible(Snapshot status, bool standby, bool saver_enabled) {
     if (!standby)
         return View::Ai;
     if (status.view == View::Timer)
-        return status.state == Phase::Running ? View::Timer : View::Ai;
+        return (status.state == Phase::Running || status.state == Phase::Paused) ? View::Timer : View::Ai;
     if (status.view == View::Calendar && saver_enabled)
         return status.view;
     return View::Ai;
