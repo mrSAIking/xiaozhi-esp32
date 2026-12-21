@@ -1059,12 +1059,6 @@ class BuildOptionTests(unittest.TestCase):
                 self.assertEqual(model, expected)
                 self.assertIn(f"CONFIG_SR_WN_{expected.upper()}=y", options)
 
-    def test_hey_buddy_selects_wakenet10_afe_on_esp32s3(self):
-        _, _, symbols = build._wake_word_sdkconfig_options("wn10_en_heybuddy", "esp32s3")
-        self.assertEqual(symbols, ["CONFIG_USE_AFE_WAKE_WORD", "CONFIG_SR_WN_WN10_EN_HEYBUDDY"])
-        with self.assertRaises(ValueError):
-            build._wake_word_sdkconfig_options("wn10_en_heybuddy", "esp32c5")
-
     def test_wake_word_disabled_selects_no_model(self):
         model, options, symbols = build._wake_word_sdkconfig_options(
             "disabled",
@@ -1628,10 +1622,10 @@ class LanguageBuildTests(unittest.TestCase):
                         validate.assert_any_call([expected.split("=", 1)[0]], "--language")
                         models = [item for item in fragment if item.startswith("CONFIG_SR_WN_")]
                         if variant["name"] == "anime-companion-s3":
-                            self.assertEqual(models, ["CONFIG_SR_WN_WN10_EN_HEYBUDDY=y"])
+                            self.assertEqual(models, ["CONFIG_SR_WN_WN9_HEYKIRA_TTS3=y"])
                             self.assertIn("CONFIG_USE_AFE_WAKE_WORD=y", fragment)
                             validate.assert_any_call(["CONFIG_USE_AFE_WAKE_WORD",
-                                                      "CONFIG_SR_WN_WN10_EN_HEYBUDDY"], "--wake-word")
+                                                      "CONFIG_SR_WN_WN9_HEYKIRA_TTS3"], "--wake-word")
                         elif variant["wake_word_supported"]:
                             chinese = language in {"zh-CN", "zh-TW"}
                             if target in {"esp32c3", "esp32c5", "esp32c6"}:

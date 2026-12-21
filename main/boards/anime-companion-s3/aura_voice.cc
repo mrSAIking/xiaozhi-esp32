@@ -7,31 +7,22 @@
 namespace voice {
 namespace {
 constexpr int defaults = 1 | 4 | 8;
-constexpr auto kSettingsKey = "buddy_v1";
 std::atomic<int>& controls() {
-    static std::atomic<int> value{[] {
-        Settings settings("aura_voice");
-        // Keep behavior flags and leave the old detector's threshold for rollback.
-        const int stable_flags = settings.GetInt("wakenet_v1", defaults);
-        const int previous_flags = settings.GetInt("tflite_v1", stable_flags) & 0xff;
-        return settings.GetInt(kSettingsKey, previous_flags);
-    }()};
+    // A new key starts WakeNet with its own defaults on upgrade.
+    static std::atomic<int> value{Settings("aura_voice").GetInt("wakenet_v1", defaults)};
     return value;
 }
 }
 bool Wake() { return controls().load() & 1; }
-unsigned NativeThreshold() {
-    const auto saved = static_cast<unsigned>(controls().load()) >> 8;
-    return saved;
-}
+unsigned NativeThreshold() { return static_cast<unsigned>(controls().load()) >> 8; }
 bool SingleTurn() { return controls().load() & 2; }
 bool MusicCommands() { return controls().load() & 4; }
 bool Acknowledge() { return controls().load() & 8; }
 
 void Snapshot(cJSON* state) {
     auto* v = cJSON_AddObjectToObject(state, "voice");
-    cJSON_AddStringToObject(v, "phrase", WakePhrase());
-    cJSON_AddStringToObject(v, "engine", "Official WakeNet10");
+    cJSON_AddStringToObject(v, "phrase", "Hey Kira");
+    cJSON_AddStringToObject(v, "engine", "Official WakeNet9");
     cJSON_AddNumberToObject(v, "native_threshold", NativeThreshold());
     cJSON_AddBoolToObject(v, "wake", Wake());
     cJSON_AddBoolToObject(v, "single", SingleTurn());
@@ -50,7 +41,7 @@ const char* Configure(const cJSON* request) {
         const auto* threshold = cJSON_GetObjectItem(request, "native_threshold");
         if (!cJSON_IsNumber(threshold) || threshold->valuedouble != threshold->valueint ||
             (threshold->valueint != 0 && (threshold->valueint < 4000 || threshold->valueint > 9999)))
-            return "Use the model default or a threshold from 0.4 to 0.9999";
+            return "Use the model default or a WakeNet threshold from 0.4 to 0.9999";
         value = (threshold->valueint << 8) | (cJSON_IsTrue(wake) ? 1 : 0) | (cJSON_IsTrue(single) ? 2 : 0) |
                 (cJSON_IsTrue(interrupt) ? 4 : 0) | (cJSON_IsTrue(ack) ? 8 : 0);
     }
@@ -58,7 +49,7 @@ const char* Configure(const cJSON* request) {
     std::lock_guard lock(save_mutex);
     nvs_handle_t h;
     if (nvs_open("aura_voice", NVS_READWRITE, &h) != ESP_OK) return "Cannot open voice settings";
-    auto err = nvs_set_i32(h, kSettingsKey, value);
+    auto err = nvs_set_i32(h, "wakenet_v1", value);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     if (err != ESP_OK) return "Cannot save voice settings";

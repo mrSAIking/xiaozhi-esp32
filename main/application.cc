@@ -1257,7 +1257,7 @@ void Application::HandleStateChangedEvent() {
             audio_service_.EnableWakeWordDetection(true);
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            ESP_LOGI(TAG, "Standby entered; %s monitoring %s", voice::WakePhrase(),
+            ESP_LOGI(TAG, "Standby entered; Hey Kira monitoring %s",
                      audio_service_.IsWakeWordRunning() ? "enabled" : "inactive");
 #endif
             break;

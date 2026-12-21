@@ -2,7 +2,6 @@
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_reference.h"
 #include "aura_voice.h"
-extern const uint8_t aura_hey_buddy[] asm("_binary_aura_hey_buddy_bin_start");
 #endif
 
 #include <cassert>
@@ -71,18 +70,15 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     output_buffer_.reserve(frame_samples_);
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    // ESP-SR keeps a shared model list. Load our flash-mapped, read-only bank
-    // once so initialization retries do not allocate duplicate metadata.
-    static auto* const buddy_models = srmodel_load(aura_hey_buddy);
-    models_ = buddy_models;
-    if (models_ && models_->num == 1 && models_->model_name[0] &&
-        strcmp(models_->model_name[0], voice::kWakeModel) == 0) {
-        wake_detector_ = WakeDetector::kWakeNet;
-    } else {
-        wake_detector_ = WakeDetector::kNone;
-        models_ = nullptr;
-        ESP_LOGE(TAG, "Embedded %s unavailable; continuing without wake word", voice::kWakeModel);
+    models_ = models_list;
+    for (int i = 0; models_ && i < models_->num; ++i) {
+        if (strcmp(models_->model_name[i], "wn9_heykira_tts3") == 0) {
+            wake_detector_ = WakeDetector::kWakeNet;
+            break;
+        }
     }
+    if (wake_detector_ == WakeDetector::kNone)
+        ESP_LOGW(TAG, "Hey Kira missing from assets; BOOT capture available");
 #else
     if (models_list == nullptr) {
         models_ = esp_srmodel_init("model");
@@ -173,17 +169,13 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     afe_config->wakenet_init = wake_detector_ == WakeDetector::kWakeNet;
     afe_config->wakenet_model_name = nullptr;
     afe_config->wakenet_model_name_2 = nullptr;
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (wake_detector_ == WakeDetector::kWakeNet) {
-        afe_config->wakenet_model_name = models_->model_name[0];
-        wake_words_ = {voice::WakePhrase()};
-        ESP_LOGI(TAG, "WakeNet10 model=%s phrase=%s", voice::kWakeModel, voice::WakePhrase());
-    }
-#else
     if (wake_detector_ == WakeDetector::kWakeNet && models_ != nullptr) {
         std::vector<char*> wakenet_models;
         for (int i = 0; i < models_->num; ++i) {
             char* name = models_->model_name[i];
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (!name || strcmp(name, "wn9_heykira_tts3") != 0) continue;
+#endif
             if (name != nullptr && strncmp(name, ESP_WN_PREFIX, strlen(ESP_WN_PREFIX)) == 0) {
                 wakenet_models.push_back(name);
             }
@@ -219,7 +211,6 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
             }
         }
     }
-#endif
     afe_config->agc_init = false;
     afe_config->memory_alloc_mode = AFE_MEMORY_ALLOC_MORE_PSRAM;
 
@@ -231,19 +222,6 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     if (afe_iface_ != nullptr) {
         afe_data_ = afe_iface_->create_from_config(afe_config);
     }
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    if (afe_data_ == nullptr && wake_detector_ == WakeDetector::kWakeNet) {
-        ESP_LOGE(TAG, "WakeNet10 AFE initialization failed; retrying voice-only AFE for BOOT");
-        wake_detector_ = WakeDetector::kNone;
-        wake_words_.clear();
-        afe_config->wakenet_init = false;
-        afe_config->wakenet_model_name = nullptr;
-        afe_iface_ = esp_afe_handle_from_config(afe_config);
-        if (afe_iface_ != nullptr) {
-            afe_data_ = afe_iface_->create_from_config(afe_config);
-        }
-    }
-#endif
     afe_config_free(afe_config);
 
     if (afe_iface_ == nullptr || afe_data_ == nullptr) {
@@ -295,12 +273,9 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
         return false;
     }
 
-    const char* detector = "none";
-    switch (wake_detector_) {
-        case WakeDetector::kWakeNet: detector = "WakeNet"; break;
-        case WakeDetector::kMultiNet: detector = "MultiNet"; break;
-        case WakeDetector::kNone: break;
-    }
+    const char* detector = wake_detector_ == WakeDetector::kWakeNet
+                               ? "WakeNet"
+                               : (wake_detector_ == WakeDetector::kMultiNet ? "MultiNet" : "none");
     ESP_LOGI(TAG, "Initialized FD AFE, detector: %s, NS: off, feed: %d, fetch: %d", detector,
              afe_iface_->get_feed_chunksize(afe_data_), afe_iface_->get_fetch_chunksize(afe_data_));
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
@@ -339,7 +314,7 @@ void AfeAudioEngine::Feed(std::vector<int16_t>&& data) {
 }
 
 void AfeAudioEngine::EnableWakeWordDetection(bool enable) {
-    if (enable && !HasWakeWord()) {
+    if (!HasWakeWord()) {
         return;
     }
 
@@ -381,9 +356,7 @@ void AfeAudioEngine::EnableDeviceAec(bool enable) {
     UpdateAecState();
 }
 
-bool AfeAudioEngine::HasWakeWord() const {
-    return wake_detector_ != WakeDetector::kNone;
-}
+bool AfeAudioEngine::HasWakeWord() const { return wake_detector_ != WakeDetector::kNone; }
 
 std::vector<std::string> AfeAudioEngine::GetWakeWords() const {
 #if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
@@ -469,7 +442,7 @@ void AfeAudioEngine::ApplyAfeControls() {
             const int status = afe_iface_->enable_wakenet(afe_data_);
             wake_retry_us_ = status == 1 ? 0 : esp_timer_get_time() + 1000000;
             if (wake_retry_us_) ESP_LOGW(TAG, "WakeNet enable returned %d; retry scheduled", status);
-            else ESP_LOGI(TAG, "%s WakeNet10 enabled", voice::WakePhrase());
+            else ESP_LOGI(TAG, "Hey Kira WakeNet enabled");
 #else
             afe_iface_->enable_wakenet(afe_data_);
 #endif
@@ -578,9 +551,6 @@ void AfeAudioEngine::HandleWakeWordResult(const afe_fetch_result_t* result) {
     }
 
     last_detected_wake_word_ = wake_words_[model_index];
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    ESP_LOGI(TAG, "%s detected by WakeNet10", last_detected_wake_word_.c_str());
-#endif
     xEventGroupClearBits(event_group_, kWakeWordEnabled);
     // UpdateActiveState marks the AFE controls dirty; the next loop iteration
     // of ProcessingTask disables WakeNet via ApplyAfeControls.
