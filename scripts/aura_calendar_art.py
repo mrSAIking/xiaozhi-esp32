@@ -26,7 +26,7 @@ def artwork(night):
                         ("WeekStrip","Week"), ("Grid","Month")):
         x,y,w,h = DESIGN["rectangles"][name]
         draw.rectangle((x,y,x+w-1,y+h-1),fill=palette[field])
-    draw.rectangle((59,275,282,276), fill=palette["Month"])
+    draw.rectangle((63,275,84,276), fill=palette["Month"])
     return im
 
 
@@ -40,10 +40,22 @@ def packed(mask):
 
 def fonts():
     font = ImageFont.load_default(size=64)
+    # Original 0 from "30", then the single-day numerals. Preserve their open
+    # counters at TFT scale instead of thickening a small display font.
+    cells = [(240,862,265),(835,600,858),(227,650,253),(332,650,358),
+             (427,650,456),(531,650,557),(631,650,658),(731,650,757),
+             (832,650,859),(226,702,253)]
+
     def letter(c, size):
+        if c.isdigit():
+            left,center,right=cells[int(c)]
+            ink=src.crop((left,center-20,right,center+20))
+            ink=ink.point(lambda v:max(0,min(255,(238-v)*255/208)))
+            bounds=ink.point(lambda v:255 if v>64 else 0).getbbox()
+            return packed(ink.crop(bounds).resize(size,Image.Resampling.LANCZOS))
         im = Image.new("L",(112,112))
         if c != " ":
-            ImageDraw.Draw(im).text((10,4),c,font=font,fill=255,stroke_width=4)
+            ImageDraw.Draw(im).text((10,4),c,font=font,fill=255,stroke_width=3 if size[1]==15 else 2)
             im = im.crop(im.getbbox())
         return packed(im.resize(size,Image.Resampling.LANCZOS))
 

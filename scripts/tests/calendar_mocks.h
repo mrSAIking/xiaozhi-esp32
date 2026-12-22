@@ -9,7 +9,7 @@ inline constexpr int MALLOC_CAP_INTERNAL=4;
 inline int64_t esp_timer_get_time(){return 0;}
 inline size_t heap_caps_get_free_size(int){return 64000;}
 inline size_t heap_caps_get_largest_free_block(int){return 32000;}
-inline bool fail_alloc = false, fail_art = false, fail_object = false, busy_clock = false;
+inline bool fail_petals = false, fail_alloc = false, fail_art = false, fail_object = false, busy_clock = false;
 inline int allocated = 0, copies = 0, invalidated = 0;
 inline uint32_t committed = 0, pending = 0;
 inline int writes = 0;
@@ -20,7 +20,7 @@ inline constexpr int MALLOC_CAP_SPIRAM = 1, MALLOC_CAP_8BIT = 2;
 inline constexpr int LV_IMAGE_HEADER_MAGIC = 1, LV_COLOR_FORMAT_RGB565 = 2, LV_OBJ_FLAG_SCROLLABLE = 4;
 inline void* heap_caps_aligned_alloc(int alignment, size_t bytes, int caps) {
     assert(alignment == 64 && caps == 3);
-    if (fail_alloc)
+    if (fail_alloc || (fail_petals && bytes > 320*480*2))
         return nullptr;
     auto* frame = std::malloc(bytes);
     assert(frame);

@@ -34,6 +34,12 @@ int main() {
     calendar.Close(&fallback);
     assert(!allocated);
     fail_object = false;
+    fail_petals = true;
+    invalidated = 0;
+    assert(calendar.Tick(4) && calendar.Tick(104) && !invalidated && allocated==1);
+    calendar.Close(&fallback);
+    assert(!allocated);
+    fail_petals = false;
     for (int i = 0; i < 4; ++i) {
         clock_value = {};
         assert(calendar.Tick(4) && displayed == &screen);
@@ -73,6 +79,12 @@ int main() {
     timer_screen.Close(&fallback);
     assert(allocated == 0 && displayed == &fallback);
     fail_object = false;
+    fail_petals = true;
+    invalidated = 0;
+    assert(calendar.Tick(4) && calendar.Tick(104) && !invalidated && allocated==1);
+    calendar.Close(&fallback);
+    assert(!allocated);
+    fail_petals = false;
     for (int i = 0; i < 4; ++i) {
         const int64_t now = i * aura::timer::kSecond;
         assert(timer_screen.Tick(countdown.Read(now + 1)));
