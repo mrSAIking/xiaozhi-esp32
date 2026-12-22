@@ -3,6 +3,12 @@
 #include <string>
 int main(){
     using namespace voice;
+    for (auto s:{"Show me your face.","Show your half body.","Zoom in.","Please zoom in!"})
+        assert(Framing(s)==1);
+    for (auto s:{"Show me your full body.","Show your full body.","Zoom out."})
+        assert(Framing(s)==0);
+    for (auto s:{"Do not zoom in","Show your timer","Zoom in on the photo"})
+        assert(Framing(s)==-1);
     for(int i=1;i<=60;++i){
         const auto r=MatchDisplayIntent("Set a timer for "+std::to_string(i)+" minutes.");
         assert(r.action==DisplayAction::Timer && r.seconds==60*i);

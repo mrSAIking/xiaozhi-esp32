@@ -5,6 +5,37 @@
 #include <span>
 #include <string_view>
 namespace voice {
+void ApplyFraming(bool half);
+
+// Only consume explicit framing commands. Other transcripts still go to the assistant.
+inline int Framing(std::string_view text) {
+    char buf[64];
+    size_t n=0;
+    for (char ch:text) {
+        if (ch>='A' && ch<='Z') ch+='a'-'A';
+        if (ch=='-' || ch==',') ch=' ';
+        if (ch==' ' && (!n || buf[n-1]==' ')) continue;
+        if (n==sizeof(buf)) return -1;
+        buf[n++]=ch;
+    }
+    std::string_view s(buf,n);
+    while (!s.empty() && std::string_view(" .!?").find(s.back())!=std::string_view::npos)
+        s.remove_suffix(1);
+    const auto take=[&](std::string_view prefix) {
+        if (s.substr(0,prefix.size())!=prefix) return false;
+        s.remove_prefix(prefix.size());
+        return true;
+    };
+    take("please ");
+    if (s=="zoom in") return 1;
+    if (s=="zoom out") return 0;
+    if (!take("show ")) return -1;
+    take("me ");
+    take("your ");
+    if (s=="face" || s=="half body") return 1;
+    return s=="full body" ? 0 : -1;
+}
+
 enum class DisplayAction : uint8_t { None, Timer, Saver, Ask, Limit, Invalid, Show, Pause, Resume, Cancel, Unavailable };
 struct DisplayIntent {
     DisplayAction action = DisplayAction::None;

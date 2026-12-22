@@ -4,6 +4,7 @@
 #include "aura_service.h"
 #include "aura_voice.h"
 #include "aura_timer.h"
+#include "scene_transition.h"
 #include "voice_policy.h"
 #include "display_intent.h"
 #endif
@@ -94,6 +95,9 @@ void Application::Initialize() {
         xEventGroupSetBits(event_group_, MAIN_EVENT_SEND_AUDIO);
     };
     callbacks.on_wake_word_detected = [this](const std::string& wake_word) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        aura::scene::Interrupt();
+#endif
         xEventGroupSetBits(event_group_, MAIN_EVENT_WAKE_WORD_DETECTED);
     };
     callbacks.on_vad_change = [this](bool speaking) {
@@ -836,6 +840,10 @@ void Application::InitializeProtocol() {
                           glyphs = std::move(glyphs), bpp]() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
                     if (local_ack_ || GetDeviceState() == kDeviceStateIdle) return;
+                    if (GetDeviceState()==kDeviceStateListening) {
+                        const int framing=voice::Framing(message);
+                        if (framing>=0) voice::ApplyFraming(framing!=0);
+                    }
                     if (HandleAuraDisplayTranscript(message)) return;
                     if (GetDeviceState() == kDeviceStateListening && !IsListeningStartPending())
                         orb_transcript_ms_ = esp_timer_get_time() / 1000;

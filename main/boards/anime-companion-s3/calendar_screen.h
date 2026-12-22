@@ -8,6 +8,7 @@ class Petals;
 class Screen {
 public:
     bool Tick(int64_t ms);
+    bool Night() const { return night_; }
     void Close(lv_obj_t* fallback);
 
 private:

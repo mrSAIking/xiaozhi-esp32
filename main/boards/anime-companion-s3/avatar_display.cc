@@ -68,7 +68,9 @@ AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
             const auto* buffer = lv_display_get_buf_active(display);
             ESP_ERROR_CHECK(buffer && buffer->data == pixels ? ESP_OK : ESP_ERR_INVALID_STATE);
             const auto began=esp_timer_get_time();
+            avatar->CompositeStrip(*area,pixels,buffer->header.stride,buffer->data_size);
             avatar->panel_driver_.Flush(*area, pixels, buffer->header.stride, buffer->data_size);
+            avatar->motion_.spi_us+=avatar->panel_driver_.LastSpiUs();
             if (avatar->purple_published_) {
                 auto& perf=avatar->purple_perf_;
                 perf.flushed+=lv_area_get_width(area)*lv_area_get_height(area);
@@ -99,6 +101,7 @@ const uint16_t* AvatarDisplay::Pixels(int offset) const {
 
 void AvatarDisplay::SystemMessage(const char* title, const char* message) {
     DisplayLockGuard guard(this);
+    Present(aura::scene::None);
     if (!system_title_)
         return;
     if (std::strcmp(lv_label_get_text(system_title_), title) != 0)
@@ -416,6 +419,7 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
 
 void AvatarDisplay::RefreshComplete() {
     const auto now = esp_timer_get_time();
+    EndScan(now);
     if (purple_published_) {
         const auto now=esp_timer_get_time();
         const int cost=now-purple_published_;
@@ -595,6 +599,106 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, unsigned color, bool active) {
     }
 }
 
+void AvatarDisplay::Present(int scene) {
+    using namespace aura::scene;
+    auto& m=motion_;
+    const unsigned epoch=interruption.load(std::memory_order_relaxed);
+    const bool changed=m.scene!=scene;
+    const bool interrupted=epoch!=m.epoch;
+    m.epoch=epoch;
+    if (!scene) {
+        m.plan.Cancel();
+        m.valid=m.repaint=false;
+        m.scene=None;
+        return;
+    }
+    if (!m.attempted && Application::GetInstance().GetDeviceState()==kDeviceStateIdle) {
+        m.attempted=true;
+        if (EnoughMemory(heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                         heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM))) {
+            m.snapshot=static_cast<uint16_t*>(heap_caps_aligned_alloc(
+                64,Bytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+        }
+        if (!m.snapshot) ESP_LOGW("AuraFX","Snapshot unavailable, direct switching");
+        else m.repaint=true;
+    }
+    if (m.plan.Active() && (changed || interrupted)) {
+        m.plan.Cancel();
+        m.valid=false;
+        m.repaint=true;
+    }
+    if (changed) {
+        const auto state=Application::GetInstance().GetDeviceState();
+        const bool eligible=state==kDeviceStateIdle || Zoom(m.scene,scene);
+        const bool ready=m.valid && !interrupted && eligible &&
+            heap_caps_get_free_size(MALLOC_CAP_INTERNAL)>16384 &&
+            heap_caps_get_free_size(MALLOC_CAP_SPIRAM)>512*1024;
+        m.plan.Begin(m.scene,scene,m.scan_us,ready);
+        m.scene=scene;
+        m.started=esp_timer_get_time();
+        m.repaint=true;
+    }
+    if (m.repaint) {
+        m.repaint=false;
+        lv_obj_invalidate(lv_screen_active());
+    }
+}
+
+void AvatarDisplay::CompositeStrip(const lv_area_t& area,uint8_t* data,size_t stride,size_t capacity) {
+    using namespace aura::scene;
+    auto& m=motion_;
+    const int w=lv_area_get_width(&area), h=lv_area_get_height(&area);
+    if (!m.snapshot || !m.scene || area.x1<0 || area.x2>=Width || area.y1<0 || area.y2>=Height ||
+        !avatar::FitsRgb565Buffer(w,h,stride,capacity)) return;
+    const auto start=esp_timer_get_time();
+    if (!m.pixels) m.began=start;
+    m.pixels+=w*h;
+    if (m.plan.Active() && m.epoch!=interruption.load(std::memory_order_relaxed)) {
+        m.plan.Cancel();
+        m.valid=false;
+        m.repaint=true;
+    }
+    for (int row=0;row<h;++row) {
+        const int y=area.y1+row;
+        auto* line=reinterpret_cast<uint16_t*>(data+row*stride);
+        if (m.plan.Active() && m.plan.index<m.plan.count) {
+            m.plan.Row(m.snapshot,frame_,area.x1,y,line,w);
+        } else {
+            std::memcpy(m.snapshot+y*Width+area.x1,line,w*sizeof(uint16_t));
+        }
+    }
+    m.cpu_us+=int(esp_timer_get_time()-start);
+}
+
+void AvatarDisplay::EndScan(int64_t now) {
+    using namespace aura::scene;
+    auto& m=motion_;
+    if (m.pixels==Width*Height) {
+        const int elapsed=int(now-m.began);
+        const bool effect=m.plan.Active() && m.plan.index<m.plan.count;
+        if (!effect && !m.repaint) {
+            m.valid=true;
+            m.scan_us=elapsed;
+        }
+        ESP_LOGI("AuraFX","%s frame %d/%d, SPI %d us, compositor %d us, scan %d us, PSRAM free %zu",
+            !effect ? "copy" : Zoom(m.plan.from,m.plan.to) ? "zoom" : "blend",
+            m.plan.Active()?m.plan.index:1,m.plan.Active()?m.plan.count:1,
+            m.spi_us,m.cpu_us,elapsed,heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+        if (m.plan.Active()) {
+            m.plan.Advance(elapsed);
+            m.repaint=m.plan.Active();
+            if (!m.repaint)
+                ESP_LOGI("AuraFX","%d -> %d finished in %" PRId64 " us",m.plan.from,m.scene,now-m.started);
+        }
+    } else if (m.plan.Active() && m.pixels) {
+        // A partial refresh cannot be used as a complete scene.
+        m.plan.Cancel();
+        m.valid=false;
+        m.repaint=true;
+    }
+    m.pixels=m.cpu_us=m.spi_us=0;
+}
+
 void AvatarDisplay::Tick() {
     auto& app = Application::GetInstance();
     const auto state = app.GetDeviceState();
@@ -643,6 +747,7 @@ void AvatarDisplay::Tick() {
     const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
                                               recovery_, activation_prompt_, wait_expired);
     if (screen != avatar::Screen::Visual && !music::active) {
+        Present(aura::scene::None);
         calendar_.Close(setup_screen_);
         timer_screen_.Close(setup_screen_);
         aura::saver::SetActive("ai");
@@ -688,6 +793,7 @@ void AvatarDisplay::Tick() {
         LeaveOrb();
         if (purple_pixels_) ReleaseCharacter();
         PlayerTick(ms);
+        Present(player_ ? aura::scene::Player : aura::scene::None);
         return;
     }
     const auto assets = asset_state_.load();
@@ -696,6 +802,7 @@ void AvatarDisplay::Tick() {
         if (purple_pixels_)
             ReleaseCharacter();
         if (timer_screen_.Tick(timer)) {
+            Present(aura::scene::Timer);
             aura::saver::SetActive("timer");
             return;
         }
@@ -710,6 +817,7 @@ void AvatarDisplay::Tick() {
             if (purple_pixels_)
                 ReleaseCharacter();
             if (calendar_.Tick(ms)) {
+                Present(calendar_.Night() ? aura::scene::CalendarNight : aura::scene::CalendarDay);
                 aura::saver::SetActive("calendar");
                 return;
             }
@@ -756,6 +864,7 @@ void AvatarDisplay::Tick() {
         };
         if (OrbTick(now_us,signals)) {
             UpdateOverlays(ms,home_dot,!audio.IsPlaybackIdle());
+            Present(aura::scene::Orb);
             return;
         }
         if (assets != AssetState::Ready) {
@@ -821,6 +930,7 @@ void AvatarDisplay::Tick() {
     }
     UpdateOverlays(ms, home_dot, !audio.IsPlaybackIdle());
     PurpleTick(now_us, speaking || listening);
+    Present(current_mode_);
 }
 
 void AvatarDisplay::PurpleTick(int64_t now,bool audio_busy) {

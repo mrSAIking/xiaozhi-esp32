@@ -37,6 +37,8 @@ jobs:
           python scripts/aura_calendar_art.py --check
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_calendar_test.cc -o /tmp/test-calendar
           /tmp/test-calendar
+          g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/scene_transition_test.cc -o /tmp/test-scene
+          /tmp/test-scene
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_saver_test.cc -o /tmp/test-saver
           /tmp/test-saver
           python scripts/pack_timer.py /tmp/timer_art.h
@@ -168,11 +170,20 @@ jobs:
           "$RUNNER_TEMP/calendar-preview-env/bin/python" -m pip install Pillow
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/aura_calendar_preview.cc -o /tmp/calendar-preview
           "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/aura_calendar_preview.py /tmp/calendar-preview previews/calendar
-          export BROWSER="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
-          test -n "$BROWSER"
           "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/pack_timer.py /tmp/timer_art.h
           g++ -O2 -std=c++17 -I/tmp -Imain/boards/anime-companion-s3 scripts/aura_timer_preview.cc -o /tmp/timer-preview
           "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/aura_timer_preview.py /tmp/timer-preview previews/timer
+          g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/scene_preview.cc -o /tmp/scene-preview
+          "$RUNNER_TEMP/calendar-preview-env/bin/python" scripts/scene_preview.py /tmp/scene-preview previews/scenes
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aura-transitions-${{ github.sha }}
+          path: previews/scenes/
+          if-no-files-found: error
+      - name: Verify dashboard controls
+        run: |
+          export BROWSER="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$BROWSER"
           AURA_TFT_PREVIEWS=previews/calendar AURA_PREVIEWS=previews/dashboard node scripts/preview_aura_portal.mjs
       - uses: actions/upload-artifact@v4
         with:

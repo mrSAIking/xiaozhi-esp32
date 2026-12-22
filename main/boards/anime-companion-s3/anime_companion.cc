@@ -1,4 +1,5 @@
 #include "appearance.h"
+#include "display_intent.h"
 #include "aura_music.h"
 #include "application.h"
 #include "assets/lang_config.h"
@@ -83,6 +84,7 @@ public:
         ESP_LOGI("AnimeBoard", "Restored visual %s, mode %s, %s background", orb::VisualName(visual_),
                  half_body_ ? "half_body" : "full_body", white_ ? "white" : "black");
         boot_.OnPressDown([this]{
+            aura::scene::Interrupt();
             const uint32_t now=esp_timer_get_time()/1000;
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateIdle && aura::timer::CancelRunning()) {
@@ -160,16 +162,23 @@ public:
                 return true;
             });
         McpServer::GetInstance().AddTool(
-            "self.avatar.set_mode", "Display the character in full_body or half_body mode.",
+            "self.avatar.set_mode", "Zoom in, show your face or half body: half_body. Zoom out or show full body: full_body. Aura and Auron only.",
             PropertyList({Property("mode", kPropertyTypeString).SetMaxLength(16)}),
             [this](const PropertyList& props) -> ToolResult {
                 const auto& mode = props["mode"].value<std::string>();
                 if (mode != "full_body" && mode != "half_body")
                     return std::unexpected("Use full_body or half_body");
+                std::lock_guard lock(controls_);
+                if (visual_==orb::Visual::Orb) return std::unexpected("Orb has no body view");
                 if (SetAvatarMode(mode == "half_body") != ESP_OK)
                     return std::unexpected("Could not save avatar mode");
                 return true;
             });
+    }
+
+    void VoiceFraming(bool half) {
+        std::lock_guard lock(controls_);
+        if (visual_!=orb::Visual::Orb) SetAvatarMode(half);
     }
 
     Display* GetDisplay() override { return &display_; }
@@ -615,4 +624,8 @@ void aura_provisioning_stage(const char* title, const char* detail) {
         if (WifiManager::GetInstance().IsConfigMode())
             static_cast<AvatarDisplay*>(board.GetDisplay())->SystemMessage(title, detail);
     });
+}
+
+void voice::ApplyFraming(bool half) {
+    static_cast<AnimeCompanion&>(Board::GetInstance()).VoiceFraming(half);
 }
