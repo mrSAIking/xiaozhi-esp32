@@ -13,6 +13,9 @@ struct AudioStreamPacket {
     uint32_t timestamp = 0;
     uint32_t playback_id = 0;
     uint32_t media_position_ms = 0;
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    uint32_t caption_ms = 0;
+#endif
     std::vector<uint8_t> payload;
 };
 

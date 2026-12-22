@@ -25,25 +25,34 @@
 
 #include <esp_heap_caps.h>
 #include <led_strip.h>
+#include "light_model.h"
+#include <mutex>
 
 namespace {
 constexpr char kAvatarSettings[] = "anime_avatar";
 constexpr char kHalfBodyKey[] = "half_body";
 
+// Serialize only the single RMT pixel. No audio or display locks are involved.
+std::mutex light_mutex;
+aura::Light light;
+TaskHandle_t light_task = nullptr;
+
+bool WriteLight(led_strip_handle_t strip, const aura::Light& state) {
+    unsigned c = state.Pixel(esp_timer_get_time() / 1000, CONFIG_ANIME_LED_BRIGHTNESS);
+    return led_strip_set_pixel(strip, 0, c >> 16, (c >> 8) & 255, c & 255) == ESP_OK &&
+           led_strip_refresh(strip) == ESP_OK;
+}
+
 void RainbowTask(void* arg) {
     auto strip = static_cast<led_strip_handle_t>(arg);
-    constexpr int peak = CONFIG_ANIME_LED_BRIGHTNESS;
-    // Six one-second color transitions. The RMT driver clocks the pixel.
     while (true) {
-        const unsigned hue = (esp_timer_get_time() / 1000) % 6000;
-        const unsigned ramp = (hue % 1000 * peak + 500) / 1000;
-        const unsigned down = peak - ramp;
-        const unsigned colors[6][3] = {{peak, ramp, 0}, {down, peak, 0}, {0, peak, ramp},
-                                       {0, down, peak}, {ramp, 0, peak}, {peak, 0, down}};
-        const auto& c = colors[hue / 1000];
-        ESP_ERROR_CHECK(led_strip_set_pixel(strip, 0, c[0], c[1], c[2]));
-        ESP_ERROR_CHECK(led_strip_refresh(strip));
-        vTaskDelay(pdMS_TO_TICKS(30));
+        bool animate;
+        {
+            std::lock_guard lock(light_mutex);
+            animate = light.enabled && light.rainbow;
+            if (animate) WriteLight(strip, light);
+        }
+        ulTaskNotifyTake(pdTRUE, animate ? pdMS_TO_TICKS(30) : portMAX_DELAY);
     }
 }
 }  // namespace
@@ -125,10 +134,27 @@ public:
         rmt.resolution_hz = 10000000;
         led_strip_handle_t strip = nullptr;
         ESP_ERROR_CHECK(led_strip_new_rmt_device(&led, &rmt, &strip));
-        ESP_ERROR_CHECK(xTaskCreate(RainbowTask, "rainbow", 3072, strip, 1, nullptr) == pdPASS
+        ESP_ERROR_CHECK(xTaskCreate(RainbowTask, "rainbow", 3072, strip, 1, &light_task) == pdPASS
                             ? ESP_OK
                             : ESP_ERR_NO_MEM);
 
+        McpServer::GetInstance().AddTool(
+            "self.light.set",
+            "Physical RGB light only, separate from screen indicators. action: on, off, red, "
+            "green, blue, yellow, white, purple, pink, orange, rainbow (RGB mode), brighter, "
+            "dimmer or brightness (requires percent 0-100). Confirm briefly only on success.",
+            PropertyList({Property("action", kPropertyTypeString).SetMaxLength(12),
+                          Property("percent", kPropertyTypeInteger, -1, -1, 100)}),
+            [strip](const PropertyList& props) -> ToolResult {
+                std::lock_guard lock(light_mutex);
+                auto next = light;
+                if (!next.Apply(props["action"].value<std::string>(), props["percent"].value<int>()))
+                    return std::unexpected("Invalid light action or missing brightness percent");
+                if (!WriteLight(strip, next)) return std::unexpected("RGB light write failed");
+                light = next;
+                xTaskNotifyGive(light_task);
+                return true;
+            });
         McpServer::GetInstance().AddTool(
             "self.avatar.set_background", "Select the black or white character background.",
             PropertyList({Property("color", kPropertyTypeString).SetMaxLength(5)}),

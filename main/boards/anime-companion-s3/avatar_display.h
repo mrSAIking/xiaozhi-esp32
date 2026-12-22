@@ -38,6 +38,7 @@ public:
         ShowNotification(text.c_str(), duration_ms);
     }
     void SetTextMode(bool enabled);
+    void SetTimedSentence(uint32_t position, const char* text) override;
     void SetConversationText(const char* role, const char* content) override;
     void FinishConversationText() override;
     void CancelConversationText() override;

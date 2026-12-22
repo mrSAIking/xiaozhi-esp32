@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include "aura_ui.h"
+#include "alarm_synth.h"
 using namespace avatar;
 
 std::vector<uint16_t> Read(const std::string& path, int pixels) {
@@ -21,28 +22,31 @@ std::vector<uint16_t> Read(const std::string& path, int pixels) {
     return data;
 }
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--alarm") {
+        std::ofstream out(argv[2],std::ios::binary);
+        for(unsigned i=0;i<120000;++i) {
+            uint16_t v=aura::AlarmSample(i);
+            out.put(char(v)); out.put(char(v>>8));
+        }
+        return out.good()?0:1;
+    }
     if (argc == 3 && std::string(argv[1]) == "--track") {
-        const double advance = std::stod(argv[2]);  // PIL preview font, monospaced Latin fixture
+        const double advance = std::stod(argv[2]);
         aura::Captions track;
         track.Enable(true);
         track.Submit(false, "Why is the sky blue?", 0);
-        for (int ms = 0; ms < 45000; ms += 80) {
-            if (ms == 1600)
-                track.Submit(true, "Sunlight scatters.", ms);
-            if (ms == 3600)
-                track.Submit(true, "Blue scatters more.", ms);
-            if (ms == 6000)
-                track.Submit(true, "That colors our sky.", ms);
-            if (ms == 8400)
-                track.Finish();
-            track.Tick(ms, ms >= 1600 && ms < 8800,
-                       [advance](const char*, size_t n) { return int(n * advance + 0.5); });
+        track.Sentence(1,"Sunlight scatters in the air.");
+        track.Sentence(2501,"Blue light scatters more than the other colors.");
+        track.Seal(6501);
+        for (int ms=0;ms<8800;ms+=40) {
+            if (ms==8000) track.Finish();
+            track.Tick(ms, ms>=1600 && ms<8100,
+                       [advance](const char*, size_t n){return int(n*advance+0.5);},
+                       ms<1600 ? 0 : ms-1599,false);
             std::cout << ms << '\t' << track.X() << '\t' << track.StripOpacity(ms) << '\t'
                       << track.Opacity(ms) << '\t' << track.assistant << '\t' << track.text << '\n';
-            if (ms > 9000 && track.text.empty())
-                return 0;
         }
-        throw std::runtime_error("Subtitle track did not drain");
+        return track.Visible() ? 1 : 0;
     }
     if (argc != 12 && argc != 13)
         return 2;

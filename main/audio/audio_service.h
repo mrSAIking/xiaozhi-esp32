@@ -109,6 +109,7 @@ struct AudioTask {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     uint32_t music_generation = 0;
     uint32_t timer_chime = 0;
+    uint32_t caption_ms = 0;
 #endif
     uint32_t timestamp = 0;
     uint32_t playback_id = 0;

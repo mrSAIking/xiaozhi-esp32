@@ -76,6 +76,7 @@ jobs:
             previews/*.gif
             !previews/orb-*.gif
             previews/music-player-preview.png
+            previews/timer-alarm.wav
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: matrix.spi_mhz == 10

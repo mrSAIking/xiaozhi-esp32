@@ -1,4 +1,5 @@
 #include "avatar_display.h"
+#include "caption_clock.h"
 #include "aura_music.h"
 #include "music_disc.h"
 #include <src/misc/cache/instance/lv_image_cache.h>
@@ -479,6 +480,13 @@ void AvatarDisplay::SetConversationText(const char* role, const char* content) {
     std::lock_guard lock(captions_mutex_);
     captions_.Submit(answer, content, esp_timer_get_time() / 1000);
 }
+void AvatarDisplay::SetTimedSentence(uint32_t position, const char* text) {
+    if (text && Application::GetInstance().IsSpeechAborted()) return;
+    std::lock_guard lock(captions_mutex_);
+    if (text) captions_.Sentence(position, text);
+    else captions_.Seal(position);
+}
+
 void AvatarDisplay::FinishConversationText() {
     std::lock_guard lock(captions_mutex_);
     captions_.Finish();
@@ -523,6 +531,8 @@ bool AvatarDisplay::CreateOverlays() {
         return false;
     lv_label_set_text(caption_label_, "");
     lv_obj_set_width(caption_label_, LV_SIZE_CONTENT);
+    lv_obj_set_style_text_align(caption_label_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_line_space(caption_label_, 0, 0);
     lv_obj_align(caption_label_, LV_ALIGN_LEFT_MID, 0, 0);
     return true;
 }
@@ -561,7 +571,8 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, unsigned color, bool active) {
                              lv_obj_get_style_text_letter_space(caption_label_, LV_PART_MAIN), 0, LV_COORD_MAX,
                              LV_TEXT_FLAG_NONE);
             return size.x;
-        });
+        }, aura::speech.Read(ms),
+           lv_obj_get_style_text_font(caption_label_, LV_PART_MAIN)->line_height <= 21);
         visible = captions_.Visible();
         if (caption_revision_ != captions_.revision || font_changed) {
             caption_revision_ = captions_.revision;
@@ -577,7 +588,7 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, unsigned color, bool active) {
         if (!visible)
             return;
         alpha = captions_.StripOpacity(ms);
-        ink = captions_.QuestionLeaving() && alpha ? 255 * captions_.Opacity(ms) / alpha : 255;
+        ink = captions_.Opacity(ms);
         x = captions_.X() - 10;
     }
     if (ink != ink_opacity_) {
@@ -585,7 +596,7 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, unsigned color, bool active) {
         ink_opacity_ = ink;
     }
     if (alpha != opacity_) {
-        lv_obj_set_style_opa(caption_bar_, alpha, 0);
+        lv_obj_set_style_bg_opa(caption_bar_, alpha * 250 / 255, 0);
         opacity_ = alpha;
     }
 
@@ -755,7 +766,7 @@ void AvatarDisplay::Tick() {
             wake && age<1300 ? age*.001f : -1.f
         };
         if (OrbTick(now_us,signals)) {
-            UpdateOverlays(ms,home_dot,!audio.IsPlaybackIdle());
+            UpdateOverlays(ms,home_dot,!audio.IsPlaybackIdle() || !audio.SpeakerDrained());
             return;
         }
         if (assets != AssetState::Ready) {
@@ -819,7 +830,7 @@ void AvatarDisplay::Tick() {
         }
         mouth_at_ = ms + mode.speech_ms;
     }
-    UpdateOverlays(ms, home_dot, !audio.IsPlaybackIdle());
+    UpdateOverlays(ms, home_dot, !audio.IsPlaybackIdle() || !audio.SpeakerDrained());
     PurpleTick(now_us, speaking || listening);
 }
 

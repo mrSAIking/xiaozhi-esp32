@@ -4,6 +4,7 @@
 #include "aura_service.h"
 #include "aura_voice.h"
 #include "aura_timer.h"
+#include "caption_clock.h"
 #include "voice_policy.h"
 #include "display_intent.h"
 #endif
@@ -689,7 +690,14 @@ void Application::InitializeProtocol() {
         if (local_ack_) return;
 #endif
         if (GetDeviceState() == kDeviceStateSpeaking) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            packet->caption_ms = aura::speech.incoming.load();
+            const int duration = packet->frame_duration;
+            if (audio_service_.PushPacketToDecodeQueue(std::move(packet)) && duration > 0)
+                aura::speech.incoming.fetch_add(duration);
+#else
             audio_service_.PushPacketToDecodeQueue(std::move(packet));
+#endif
         }
     });
 
@@ -778,9 +786,14 @@ void Application::InitializeProtocol() {
                     SetDeviceState(kDeviceStateSpeaking);
                 });
             } else if (strcmp(state->valuestring, "stop") == 0) {
-                Schedule([this, display]() {
+                Schedule([this, display
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                          , end = aura::speech.incoming.load()
+#endif
+                ]() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
                     if (local_ack_) return;
+                    display->SetTimedSentence(end, nullptr);
 #endif
                     display->FinishConversationText();
                     if (GetDeviceState() == kDeviceStateSpeaking) {
@@ -805,12 +818,19 @@ void Application::InitializeProtocol() {
                     }
                     ESP_LOGI(TAG, "<< %s", text->valuestring);
                     Schedule([display, message = std::string(text->valuestring),
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                              start = aura::speech.incoming.load(),
+#endif
                               glyphs = std::move(glyphs), bpp]() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
                         if (Application::GetInstance().local_ack_) return;
 #endif
                         display->AddTextGlyphs(glyphs, bpp);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                        display->SetTimedSentence(start, message.c_str());
+#else
                         display->SetConversationText("assistant", message.c_str());
+#endif
                     });
                 }
             }

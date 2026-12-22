@@ -4,7 +4,8 @@
 #include "voice_policy.h"
 #include "aura_music.h"
 #include "aura_reference.h"
-#include "assets.h"
+#include "alarm_synth.h"
+#include "caption_clock.h"
 #endif
 #include <esp_log.h>
 #include <algorithm>
@@ -358,6 +359,9 @@ void AudioService::AudioOutputTask() {
         const int64_t dma_us =
             1000000LL * (AUDIO_CODEC_DMA_DESC_NUM - 1) * AUDIO_CODEC_DMA_FRAME_NUM / rate;
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        if (task.caption_ms)
+            aura::speech.Publish(task.caption_ms, (esp_timer_get_time() + dma_us) / 1000,
+                                 (task.pcm.size() * 1000 + rate / 2) / rate);
         if (!task.music_generation && !task.timer_chime)
 #endif
         playback_meter_.Submit(task.pcm.data(), task.pcm.size(), rate, esp_timer_get_time(), dma_us,
@@ -433,6 +437,9 @@ void AudioService::OpusCodecTask() {
             AudioTask task;
             task.type = kAudioTaskTypeDecodeToPlaybackQueue;
             task.timestamp = packet->timestamp;
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            task.caption_ms = packet->caption_ms;
+#endif
             task.playback_id = packet->playback_id;
             task.media_position_ms = packet->media_position_ms;
 
@@ -897,22 +904,17 @@ void AudioService::StopTimerChime() {
 }
 
 void AudioService::OutputTimerChime(uint32_t generation) {
-    // Native mono PCM16LE. Never hold the asset mapping lock across an I2S
-    // write. Check cancellation every 10 ms, including after a mapping wait.
-    constexpr size_t bytes = 80248;
     if (codec_->output_sample_rate() != 24000)
         return;
     std::array<int16_t, 240> pcm;
-    for (size_t offset = 0; offset < bytes && timer_chime_generation_ == generation;) {
-        const size_t n = std::min(sizeof(pcm), bytes - offset);
-        if (!Assets::GetInstance().CopyAssetRange("timer.pcm", bytes, offset, pcm.data(), n)) {
-            ESP_LOGW(TAG, "Timer audio missing or invalid, check generated_assets.bin");
-            return;
-        }
+    for (unsigned offset = 0; offset < 5 * 24000; offset += pcm.size()) {
         if (timer_chime_generation_ != generation)
             return;
-        codec_->OutputSamples(pcm.data(), n / sizeof(int16_t));
-        offset += n;
+        for (unsigned i = 0; i < pcm.size(); ++i)
+            pcm[i] = aura::AlarmSample(offset + i);
+        if (timer_chime_generation_ != generation)
+            return;
+        codec_->OutputSamples(pcm.data(), pcm.size());
     }
 }
 void AudioService::OwnMusicOutput(bool own){

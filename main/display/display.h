@@ -50,6 +50,11 @@ public:
     // physical refresh has already completed. Callers are free to ignore the result.
     virtual bool SetEmotion(const char* emotion);
     virtual void SetChatMessage(const char* role, const char* content);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    virtual void SetTimedSentence(uint32_t, const char* text) {
+        if (text) SetConversationText("assistant", text);
+    }
+#endif
     virtual void SetConversationText(const char* role, const char* content) { SetChatMessage(role,content); }
     virtual void FinishConversationText() {}
     virtual void CancelConversationText() {}

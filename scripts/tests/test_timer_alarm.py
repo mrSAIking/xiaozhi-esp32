@@ -1,7 +1,5 @@
-import hashlib
 from pathlib import Path
 import shutil
-import struct
 import unittest
 
 from test_aura_transitions import build_and_run, method
@@ -12,12 +10,8 @@ AUDIO = ROOT / 'main/boards/anime-companion-s3/wake/timer.pcm'
 
 class TimerAlarm(unittest.TestCase):
     def test_mono_pcm(self):
-        data = AUDIO.read_bytes()
-        self.assertEqual(hashlib.sha256(data).hexdigest(), "d1421d30547ee4adb7acaf1f3f370dfe67b8db004d5390a60d0fc2bf83dc1b90")
-        self.assertLess(len(data), 84000)
-        self.assertAlmostEqual(len(data)/48000, 1.671813, places=4)
-        peak = max(abs(s) for s, in struct.iter_unpack('<h',data))
-        self.assertTrue(22000 < peak < 29000)
+        self.assertFalse(AUDIO.exists())
+        self.assertNotIn("timer.pcm", (ROOT / "scripts/pack_anime_assets.py").read_text())
 
     @unittest.skipUnless(shutil.which("c++") or shutil.which("cl"), "host C++ required")
     def test_output_task(self):
@@ -54,14 +48,7 @@ struct NoAudioCodec {
 #define ESP_LOGW(...)
 std::vector<int16_t> original,played;
 std::atomic<uint32_t> timer_chime_generation_{1};
-struct Assets {
-    static Assets& GetInstance(){static Assets instance;return instance;}
-    bool CopyAssetRange(const char* name,size_t size,size_t offset,void* out,size_t n){
-        assert(!strcmp(name,"timer.pcm") && size==original.size()*2 && offset+n<=size);
-        memcpy(out,reinterpret_cast<char*>(original.data())+offset,n);
-        return true;
-    }
-};
+#include "alarm_synth.h"
 struct Codec : NoAudioCodec {
     bool interrupt=false;
     int output_sample_rate(){return 24000;}
@@ -78,9 +65,13 @@ struct AudioService {
 };
 """ + method("main/audio/audio_service.cc","void AudioService::OutputTimerChime(") + r"""
 int main(){
-    std::ifstream input(R"path(PCM_PATH)path",std::ios::binary);
-    original.resize(PCM_SIZE/2);
-    assert(input.read(reinterpret_cast<char*>(original.data()),PCM_SIZE));
+    original.resize(120000);
+    for (unsigned i=0;i<original.size();++i)
+        original[i]=aura::AlarmSample(i);
+    assert(original.front()==0 && original.back()==0);
+    for (int i=1;i<120000;++i) assert(std::abs(original[i]-original[i-1])<16500);
+    assert(*std::max_element(original.begin(),original.end())>22000);
+    for(int v:original) assert(std::abs(v)<30000);
     AudioService service;
     for (int level:{0,50,100}){
         played.clear();
@@ -101,4 +92,4 @@ int main(){
     assert(played.empty());
 }
 """
-        build_and_run(source.replace('PCM_PATH',AUDIO.as_posix()).replace('PCM_SIZE',str(AUDIO.stat().st_size)))
+        build_and_run(source)

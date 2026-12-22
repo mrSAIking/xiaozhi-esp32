@@ -19,7 +19,9 @@ Breathing defaults to 3 pixels over 3600 ms with a 42% inhale. Left and right ar
 
 The board advertises `Project-Aura-XXXX` and uses that name for station DHCP. The Wi-Fi component appends the last two station MAC bytes to the supplied prefix. The provisioning portal identifies Project Aura in its OTA settings. Backend identity and provisioning credentials use the existing Xiaozhi flow.
 
-The green dot indicates listening with voice processing enabled and no pending playback drain. The optional 42-pixel charcoal subtitle strip follows the persisted text-mode setting. STT questions stay on screen until TTS playback starts. Sentence events append to one right-to-left answer; the explicit TTS stop and playback drain release the final text, followed by a 500 ms fade. Scrolling ranges from 45 to 50 px/s. The renderer reuses the device font, keeps a 384-byte answer window, and caps unread UTF-8 at 8192 bytes. On overflow it retains the earliest queued text and truncates new input at a character boundary. Sentence events do not carry word timestamps.
+The green dot indicates listening with voice processing enabled and no pending playback drain. The optional 42-pixel charcoal subtitle strip follows the persisted text-mode setting. STT questions stay on screen until TTS playback starts. The subtitle strip displays one measured phrase at a time. Accepted TTS packets carry a media position into the speaker task. The display uses decoded PCM progress with DMA compensation and 120 ms text fades. Sentence events have no word timestamps, so timing within a sentence is proportional to words, estimated at 370 ms per word until the next boundary arrives. Pending input is bounded to 32 sentences and 8192 UTF-8 bytes.
+
+The physical WS2812 uses self.light.set. Rainbow is the boot default. Brightness percentages scale the configured channel limit, with 0 acting as off. Settings are volatile. The completion chime synthesizes five seconds in 240-sample blocks at 24 kHz.
 
 Use the 10 MHz artifact first. The 20, 27 and 40 MHz artifacts use the same GPIO and rendering configuration and request different SPI clocks. Actual bus frequency depends on the peripheral divider. Check colors, noise, reset stability, audio and frame timing on each physical panel. The desktop previews use the same C++ mesh and sampler. Compile `scripts/anime_preview.cc` with a desktop C++17 compiler and the board include directory, then run `python scripts/anime_preview.py <executable> <output-directory>`.
 
@@ -117,5 +119,5 @@ discovers the new tools. The device is the source of truth for time remaining.
 
 The countdown uses the ESP32's monotonic clock and continues without Wi-Fi. The local chime
 waits for standby and an idle speaker when music or conversation is active. BOOT dismisses
-the completion alarm. The dashboard saves alarm length and ring animation in NVS. An active
+the completion alarm, as does Hey Kira. An active
 countdown resets on reboot.

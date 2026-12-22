@@ -98,7 +98,7 @@ def subtitles(exe, motion, target):
             draw.rectangle((310,0,319,41),fill="#101012")
             im.paste(Image.blend(area,strip,int(opacity)/255),(0,438))
         frames.append(im.quantize(colors=256))
-    frames[0].save(target, save_all=True, append_images=frames[1:], duration=80, loop=0)
+    frames[0].save(target, save_all=True, append_images=frames[1:], duration=40, loop=0)
 
 
 if __name__ == "__main__":
@@ -109,6 +109,13 @@ if __name__ == "__main__":
     args.output.mkdir(parents=True, exist_ok=True)
     root = Path(__file__).resolve().parents[1] / "character"
     exe = args.executable.resolve()
+    import wave
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = Path(tmp) / "alarm.raw"
+        subprocess.run([exe, "--alarm", raw], check=True)
+        with wave.open(str(args.output / "timer-alarm.wav"), "wb") as audio:
+            audio.setparams((1, 2, 24000, 0, "NONE", ""))
+            audio.writeframes(raw.read_bytes())
     for folder, label, first in (("purple", "aura", 2), ("auron", "auron", 4)):
         output = args.output / label
         output.mkdir(exist_ok=True)

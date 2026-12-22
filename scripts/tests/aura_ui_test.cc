@@ -1,68 +1,65 @@
+#include "light_model.h"
+#include "caption_clock.h"
 #include "aura_ui.h"
 #include <cassert>
 int main() {
     aura::Captions c;
     auto width = [](const char*, size_t bytes) { return int(bytes * 9); };
-    auto tick = [&](int t, bool active) { c.Tick(t, active, width); };
+    aura::Light light;
+    assert(light.rainbow && light.enabled);
+    unsigned colors[]={0xff0000,0x00ff00,0x0000ff,0xffff00,0xffffff,0x8000ff,0xff69b4,0xff8000};
+    int i=0;
+    for(auto name:{"red","green","blue","yellow","white","purple","pink","orange"}){
+        assert(light.Apply("off",0) && !light.enabled);
+        assert(light.Apply(name,0) && !light.rainbow && light.enabled && light.color==colors[i++]);
+        assert(light.Apply("off",0) && light.Apply("on",0) && light.color==colors[i-1]);
+    }
+    assert(light.Apply("brightness",50) && light.Apply("brighter",0) && light.level==60);
+    assert(light.Apply("dimmer",0) && light.level==50);
+    assert(!light.Apply("invalid",0) && !light.Apply("brightness",101));
+    assert(light.Apply("rainbow",0) && light.rainbow);
+    for(int ms=0;ms<6000;++ms){
+        auto rgb=light.Pixel(ms,12);
+        for(int shift:{0,8,16}) assert(((rgb>>shift)&255)<=6);
+    }
+    aura::CaptionClock clock;
+    clock.Publish(1,1000,60);
+    assert(clock.Read(999)==0 && clock.Read(1030)==31 && clock.Read(1800)==60);
+    clock.Publish(61,2000,60);
+    assert(clock.Read(1900)==60 && clock.Read(2020)==81);
     c.Enable(true);
-    c.Submit(false, "Question?", 0);
-    tick(15000, false);
-    assert(c.text == "Question?" && c.X() > 10 && c.Opacity(15000) == 255);
-    c.Submit(true, "First.", 15000);
-    tick(15000, true);
-    tick(15120, true);
-    assert(c.QuestionLeaving() && c.StripOpacity(15120) == 255 && c.Opacity(15120) < 255);
-    tick(15300, true);
-    tick(16300, true);
-    const int before = c.X();
-    c.Submit(true, "Second.", 16300);
-    c.Submit(true, "Second.", 16301);
-    tick(16301, true);
-    assert(c.X() <= before && c.X() >= before - 1 && c.text == "First. Second.");
-    assert(c.Opacity(16301) == 255);
+    c.Submit(false,"Question?",0);
+    auto tick=[&](int t,unsigned pos){c.Tick(t,true,width,pos);};
+    c.Sentence(100,"Hello! Today is a beautiful day.");
+    c.Sentence(2400,"Would you like to listen to some music?");
+    c.Seal(5400);
+    tick(500,0); assert(c.text=="Question?");
+    tick(600,100);assert(c.text=="Hello! Today is a beautiful day.");
+    tick(660,160);assert(c.Opacity(660)>0 && c.Opacity(660)<255);
+    tick(900,400);assert(c.Opacity(900)==255);
+    tick(3000,400);assert(c.text=="Hello! Today is a beautiful day.");
+    tick(3200,2340);assert(c.Opacity(3200)<255);
+    tick(3300,2400);assert(c.text=="Would you like to listen");
+    tick(5300,4500);assert(c.text=="to some music?");
+    c.Enable(false); tick(5310,4510);assert(!c.Visible());
+    c.Enable(true);tick(5350,4550);assert(c.Visible());
+    tick(6400,5400);assert(!c.Visible());
+    c.Sentence(5500,"Yes.");c.Sentence(6000,"Yes.");
+    tick(6500,5500);assert(c.text=="Yes.");
+    tick(7000,6000);assert(c.text=="Yes.");
+    c.Clear(); tick(7001,6001);assert(!c.Visible());
+    std::string many;
+    for(int j=0;j<6000;++j) many+="\xe7\x95\x8c";
+    c.Sentence(7000,many.c_str());tick(7500,7000);
+    assert(c.Visible() && c.text.size()%3==0 && c.Buffered()<=8192);
+    c.Clear();assert(!c.Visible());
+    c.Sentence(8000,"One two three four five six seven.");
+    c.Seal(10100);
+    c.Tick(8000,true,[](const char*,size_t n){return int(n*15);},8000);
+    assert(c.text=="One two three four\nfive six seven.");
     c.Finish();
-    int faded_frames = 0, previous = 255;
-    for (int t = 16400; t < 40000; t += 40) {
-        tick(t, false);
-        int alpha = c.Opacity(t);
-        assert(alpha <= previous);
-        if (alpha > 0 && alpha < 255)
-            ++faded_frames;
-        previous = alpha;
-    }
-    assert(faded_frames >= 11 && faded_frames <= 13);
-    assert(c.text.empty());
-    // A large inter-packet gap can exhaust the visible text. The strip stays
-    // opaque until more data arrives, without a second turn transition.
-    c.Submit(true, "A", 40000);
-    tick(40000, true);
-    tick(48000, true);
-    assert(c.text.empty() && c.Visible() && c.Opacity(48000) == 255);
-    c.Submit(true, "B", 48020);
-    tick(48020, true);
-    assert(c.text == "B" && c.X() > 300);
-    c.Clear();
-    c.Submit(false, "New?", 49000);
-    std::string long_text;
-    for (int i = 0; i < 6000; i++)
-        long_text += "界";
-    c.Submit(true, long_text.c_str(), 49000);
-    tick(49000, true);
-    tick(49400, true);
-    assert(c.Buffered() <= c.capacity && c.text.size() % 3 == 0);
-    const size_t initial = c.Buffered();
-    for (int t = 49440; t < 190000; t += 40) {
-        tick(t, true);
-        for (size_t i = 0; i < c.text.size(); i += 3)
-            assert(c.text.compare(i, 3, "界") == 0);
-        assert(c.text.size() % 3 == 0 && c.Buffered() <= c.capacity);
-    }
-    assert(c.Buffered() + 384 < initial);
-    c.Clear();
-    assert(c.text.empty() && !c.Buffered());
-    c.Submit(false, "次の質問", 200000);
-    c.Enable(false);
-    assert(c.text.empty() && !c.Buffered());
+    c.Tick(10101,false,width,10099);
+    assert(!c.Visible());
     assert(!aura::Listening(true, false, false) && !aura::Listening(true, true, true));
     static_assert(aura::HomeDot(true,true)==0x22ff66);
     static_assert(aura::HomeDot(false,true)==0x8b5cf6);
