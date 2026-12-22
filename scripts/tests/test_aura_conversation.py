@@ -1,4 +1,5 @@
 """Run the Aura conversation and display handoff with deterministic protocol and audio doubles."""
+from pathlib import Path
 import shutil
 import unittest
 
@@ -67,7 +68,19 @@ namespace aura::timer {
     bool Cancel(){return timer.Cancel(now);}
     void OnWake(){timer.Wake();}
 }
+namespace music { bool Stop(){return false;} }
+namespace aura::timer {
+    bool Dismiss(){return timer.Dismiss(now);}
+    bool CancelRunning(){
+        if (timer.Read(now).state!=Phase::Running) return false;
+        timer.Wake();
+        return true;
+    }
+}
 struct Application {
+    static inline Application* current=nullptr;
+    static Application& GetInstance(){return *current;}
+    void ToggleChatState(){HandleToggleChatEvent();}
     DeviceState state=kDeviceStateIdle;
     Audio audio_service_; Protocol link,*protocol_=&link;
     std::atomic<bool> local_ack_{false};
@@ -125,7 +138,22 @@ namespace Lang::Sounds {const int OGG_POPUP=1;}
         changed = method(SOURCE, "void Application::HandleStateChangedEvent()")
         idle = changed.split("case kDeviceStateIdle:",1)[1].split("            break;",1)[0]
         source += "void Application::Idle(){auto display=Board::GetInstance().GetDisplay();" + idle + "}\n"
+        board = Path("main/boards/anime-companion-s3/anime_companion.cc").read_text(encoding="utf-8")
+        buttons = board[board.index("boot_.OnPressDown("):board.index("boot_.OnDoubleClick(")]
         source += r"""
+struct TestBoard {
+    std::atomic<bool> handled_press_{false};
+    uint32_t handled_press_ms_=0;
+    void EnterWifiConfigMode(){assert(false);}
+    struct {
+        std::function<void()> down,click;
+        void OnPressDown(std::function<void()> f){down=f;}
+        void OnClick(std::function<void()> f){click=f;}
+    } boot_;
+    TestBoard(){
+""" + buttons + r"""
+    }
+};
 int main(){
     using namespace aura::timer;
     for (int visual=0;visual<3;++visual){
@@ -145,14 +173,19 @@ int main(){
         assert(app.state==kDeviceStateIdle && !app.audio_service_.processor && app.audio_service_.wake);
         assert(Visible(timer.Read(now),true,true)==View::Timer);
 
-        Board::GetInstance().visual=(visual+1)%3;app.HandleToggleChatEvent();
+        Application::current=&app;
+        TestBoard board;
+        board.boot_.down();
+        assert(timer.Read(now).state==Phase::Cancelled && app.state==kDeviceStateListening);
+        board.boot_.click(); // the release must not toggle the conversation back off
+        assert(Board::GetInstance().visual==visual);
         assert(app.state==kDeviceStateListening && app.audio_service_.processor);
         assert(!app.AuraDisplayActionAcknowledged(voice::DisplayAction::Timer));
-        assert(timer.Read(now).original==300);
+        assert(timer.Read(now).state==Phase::Cancelled && !timer.Read(now).remaining);
         assert(app.HandleAuraDisplayTranscript("Open screen saver"));
         app.audio_service_.idle=app.audio_service_.drained=true;app.PollAuraReply();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
-        assert(Visible(timer.Read(now),true,true)==View::Calendar && timer.Read(now).original==300);
+        assert(Visible(timer.Read(now),true,true)==View::Calendar && timer.Read(now).original==0);
         app.HandleToggleChatEvent();assert(timer.Read(now).view==View::Ai);
         assert(Select(View::Calendar));app.ShowAuraDisplayFromDashboard();
         assert(Visible(timer.Read(now),true,true)==View::Calendar && app.state==kDeviceStateIdle);
@@ -171,7 +204,14 @@ int main(){
         assert(app.HandleAuraDisplayTranscript("17 minutes"));
         drain();
         assert(timer.Read(now).original==1020 && app.audio_service_.wake);
-        for(auto cmd:{"Set a timer for 61 minutes","Pause the timer","Show my timer","Resume timer","Cancel timer"}){
+        app.BeginWakeWordInvoke("Hey Kira");
+        assert(timer.Read(now).state==Phase::Cancelled && timer.Read(now).view==View::Ai);
+        drain();
+        assert(app.state==kDeviceStateListening && app.audio_service_.processor);
+        app.EndAuraConversation();
+        now+=1021*kSecond;
+        assert(app.audio_service_.wake && timer.TryAlarm(now,true,2)==Alarm::None);
+        for(auto cmd:{"Set a timer for 61 minutes","Show my timer","Cancel timer"}){
             app.HandleToggleChatEvent();
             assert(app.HandleAuraDisplayTranscript(cmd));
             drain();

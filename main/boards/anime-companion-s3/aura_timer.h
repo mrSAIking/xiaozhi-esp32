@@ -14,6 +14,7 @@ void RegisterTools();
 Snapshot Status();
 bool Select(View view);
 void OnWake();
+bool CancelRunning();
 bool Dismiss();
 void PollAlarm(bool standby);
 bool Animate();

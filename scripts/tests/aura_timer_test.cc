@@ -22,7 +22,10 @@ int main() {
     auto start=10004*kSecond;
     t.Wake();
     assert(Visible(t.Read(start),false,true)==View::Ai);
-    assert(Visible(t.Read(start),true,true)==View::Timer);
+    assert(Visible(t.Read(start),true,true)==View::Ai);
+    assert(t.Read(start).state==Phase::Cancelled && !t.Read(start).remaining_us && !t.Read(start).original);
+    assert(t.TryAlarm(start+61*kSecond,true,2)==Alarm::None);
+    assert(t.Start(60,start));
     assert(t.SetView(View::Calendar,start+123));
     assert(t.Read(start+59*kSecond).remaining==1);
     assert(t.TryAlarm(start+60*kSecond,false,2)==Alarm::None);
@@ -38,7 +41,7 @@ int main() {
     for(int s=3600;s>=0;--s){
         int dirty=0;
         DrawBand(live.data(),s==3600?-1:s+1,s,[&](int x,int width){
-            assert(x>=0 && x+width<=320); ++dirty;
+            assert(x>=0 && x+width<=320); if (s!=3600) assert(width==43); ++dirty;
         });
         assert(dirty>0 && dirty<=5);
         DrawBand(full.data(),-1,s,[](int,int){});

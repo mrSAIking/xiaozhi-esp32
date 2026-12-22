@@ -33,6 +33,6 @@ int main() {
     assert(Visible(controller.Read(kSecond), false, true) == View::Ai);
     controller.Wake();
     assert(controller.Read(2 * kSecond).view == View::Ai);
-    assert(controller.Read(2 * kSecond).remaining == 58);
-    assert(controller.TryAlarm(60 * kSecond, true, 5) == Alarm::Chime);
+    assert(controller.Read(2 * kSecond).remaining == 0);
+    assert(controller.TryAlarm(60 * kSecond, true, 5) == Alarm::None);
 }

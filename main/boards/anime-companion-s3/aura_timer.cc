@@ -146,6 +146,15 @@ void OnWake() {
     Audio().StopTimerChime();
 }
 
+bool CancelRunning() {
+    std::lock_guard lock(mutex);
+    const auto now = esp_timer_get_time();
+    if (timer.Read(now).state != Phase::Running) return false;
+    timer.Wake();
+    Audio().StopTimerChime();
+    return true;
+}
+
 bool Dismiss() {
     if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle || music::active)
         return false;

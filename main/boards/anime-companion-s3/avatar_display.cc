@@ -18,6 +18,7 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "aura_timer.h"
+#include "aura_voice.h"
 #include "saver_settings.h"
 #include "lvgl_font.h"
 
@@ -691,7 +692,7 @@ void AvatarDisplay::Tick() {
         LeaveOrb();
         if (purple_pixels_)
             ReleaseCharacter();
-        if (timer_screen_.Tick(timer)) {
+        if (timer_screen_.Tick(timer, voice::Wake() && app.GetAudioService().IsWakeWordRunning())) {
             aura::saver::SetActive("timer");
             return;
         }

@@ -61,8 +61,10 @@ public:
     }
 
     void Wake() {
-        if (view_ == View::Calendar)
-            view_ = last_normal_ = View::Ai;
+        // Wake takes precedence over a pending alarm. Paused timers remain resumable.
+        if (phase_ == Phase::Running || phase_ == Phase::Completed)
+            Finish(Phase::Cancelled);
+        view_ = last_normal_ = View::Ai;
     }
 
     bool Pause(int64_t now) {

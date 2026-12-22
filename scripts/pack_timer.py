@@ -1,7 +1,7 @@
 """Compile the supplied timer PNG into flash-resident RGB565 and coverage tables."""
 from pathlib import Path
 import sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'character/timer/reading-nook.png'
@@ -12,7 +12,7 @@ STROKES = {
     2: [[(9,16),(12,12),(17,9),(23,9),(29,11),(33,15),(34,20),(32,25),(28,30),(8,50),(35,50)]],
     3: [[(9,13),(14,10),(20,9),(26,9),(31,12),(33,17),(32,22),(28,26),(19,29),
          (26,30),(32,34),(34,39),(33,45),(29,49),(23,51),(16,51),(10,48),(8,46)]],
-    4: [[(28,51),(28,9),(7,37),(36,37)]],
+    4: [[(17,9),(7,35),(36,35)], [(30,17),(30,51)]],
     5: [[(33,9),(12,9),(10,28),(18,26),(25,26),(31,29),(34,34),(34,41),(31,47),
          (26,50),(20,51),(14,50),(8,46)]],
     6: [[(30,10),(23,10),(17,13),(12,19),(9,26),(8,36),(10,44),(15,49),(21,51),
@@ -46,10 +46,19 @@ def glyph(index, art):
     yield from mask.resize((W,H), Image.Resampling.LANCZOS).tobytes()
 
 
+def footer(art):
+    draw = ImageDraw.Draw(art)
+    font = ImageFont.load_default(size=12)
+    text = "Press BOOT to cancel the timer"
+    left, top, right, bottom = draw.textbbox((0,0), text, font=font)
+    draw.text(((320-left-right)//2, 460-(top+bottom)//2), text, fill="#77538F", font=font)
+
+
 def pack(output):
     with Image.open(SOURCE) as source:
         assert source.size == (1024,1536)
         art = source.convert('RGB').resize((320,480),Image.Resampling.LANCZOS)
+    footer(art)
     pixels = []
     for y in range(480):
         for x in range(320):

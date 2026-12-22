@@ -84,7 +84,13 @@ public:
                  half_body_ ? "half_body" : "full_body", white_ ? "white" : "black");
         boot_.OnPressDown([this]{
             const uint32_t now=esp_timer_get_time()/1000;
-            if(aura::timer::Dismiss() || music::Stop()){handled_press_=true;handled_press_ms_=now;}
+            auto& app = Application::GetInstance();
+            if (app.GetDeviceState() == kDeviceStateIdle && aura::timer::CancelRunning()) {
+                handled_press_ = true;
+                handled_press_ms_ = now;
+                music::Stop();
+                app.ToggleChatState();
+            } else if(aura::timer::Dismiss() || music::Stop()){handled_press_=true;handled_press_ms_=now;}
             else if(now-handled_press_ms_>750) handled_press_=false;
         });
         boot_.OnClick([this]() {
