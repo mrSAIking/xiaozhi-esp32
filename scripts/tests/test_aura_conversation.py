@@ -18,7 +18,6 @@ class AuraConversation(unittest.TestCase):
 #include <string>
 #include "display_intent.h"
 #include "timer_model.h"
-#include "scene_transition.h"
 #include "../../device_state.h"
 #define CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 1
 #define ESP_LOGI(...)

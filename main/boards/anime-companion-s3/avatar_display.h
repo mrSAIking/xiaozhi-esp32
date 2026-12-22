@@ -9,7 +9,6 @@
 #include "avatar_startup.h"
 #include "calendar_screen.h"
 #include "timer_screen.h"
-#include "scene_transition.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
 
@@ -56,20 +55,6 @@ private:
     // Some inherited stock UI methods assume that the recursive lock succeeds.
     bool Lock(int) override;
     void Tick();
-    void Present(int scene);
-    void CompositeStrip(const lv_area_t& area, uint8_t* data, size_t stride, size_t capacity);
-    void EndScan(int64_t now);
-    // Only the LVGL task touches these fields. The snapshot owns its pixels
-    // even after the old screen, bank or calendar has been released.
-    struct {
-        aura::scene::Plan plan;
-        uint16_t* snapshot = nullptr;
-        int scene = 0, scan_us = 0, pixels = 0, cpu_us = 0, spi_us = 0;
-        int64_t began = 0, started = 0;
-        unsigned epoch = 0;
-        bool valid = false, repaint = false, attempted = false;
-    } motion_;
-
     aura::calendar::Screen calendar_;
     aura::timer::TimerScreen timer_screen_;
     uint32_t timer_display_failed_ = 0;
