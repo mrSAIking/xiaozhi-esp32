@@ -38,6 +38,10 @@ int main() {
         clock_value = {};
         assert(calendar.Tick(4) && displayed == &screen);
         const int load_count = copies;
+        invalidated=0;
+        assert(calendar.Tick(104) && invalidated>0 && allocated==1);
+        invalidated=0;
+        assert(calendar.Tick(105) && !invalidated);
         clock_value = {2026, 8, 31, 1, 17, 58};
         invalidated = 0;
         busy_clock = true;
@@ -46,7 +50,7 @@ int main() {
         assert(calendar.Tick(1104) && invalidated == 2 && copies == load_count);
         clock_value.minute = 59;
         invalidated = 0;
-        assert(calendar.Tick(2104) && invalidated == 1 && updated.x1 == 217 && updated.x2 == 256 && updated.y1 == 74 && updated.y2 == 128);
+        assert(calendar.Tick(2104) && invalidated == 1 && updated.x1 == 207 && updated.x2 == 242 && updated.y1 == 52 && updated.y2 == 97);
         clock_value.hour = 18;
         clock_value.minute = 0;
         assert(calendar.Tick(3104) && invalidated == -1 && copies == load_count + 1);
@@ -60,27 +64,20 @@ int main() {
     aura::timer::TimerScreen timer_screen;
     assert(countdown.Start(60, 0));
     fail_alloc = true;
-    assert(!timer_screen.Tick(countdown.Read(100),false));
+    assert(!timer_screen.Tick(countdown.Read(100)));
     timer_screen.Close(&fallback);
     assert(allocated == 0);
     fail_alloc = false;
     fail_object = true;
-    assert(!timer_screen.Tick(countdown.Read(100),false));
+    assert(!timer_screen.Tick(countdown.Read(100)));
     timer_screen.Close(&fallback);
     assert(allocated == 0 && displayed == &fallback);
     fail_object = false;
     for (int i = 0; i < 4; ++i) {
         const int64_t now = i * aura::timer::kSecond;
-        assert(timer_screen.Tick(countdown.Read(now + 1),false));
+        assert(timer_screen.Tick(countdown.Read(now + 1)));
         assert(allocated == 1 && displayed == &screen);
-        assert(dot_hidden);
-        const auto before = dot_changes;
-        assert(timer_screen.Tick(countdown.Read(now + 2), true));
-        assert(!dot_hidden && dot_changes == before+1);
-        assert(timer_screen.Tick(countdown.Read(now + 3), true));
-        assert(dot_changes == before+1);
-        assert(timer_screen.Tick(countdown.Read(now + 4), false));
-        assert(dot_hidden && dot_changes == before+2);
+        assert(timer_screen.Tick(countdown.Read(now + 2)));
         timer_screen.Close(&fallback);
         assert(allocated == 0 && displayed == &fallback);
     }

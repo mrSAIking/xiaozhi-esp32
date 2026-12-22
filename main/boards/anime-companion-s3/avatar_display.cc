@@ -498,6 +498,7 @@ bool AvatarDisplay::CreateOverlays() {
     lv_obj_set_style_radius(dot_, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(dot_, lv_color_hex(0x22ff66), 0);
     lv_obj_set_style_bg_opa(dot_, LV_OPA_COVER, 0);
+    dot_color_ = 0;
     lv_obj_add_flag(dot_, LV_OBJ_FLAG_HIDDEN);
 
     caption_bar_ = lv_obj_create(avatar_screen_);
@@ -526,13 +527,15 @@ bool AvatarDisplay::CreateOverlays() {
     return true;
 }
 
-void AvatarDisplay::UpdateOverlays(int64_t ms, bool listening, bool active) {
-    if (listening_ != listening) {
-        listening_ = listening;
-        if (listening)
+void AvatarDisplay::UpdateOverlays(int64_t ms, unsigned color, bool active) {
+    if (dot_color_ != color) {
+        dot_color_ = color;
+        if (color) {
+            lv_obj_set_style_bg_color(dot_, lv_color_hex(color), 0);
             lv_obj_remove_flag(dot_, LV_OBJ_FLAG_HIDDEN);
-        else
+        } else {
             lv_obj_add_flag(dot_, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     int alpha, ink;
     int x;
@@ -692,7 +695,7 @@ void AvatarDisplay::Tick() {
         LeaveOrb();
         if (purple_pixels_)
             ReleaseCharacter();
-        if (timer_screen_.Tick(timer, voice::Wake() && app.GetAudioService().IsWakeWordRunning())) {
+        if (timer_screen_.Tick(timer)) {
             aura::saver::SetActive("timer");
             return;
         }
@@ -736,6 +739,7 @@ void AvatarDisplay::Tick() {
     auto& audio = app.GetAudioService();
     const bool listening = aura::Listening(state == kDeviceStateListening,
         state == kDeviceStateListening && audio.IsAudioProcessorRunning(),app.IsListeningStartPending());
+    const unsigned home_dot = aura::HomeDot(listening, standby && voice::Wake() && audio.IsWakeWordRunning());
     const bool speaking =
         (state == kDeviceStateSpeaking && !app.IsSpeechAborted()) || state == kDeviceStateNotifying;
     auto character = request;
@@ -751,7 +755,7 @@ void AvatarDisplay::Tick() {
             wake && age<1300 ? age*.001f : -1.f
         };
         if (OrbTick(now_us,signals)) {
-            UpdateOverlays(ms,listening,!audio.IsPlaybackIdle());
+            UpdateOverlays(ms,home_dot,!audio.IsPlaybackIdle());
             return;
         }
         if (assets != AssetState::Ready) {
@@ -815,7 +819,7 @@ void AvatarDisplay::Tick() {
         }
         mouth_at_ = ms + mode.speech_ms;
     }
-    UpdateOverlays(ms, listening, !audio.IsPlaybackIdle());
+    UpdateOverlays(ms, home_dot, !audio.IsPlaybackIdle());
     PurpleTick(now_us, speaking || listening);
 }
 

@@ -27,8 +27,6 @@ int main(int argc, char** argv) {
         {"timer-running", 300}, {"timer-final-ten", 10}, {"timer-completed", 0},
     };
     std::vector<uint16_t> live(art::background, art::background + 320*480);
-    for (int y=0; y<kDotSize; ++y)
-        std::copy_n(kDot.data()+y*kDotSize, kDotSize, live.data()+(kDotY+y)*kWidth+kDotX);
     for (const auto& sample : samples) {
         DrawBand(live.data()+kBandY*kWidth, -1, sample.seconds, [](int,int){});
         if (!Write(folder + sample.name + ".ppm", live)) return 2;

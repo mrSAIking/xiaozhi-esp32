@@ -64,6 +64,9 @@ int main() {
     c.Enable(false);
     assert(c.text.empty() && !c.Buffered());
     assert(!aura::Listening(true, false, false) && !aura::Listening(true, true, true));
+    static_assert(aura::HomeDot(true,true)==0x22ff66);
+    static_assert(aura::HomeDot(false,true)==0x8b5cf6);
+    static_assert(aura::HomeDot(false,false)==0);
     assert(aura::Listening(true, true, false) && !aura::Listening(false, true, false));
     assert(aura::ScrollX(100, 0) == 100 && aura::ScrollX(500, 1500) < 0);
     for (bool speaking : {false, true}) {

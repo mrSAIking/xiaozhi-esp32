@@ -28,30 +28,38 @@ inline void RoundFill(uint16_t* frame, Rect rect, uint16_t color) {
     }
 }
 
-template<size_t Height>
-void Glyph(uint16_t* frame, const uint8_t (&rows)[Height], int x, int y,
-           int width, int sx, int sy, uint16_t color) {
-    for (size_t row = 0; row < Height; ++row) {
-        for (int col = 0; col < width; ++col) {
-            if (rows[row] & (1 << (width - 1 - col)))
-                Fill(frame, {x + col * sx, y + int(row) * sy, sx, sy}, color);
+inline void Mask(uint16_t* frame, const uint8_t* bits, int x, int y, int w, int h,
+                 int stride, uint16_t color) {
+    for (int row=0; row<h; ++row) {
+        for (int col=0; col<w; ++col) {
+            const int i=row*stride + col*stride/w;
+            const int a=(bits[i/4] >> (2*(i%4))) & 3;
+            if (!a) continue;
+            auto& pixel=frame[(y+row)*kWidth+x+col];
+            const auto mix=[&](int shift,int mask) {
+                return ((((pixel>>shift)&mask)*(3-a)+((color>>shift)&mask)*a+1)/3)<<shift;
+            };
+            pixel=mix(11,31)|mix(5,63)|mix(0,31);
         }
     }
 }
 
-inline void Text(uint16_t* frame, Rect rect, std::string_view text, int sx, int sy, uint16_t color) {
-    int x = rect.x + (rect.w - (int(text.size()) * 6 - 1) * sx) / 2;
-    const int y = rect.y + (rect.h - 7 * sy) / 2;
-    for (char c : text) {
-        const auto glyph = std::string_view(kAlphabet).find(c);
-        if (glyph != std::string_view::npos)
-            Glyph(frame, kGlyphs[glyph], x, y, 5, sx, sy, color);
-        x += 6 * sx;
+inline void Text(uint16_t* frame, Rect rect, std::string_view text, uint16_t color) {
+    const bool large=rect.h>=17;
+    const int width=large?12:8, height=large?15:10;
+    const int step=std::min(width+1,rect.w/int(text.size()));
+    int x=rect.x+(rect.w-step*int(text.size())+1)/2;
+    for(char c:text) {
+        const auto index=std::string_view(kAlphabet).find(c);
+        if(index!=std::string_view::npos)
+            Mask(frame,large?kLargeMask[index]:kSmallMask[index],x+(c=='I'?step/4:0),rect.y+(rect.h-height)/2,
+                 c=='I' ? (step-1)/2 : step-1,height,width,color);
+        x+=step;
     }
 }
 
 constexpr Rect DigitRect(size_t column) {
-    return {kDigitX[column], kDigits.y, (column == 2 ? 3 : 8) * kDigitScale, kDigits.h};
+    return {kDigitX[column], kDigits.y, column==2 ? 14 : 36, kDigits.h};
 }
 
 constexpr std::array<int, 5> ClockDigits(DateTime date, Settings options) {
@@ -62,14 +70,13 @@ constexpr std::array<int, 5> ClockDigits(DateTime date, Settings options) {
 inline void DrawDigit(uint16_t* frame, size_t column, int glyph, const Theme& theme) {
     const auto rect = DigitRect(column);
     Fill(frame, rect, Color(theme.Clock));
-    Glyph(frame, kBigGlyphs[glyph], rect.x, rect.y, rect.w / kDigitScale,
-          kDigitScale, kDigitScale, Color(theme.Text));
+    Mask(frame,kDigitsMask[glyph],rect.x,rect.y,rect.w,rect.h,rect.w,Color(theme.Text));
 }
 
 inline void DrawMeridiem(uint16_t* frame, DateTime date, Settings options, const Theme& theme) {
     Fill(frame, kMeridiem, Color(theme.Clock));
     if (!options.h24)
-        Text(frame, kMeridiem, date.hour < 12 ? "AM" : "PM", 2, 2, Color(theme.Muted));
+        Text(frame, kMeridiem, date.hour < 12 ? "AM" : "PM", Color(theme.Muted));
 }
 
 inline void DrawDate(uint16_t* frame, DateTime date, const Theme& theme) {
@@ -78,19 +85,18 @@ inline void DrawDate(uint16_t* frame, DateTime date, const Theme& theme) {
     if (!date.Valid())
         return;
     char value[32];
-    Text(frame, kWeekdayInk, kWeekdays[date.weekday], 3, 3, Color(theme.Text));
+    Text(frame, kWeekdayInk, kWeekdays[date.weekday], Color(theme.Text));
     std::snprintf(value, sizeof(value), "%02d %.3s %04d", date.day, kMonths[date.month - 1], date.year);
-    Text(frame, kDateInk, value, 2, 2, Color(theme.Text));
+    Text(frame, kDateInk, value, Color(theme.Text));
 }
 
 inline void DrawClock(uint16_t* frame, DateTime date, Settings options, bool night) {
     const auto& theme = kThemes[night];
     DrawDate(frame, date, theme);
-    Fill(frame, kSyncInk, Color(theme.Clock));
     Fill(frame, kDigits, Color(theme.Clock));
     Fill(frame, kMeridiem, Color(theme.Clock));
     if (!date.Valid()) {
-        Text(frame, kSyncInk, "SYNCING TIME", 3, 3, Color(theme.Text));
+        Text(frame, kSyncInk, "SYNCING TIME", Color(theme.Text));
         return;
     }
     const auto digits = ClockDigits(date, options);
@@ -135,8 +141,8 @@ constexpr Rect DayRect(int cell) {
             kCellWidth, kCellHeight};
 }
 
-constexpr uint32_t ColumnInk(int column, const Theme& theme) {
-    return column == 5 ? theme.Saturday : column == 6 ? theme.Sunday : theme.Text;
+constexpr uint32_t ColumnInk(int, const Theme& theme) {
+    return theme.Text;
 }
 
 inline void DrawDay(uint16_t* frame, DateTime date, int day, const Theme& theme) {
@@ -145,13 +151,12 @@ inline void DrawDay(uint16_t* frame, DateTime date, int day, const Theme& theme)
     Fill(frame, rect, Color(theme.Month));
     auto ink = ColumnInk(cell % kColumns, theme);
     if (day == date.day) {
-        RoundFill(frame, {rect.x+1, rect.y+1, rect.w-2, rect.h-2}, Color(theme.TodayEdge));
-        RoundFill(frame, {rect.x+2, rect.y+2, rect.w-4, rect.h-4}, Color(theme.Today));
+        RoundFill(frame, {rect.x+2, rect.y, rect.w-4, rect.h}, Color(theme.Today));
         ink = theme.TodayText;
     }
     char value[12];
     std::snprintf(value, sizeof(value), "%d", day);
-    Text(frame, rect, value, 2, 2, Color(ink));
+    Text(frame, rect, value, Color(ink));
 }
 
 inline void DrawMonth(uint16_t* frame, DateTime date, bool night) {
@@ -160,16 +165,16 @@ inline void DrawMonth(uint16_t* frame, DateTime date, bool night) {
     Fill(frame, kWeekStrip, Color(theme.Week));
     Fill(frame, kGrid, Color(theme.Month));
     if (!date.Valid()) {
-        Text(frame, kMonthHeading, "MONTHLY CALENDAR", 2, 3, Color(theme.Text));
-        Text(frame, kGrid, "WAITING FOR TIME", 2, 2, Color(theme.Muted));
+        Text(frame, kMonthHeading, "MONTHLY CALENDAR", Color(theme.Text));
+        Text(frame, kGrid, "WAITING FOR TIME", Color(theme.Muted));
         return;
     }
     char value[32];
     std::snprintf(value, sizeof(value), "%s %d", kMonths[date.month - 1], date.year);
-    Text(frame, kMonthHeading, value, 2, 3, Color(theme.Text));
+    Text(frame, kMonthHeading, value, Color(theme.Text));
     for (int i = 0; i < kColumns; ++i) {
         Text(frame, {DayRect(i).x, kWeekStrip.y, kCellWidth, kWeekStrip.h},
-             std::string_view("MTWTFSS" + i, 1), 2, 2, Color(ColumnInk(i, theme)));
+             std::string_view("MTWTFSS" + i, 1), Color(ColumnInk(i, theme)));
     }
     for (int day = 1; day <= Days(date.year, date.month); ++day)
         DrawDay(frame, date, day, theme);

@@ -77,7 +77,7 @@ private:
     int64_t player_next_=0, player_start_us_=0;
     int player_cost_=0;
     float disc_angle_=0;
-    void UpdateOverlays(int64_t ms, bool listening, bool active);
+    void UpdateOverlays(int64_t ms, unsigned color, bool active);
     void Patch(const avatar::Rect& rect, int offset);
     avatar::CharacterRequest RequestedCharacter() const;
     bool EnsureFramebuffer();
@@ -139,7 +139,7 @@ private:
     std::mutex captions_mutex_;
     unsigned caption_revision_ = 0;
     int opacity_ = -1, ink_opacity_ = -1, caption_x_ = 0;
-    bool listening_ = false;
+    unsigned dot_color_ = 0;
     int region_ = 0;
     avatar::PurpleMotion purple_motion_;
     avatar::PurpleSettings purple_settings_[2]{avatar::PurpleSettings{}, avatar::kAuronMotion};

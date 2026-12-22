@@ -5,6 +5,10 @@
 #include <cstdlib>
 #include <cstring>
 
+inline constexpr int MALLOC_CAP_INTERNAL=4;
+inline int64_t esp_timer_get_time(){return 0;}
+inline size_t heap_caps_get_free_size(int){return 64000;}
+inline size_t heap_caps_get_largest_free_block(int){return 32000;}
 inline bool fail_alloc = false, fail_art = false, fail_object = false, busy_clock = false;
 inline int allocated = 0, copies = 0, invalidated = 0;
 inline uint32_t committed = 0, pending = 0;
@@ -40,18 +44,10 @@ inline void lv_screen_load(lv_obj_t* next) { displayed = next; }
 inline lv_obj_t* lv_obj_create(lv_obj_t*) { return fail_object ? nullptr : &screen; }
 inline lv_obj_t* lv_image_create(lv_obj_t* parent) { assert(parent == &screen); return &image; }
 inline void lv_obj_remove_style_all(lv_obj_t*) {}
-inline constexpr int LV_OBJ_FLAG_HIDDEN = 8;
-inline int dot_changes = 0;
-inline bool dot_hidden = false;
-inline void lv_obj_add_flag(lv_obj_t*, int flag) {
-    if (flag == LV_OBJ_FLAG_HIDDEN) { dot_hidden = true; ++dot_changes; }
-}
-inline void lv_obj_remove_flag(lv_obj_t*, int flag) {
-    if (flag == LV_OBJ_FLAG_HIDDEN) { dot_hidden = false; ++dot_changes; }
-}
+inline void lv_obj_remove_flag(lv_obj_t*, int) {}
 inline void lv_obj_set_pos(lv_obj_t*, int, int) {}
 inline void lv_image_set_src(lv_obj_t*, const lv_image_dsc_t* dsc) {
-    assert(dsc->data && (dsc->data_size == 320 * 480 * 2 || dsc->data_size == 320 * 60 * 2 || dsc->data_size == 6 * 6 * 2));
+    assert(dsc->data && (dsc->data_size == 320 * 480 * 2 || dsc->data_size == 320 * 60 * 2));
 }
 inline void lv_obj_invalidate(lv_obj_t*) { invalidated = -1; }
 inline void lv_obj_invalidate_area(lv_obj_t*, const lv_area_t* area) { ++invalidated; updated = *area; }

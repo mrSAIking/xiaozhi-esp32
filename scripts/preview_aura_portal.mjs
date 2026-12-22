@@ -18,7 +18,6 @@ const snapshot = {
   orb:{...orbDefaults},
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
   saver:{enabled:true,active:"ai"},
-  timer:{status:"inactive",running:false,duration_seconds:0,remaining_seconds:0,alarm_seconds:10,animate:true},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",native_threshold:0,wake:true,single:false,ack:true,interrupt:true},
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
@@ -75,14 +74,7 @@ const server = createServer(async (req, res) => {
         }
       }
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
-      if (p.action==="timer_start") {
-        assert.equal(p.duration_seconds,1020);
-        Object.assign(snapshot.timer,{status:"running",running:true,duration_seconds:1020,remaining_seconds:1020});
-      }
-      if (p.action==="timer_cancel")
-        Object.assign(snapshot.timer,{status:"cancelled",running:false,duration_seconds:0,remaining_seconds:0});
-      if (p.action==="timer_preferences")
-        Object.assign(snapshot.timer,{alarm_seconds:p.alarm_seconds,animate:p.animate});
+
       if(p.action==="saver"){
         assert.deepEqual(Object.keys(p).sort(),["action","enabled"]);
         assert.equal(typeof p.enabled,"boolean");
@@ -199,8 +191,8 @@ const server = createServer(async (req, res) => {
     "/aura-auron.webp": [web + "aura_auron.webp", "image/webp"],
     "/aura-purple.webp": [web + "aura_purple.webp", "image/webp"],
     "/aura-orb.webp": [web + "aura_orb.webp", "image/webp"],
-    "/calendar-day.png": [web + "calendar-day.png", "image/png"],
-    "/calendar-night.png": [web + "calendar-night.png", "image/png"],
+    "/calendar-day.rgb565": [web + "calendar-day.rgb565", "application/octet-stream"],
+    "/calendar-night.rgb565": [web + "calendar-night.rgb565", "application/octet-stream"],
     "/aura-zones.json": [web + "aura_zones.json.gz", "application/json"],
     "/network": [vendor + "wifi_configuration.html", "text/html"],
     "/advanced.js": [vendor + "wifi_config_group.js", "text/javascript"],
@@ -324,7 +316,7 @@ try {
   }
 
   const modes=[["desktop",1360,960],["mobile",412,915]];
-  const pages=["overview","appearance","animation","music","voice","wifi","webSearch","weather","timer","calendar","time","advanced"];
+  const pages=["overview","appearance","animation","music","voice","wifi","webSearch","weather","calendar","time","advanced"];
   async function dimensions(device,width,height) {
     await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:device==="mobile"});
   }
@@ -366,17 +358,8 @@ try {
     await screenshot(device+"-timezones",width,height);
     await evaluate("$('zonePicker').open=false");
   }
-  await evaluate("page('timer');$('timerMinutes').value='17'");
-  await click("timerStart");
-  await until("state.timer.running && $('timerRemaining').textContent==='0:17:00'");
-  await click("timerCancel");
-  await until("state.timer.status==='cancelled' && $('timerRemaining').textContent==='0:00:00'");
-  await evaluate("$('timerAlarm').value='8';$('timerAlarm').oninput()");
-  await click("timerSavePrefs");
-  await until("state.timer.alarm_seconds===8");
+  assert.equal(await evaluate("document.querySelector('#timer,[data-page=timer]')"),null);
   await openDashboard("192.168.4.1");
-  await evaluate("page('timer')");
-  assert.equal(await evaluate("$('timerAlarm').value==='8'"),true);
   const oldClock=snapshot.clock;
   async function assertTftMatch(sample) {
     if (!process.env.AURA_TFT_PREVIEWS) return;

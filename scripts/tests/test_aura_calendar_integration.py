@@ -33,7 +33,11 @@ class CalendarIntegration(unittest.TestCase):
         browser = (BOARD / "web/portal.html").read_text(encoding="utf-8")
         self.assertEqual(json.loads(re.search(r"const calendarDesign = (.*);", browser)[1]), design)
         self.assertEqual(len(design["digits"]), 11)
-        self.assertTrue(all(len(rows) == 11 for rows in design["digits"]))
+        self.assertEqual(design["rows"], 6)
+        self.assertNotIn('data-page="timer"', browser)
+        self.assertNotIn('timerStart', browser)
+        self.assertNotIn('kDot', (BOARD / 'timer_render.h').read_text())
+        self.assertIn('calendar-night.rgb565', browser)
 
     def test_memory_failures_dirty_regions_and_nvs(self):
         compiler = shlex.split(os.environ.get("CXX", "c++"))
@@ -47,7 +51,7 @@ class CalendarIntegration(unittest.TestCase):
             for name in ("calendar_settings.cc", "calendar_screen.cc", "timer_screen.cc"):
                 shutil.copyfile(BOARD / name, build / name)
             for name in ("lvgl.h", "assets.h", "aura_service.h", "nvs.h", "cJSON.h",
-                         "esp_heap_caps.h", "esp_log.h", "src/misc/cache/instance/lv_image_cache.h"):
+                         "esp_heap_caps.h", "esp_timer.h", "esp_log.h", "src/misc/cache/instance/lv_image_cache.h"):
                 dest = build / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text('#include "calendar_mocks.h"\n')

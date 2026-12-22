@@ -4,6 +4,7 @@
 #include "aura_calendar.h"
 
 namespace aura::calendar {
+class Petals;
 class Screen {
 public:
     bool Tick(int64_t ms);
@@ -18,5 +19,9 @@ private:
     uint32_t settings_ = 0;
     int64_t check_at_ = 0;
     bool night_ = false;
+    Petals* petals_ = nullptr;
+    int64_t animate_at_ = 0;
+    int interval_ms_ = 83;
+    void Animate(int64_t ms);
 };
 }  // namespace aura::calendar

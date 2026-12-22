@@ -107,8 +107,7 @@ def pack(source, output):
 def pack_web(source, output):
     extra = output / "extra"
     files = {"aura_auron.webp": "image/webp", "aura_purple.webp": "image/webp",
-             "aura_orb.webp": "image/webp", "project-aura-logo.png": "image/png",
-             "calendar-day.png": "image/png", "calendar-night.png": "image/png"}
+             "aura_orb.webp": "image/webp", "project-aura-logo.png": "image/png"}
     for old in extra.glob("web-*"):
         old.unlink()
     rows = []
@@ -119,7 +118,6 @@ def pack_web(source, output):
         (extra / key).write_bytes(data)
         url = filename.replace("_", "-")
         rows.append(f'    {{"/{url}", "{key}", "{mime}", {len(data)}}},')
-    (output / "aura_web_assets.inc").write_text("\n".join(rows) + "\n", encoding="ascii")
 
     for old in extra.glob("calendar-*.bin"):
         old.unlink()
@@ -131,7 +129,9 @@ def pack_web(source, output):
         digest = hashlib.sha256(data).hexdigest()[:10]
         key = f"calendar-{theme}-{digest}.bin"
         (extra / key).write_bytes(data)
+        rows.append(f'    {{"/calendar-{theme}.rgb565", "{key}", "application/octet-stream", {len(data)}}},')
         backgrounds.append(f'    "{key}",')
+    (output / "aura_web_assets.inc").write_text("\n".join(rows) + "\n", encoding="ascii")
     (output / "calendar_assets.inc").write_text("\n".join(backgrounds) + "\n", encoding="ascii")
 
 

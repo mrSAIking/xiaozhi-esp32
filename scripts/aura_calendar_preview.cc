@@ -1,4 +1,5 @@
 #include "calendar_render.h"
+#include "calendar_petals.h"
 #include <fstream>
 #include <string>
 #include <vector>
@@ -21,7 +22,8 @@ int main(int argc, char** argv) {
             return 2;
         DrawClock(frame.data(), sample.time, {}, sample.night);
         DrawMonth(frame.data(), sample.time, sample.night);
-        std::ofstream out(std::string(argv[2]) + "/" + sample.name + ".ppm", std::ios::binary);
+        const auto write=[&](const std::string& name) {
+        std::ofstream out(std::string(argv[2]) + "/" + name + ".ppm", std::ios::binary);
         out << "P6\n" << kWidth << " " << kHeight << "\n255\n";
         for (auto pixel : frame) {
             const unsigned r = pixel >> 11, g = pixel >> 5 & 63, b = pixel & 31;
@@ -29,7 +31,15 @@ int main(int argc, char** argv) {
             out.put(char((g << 2) | (g >> 4)));
             out.put(char((b << 3) | (b >> 2)));
         }
-        if (!out)
-            return 3;
+        return bool(out);
+        };
+        if (!write(sample.name)) return 3;
+        if (sample.night) {
+            Petals petals;
+            for(int i=0;i<96;++i) {
+                petals.Step(frame.data(),i*83,[](Rect){});
+                if(!write("petals-"+std::to_string(i))) return 4;
+            }
+        }
     }
 }

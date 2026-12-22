@@ -4,6 +4,9 @@
 #include <string>
 
 namespace aura {
+constexpr unsigned HomeDot(bool listening, bool monitoring) {
+    return listening ? 0x22ff66u : monitoring ? 0x8b5cf6u : 0u;
+}
 inline bool Listening(bool listening, bool processor, bool awaiting_drain) {
     return listening && processor && !awaiting_drain;
 }

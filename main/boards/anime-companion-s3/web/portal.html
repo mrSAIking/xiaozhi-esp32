@@ -65,10 +65,6 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 .keyToken{-webkit-text-security:disc}.keyToken[data-revealed=true]{-webkit-text-security:none}
 .keyEye{padding:8px 10px}.keyEye .icon{display:block}.keyEye .eyeOff,.keyEye[aria-pressed=true] .eyeOpen{display:none}.keyEye[aria-pressed=true] .eyeOff{display:inline}
 .keyActions{margin-top:7px}.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#timerRemaining{font-variant-numeric:tabular-nums}
-.timerFields{display:grid;gap:8px}
-.timerFields legend{margin:0}.timerFields label{margin-top:8px}.timerFields input{display:block;padding-inline:7px}
-@media(max-width:720px){#timer>.grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Screen Saver */
 .saverChooser{max-width:850px}
@@ -90,7 +86,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 <aside>
   <img class="brand" width="166" src="/project-aura-logo.png" alt="Project Aura">
   <button id="mobileNav" class="btn menuButton" aria-expanded="false" aria-controls="nav"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18 M3 12h18 M3 18h18"/></svg> Menu</button>
-  <nav class="nav" id="nav" aria-label="Device settings"><button data-page="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg>Overview</button><button data-page="appearance"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.1"/></svg>Appearance</button><button data-page="animation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Animation</button><button data-page="music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12 M9 17c-1-2-6-1-6 2s6 2 6-1 M20 14c-1-2-6-1-6 2s6 2 6-1"/></svg>Music</button><button data-page="voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg>Voice Control</button><button data-page="wifi"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1"/></svg>Wi-Fi</button><button data-page="webSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg>Web Search</button><button data-page="weather"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 0 9z"/></svg>Weather</button><button data-page="timer"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M9 2h6m-3 0v3m5 2 2-2m-7 4v5l3 1"/></svg>Timer</button><button data-page="calendar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21h8m-4-4v4M6 13l3-3 3 2 4-4 2 2"/></svg>Screen Saver</button><button data-page="time"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2"/></svg>Date &amp; Time</button><button data-page="advanced"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8 M3 17h10m4 0h4 M9 4h4v6H9z M13 14h4v6h-4z"/></svg>Advanced</button></nav>
+  <nav class="nav" id="nav" aria-label="Device settings"><button data-page="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg>Overview</button><button data-page="appearance"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.1"/></svg>Appearance</button><button data-page="animation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>Animation</button><button data-page="music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12 M9 17c-1-2-6-1-6 2s6 2 6-1 M20 14c-1-2-6-1-6 2s6 2 6-1"/></svg>Music</button><button data-page="voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg>Voice Control</button><button data-page="wifi"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1"/></svg>Wi-Fi</button><button data-page="webSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg>Web Search</button><button data-page="weather"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 0 9z"/></svg>Weather</button><button data-page="calendar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21h8m-4-4v4M6 13l3-3 3 2 4-4 2 2"/></svg>Screen Saver</button><button data-page="time"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2"/></svg>Date &amp; Time</button><button data-page="advanced"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8 M3 17h10m4 0h4 M9 4h4v6H9z M13 14h4v6h-4z"/></svg>Advanced</button></nav>
   <span class="status pending" id="connection" role="status">Connecting</span>
 </aside>
 <main class="pane">
@@ -245,30 +241,6 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
   </article>
 </section>
 
-<section id="timer" hidden>
-  <div class="grid">
-    <div class="box">
-      <h2>Countdown</h2>
-      <p><strong class="big" id="timerRemaining">0:00:00</strong></p>
-      <p id="timerState" role="status">No active timer</p>
-      <fieldset class="timerFields">
-        <legend>Set duration</legend>
-        <label>Minutes (1–60) <input id="timerMinutes" type="number" inputmode="numeric" min="1" max="60" step="1" value="5" required></label>
-      </fieldset>
-      <div class="actions">
-        <button type="button" class="btn primary" id="timerStart">Start timer</button>
-        <button type="button" class="btn" id="timerCancel">Cancel timer</button>
-      </div>
-    </div>
-    <div class="box">
-      <h2>Timer settings</h2>
-      <label for="timerAlarm">Alarm duration (seconds)</label>
-      <input id="timerAlarm" type="number" inputmode="numeric" min="1" max="30" step="1" value="10">
-      <p>The countdown runs on Aura and resets when the device restarts.</p>
-      <button type="button" class="btn primary" id="timerSavePrefs">Save settings</button>
-    </div>
-  </div>
-</section>
 <section id="calendar" hidden>
   <div class="box saverChooser">
     <label><input id="saverEnabled" class="switch" type="checkbox"> Enable Screen Saver</label>
@@ -340,7 +312,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 
 "use strict";
 const $ = id => document.getElementById(id);
-const pages = ["overview","appearance","animation","music","voice","wifi","webSearch","weather","time","timer","calendar","advanced","done"];
+const pages = ["overview","appearance","animation","music","voice","wifi","webSearch","weather","time","calendar","advanced","done"];
 const names = {aura:"Aura",auron:"Auron",orb:"Aura Orb"};
 const edited = new Map();
 const mark = group => edited.set(group,(edited.get(group) || 0)+1);
@@ -427,7 +399,6 @@ function page(id) {
   showFrame();
   if (id==="time" && connected) loadZones();
   if (id==="calendar") { updateSaver(); tickCalendar(); }
-  if (id==="timer" && connected) schedule(0);
 }
 $("mobileNav").onclick=()=> $("mobileNav").setAttribute("aria-expanded", $("nav").classList.toggle("open"));
 for (const button of document.querySelectorAll("[data-page],[data-go]")) {
@@ -466,8 +437,6 @@ async function act(btn,payload,fill=false) {
       search:"City lookup requested.",
       sync:"Time synchronization requested.",
       music_refresh:"Catalog refresh requested.",
-      timer_start:"Timer started.",
-      timer_cancel:"Timer cancelled."
     }[payload.action];
     message(detail || (payload.action==="weather" && saved.enabled && !saved.station_connected
       ?"Settings saved. Weather will update when Aura joins home Wi-Fi.":"Settings saved."));
@@ -510,7 +479,7 @@ async function refresh() {
   } finally {
     inFlight=false;
     schedule(failures?Math.min(15000,2000*2**Math.min(failures-1,3)):
-      section==="timer" && state?.timer?.running ? 1000 : 3000);
+      3000);
   }
 }
 window.addEventListener("online",()=>schedule(0));
@@ -817,52 +786,21 @@ $("saveWeather").onclick=()=>act($("saveWeather"),{
 },true);
 $("saveTime").onclick=()=>act($("saveTime"),{action:"time",zone,automatic:$("automatic").checked,h24:$("format").value==="24"},true);
 $("sync").onclick=()=>act($("sync"),{action:"sync"});
-const timerOptions=["timerAlarm"];
-for (const id of timerOptions) $(id).oninput=()=>mark("timer_preferences");
-$("timerStart").onclick=()=>{
-  const input=$("timerMinutes");
-  if(!input.checkValidity()) {
-    message("Choose 1 to 60 whole minutes.",true);
-    return;
-  }
-  const duration=Number(input.value)*60;
-  act($("timerStart"),{action:"timer_start",duration_seconds:duration});
-};
-$("timerCancel").onclick=()=>act($("timerCancel"),{action:"timer_cancel"});
-$("timerSavePrefs").onclick=()=>{
-  const input=$("timerAlarm");
-  if(!input.value || !input.checkValidity()) {
-    message("Set an alarm duration from 1 to 30 seconds.",true);
-    return;
-  }
-  act($("timerSavePrefs"),{action:"timer_preferences",alarm_seconds:Number(input.value),
-    animate:state?.timer?.animate??true},true);
-};
-function showTimer(timer) {
-  const s=Math.max(0, timer?.remaining_seconds||0);
-  $("timerRemaining").textContent=[Math.floor(s/3600),Math.floor(s/60)%60,s%60]
-    .map((n,i)=>String(n).padStart(i?2:1,"0")).join(":");
-  $("timerState").textContent=({running:"Timer running",paused:"Timer paused",completed:"Time’s up",
-    cancelled:"Timer cancelled"})[timer?.status]||"No active timer";
-  if(timer && !edited.has("timer_preferences")) {
-    $("timerAlarm").value=timer.alarm_seconds;
-  }
-}
 function updateActionAvailability(s) {
   for (const [id,ready] of [["search",s.station_connected],["sync",s.station_connected],
-      ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching],
-      ["timerCancel",s.timer?.running || ["paused","completed"].includes(s.timer?.status)]]) {
+      ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching]]) {
     $(id).disabled=!ready || $(id).classList.contains("busy");
   }
 }
 // Generated design data shared with calendar_design.h.
-const calendarDesign = {"rectangles":{"Clock":[39,18,249,176],"Month":[39,195,249,189],"WeekdayInk":[68,40,184,25],"Digits":[62,74,195,55],"Meridiem":[243,132,29,16],"DateInk":[82,151,156,23],"MonthHeading":[48,204,230,26],"WeekStrip":[48,231,230,20],"Grid":[48,253,224,120],"SyncInk":[49,84,226,30]},"digit_x":[62,107,152,172,217],"digit_scale":5,"columns":7,"rows":6,"cell_width":32,"cell_height":20,"alphabet":"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-","text_rows":[[14,17,17,31,17,17,17],[30,17,17,30,17,17,30],[14,17,16,16,16,17,14],[30,17,17,17,17,17,30],[31,16,16,30,16,16,31],[31,16,16,30,16,16,16],[14,17,16,23,17,17,15],[17,17,17,31,17,17,17],[14,4,4,4,4,4,14],[7,2,2,2,18,18,12],[17,18,20,24,20,18,17],[16,16,16,16,16,16,31],[17,27,21,21,17,17,17],[17,25,21,19,17,17,17],[14,17,17,17,17,17,14],[30,17,17,30,16,16,16],[14,17,17,17,21,18,13],[30,17,17,30,20,18,17],[15,16,16,14,1,1,30],[31,4,4,4,4,4,4],[17,17,17,17,17,17,14],[17,17,17,17,17,10,4],[17,17,17,21,21,21,10],[17,17,10,4,10,17,17],[17,17,10,4,4,4,4],[31,1,2,4,8,16,31],[14,17,19,21,25,17,14],[4,12,4,4,4,4,14],[14,17,1,2,4,8,31],[30,1,1,14,1,1,30],[2,6,10,18,31,2,2],[31,16,16,30,1,1,30],[14,16,16,30,17,17,14],[31,1,2,4,8,8,8],[14,17,17,14,17,17,14],[14,17,17,15,1,1,14],[0,4,4,0,4,4,0],[0,0,0,31,0,0,0]],"digits":[[126,195,199,207,203,211,227,243,227,195,126],[24,56,120,24,24,24,24,24,24,126,126],[126,195,3,6,12,24,48,96,192,255,255],[254,3,3,3,62,62,3,3,3,195,126],[14,30,54,102,198,198,255,255,6,6,6],[255,255,192,192,254,3,3,3,3,195,126],[62,96,192,192,254,195,195,195,195,195,126],[255,255,3,6,6,12,24,24,48,48,48],[126,195,195,195,126,126,195,195,195,195,126],[126,195,195,195,195,127,3,3,3,6,124],[0,0,0,7,7,0,0,7,7,0,0]],"weekdays":["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"],"months":["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"],"palettes":[{"Clock":"#e7ecff","Month":"#e9eeff","Header":"#e1c9f7","Week":"#d3dcf6","Date":"#ddc6f7","Text":"#281747","Muted":"#544174","Saturday":"#2854a4","Sunday":"#ae2e71","Today":"#f6b8de","TodayEdge":"#e88bc2","TodayText":"#80184e","Outline":"#29184e","Rim":"#977ac5","High":"#fff7ff","Flower":"#e67bb8","Sparkle":"#fef5ff"},{"Clock":"#24203d","Month":"#211e39","Header":"#3d305e","Week":"#30274f","Date":"#3d305e","Text":"#eae2ff","Muted":"#b7a5df","Saturday":"#aac8fa","Sunday":"#efacda","Today":"#714a91","TodayEdge":"#986ab9","TodayText":"#fff0fa","Outline":"#100c27","Rim":"#755898","High":"#57457d","Flower":"#b86bb2","Sparkle":"#fff0bd"}]};
-const calendarInks = calendarDesign.palettes.map(theme=>Object.fromEntries(
+const calendarDesign = {"months":["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"],"weekdays":["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"],"alphabet":"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-","rectangles":{"Clock":[57,20,232,108],"Month":[48,129,242,155],"WeekdayInk":[132,29,96,19],"Digits":[85,52,158,46],"Meridiem":[243,75,27,17],"DateInk":[124,104,106,12],"MonthHeading":[88,137,167,19],"WeekStrip":[63,162,217,14],"Grid":[59,179,224,96],"SyncInk":[89,63,150,22]},"digit_x":[85,121,157,171,207],"columns":7,"rows":6,"cell_width":32,"cell_height":16,"palettes":[{"Clock":"#fff5f3","Month":"#fff5f3","Header":"#fff5f3","Week":"#edbcfc","Date":"#ecbafa","Text":"#40084f","Muted":"#40084f","Today":"#fc76bd","TodayText":"#390743"},{"Clock":"#1a0d39","Month":"#201043","Header":"#201043","Week":"#482985","Date":"#5e3399","Text":"#f4caff","Muted":"#f4caff","Today":"#ff90db","TodayText":"#210827"}],"digits":["AAAAQKkFAAAAAAAA+f+/AQAAAADQ////HwAAAAD4////vwAAAED//////wcAAND//////x8AAPD//////z8AAPj//////78AAP7///////8BAP////////8DgP////////8H0P///5b///8P4P//vwD9//8f8P//LwD0//8v9P//DwDg//8v+P//CwDQ//8/+P//BwDA//9//P//AwCA//9//f//AgCA//+//f//AgBA//+//f//AgBA//+//v//AQBA//+//v//AQBA//+//v//AQBA//+//v//AQBA//+//v//AgBA//+//f//AgCA//9//f//AgCA//9//f//AwDA//8//P//BwDQ//8v+P//CwDg//8v+P//HwD0//8f9P//PwD4//8P8P///0H+//8L4P////////8H0P////////8CgP////////8BAP///////78AAP3//////z8AAPj//////x8AAOD//////wcAAID//////wEAAAD9////LwAAAADg////BgAAAAAA+f9vAAAAAAAAQFUBAAAA","AAAAAAAAAAAAAAAAAAAFAAAAAAAAAOm/AgAAAAAAkP//HwAAAABA/f//fwAAAADg/////wAAAAD4/////wEAAAD+/////wIAAED//////wIAAED//////wIAAED//////wIAAED//////wIAAAD//////wIAAAD9/////wIAAAD4/////wIAAACQ+v///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA4P///wIAAAAA0P///wEAAAAAwP//vwAAAAAAQP//fwAAAAAAAP3/HwAAAAAAAJC/AQAAAAAAAAAAAAAAAAAAAAAAAAAA","AAAAUKoWAAAAAABA/v+/BgAAAAD4////bwAAAED//////wEAAOD//////wsAAPj//////y8AAP7//////78AQP////////8BwP////////8D4P////////8L8P////////8P9P//f0D///8f9P//HwD9//8f8P//BwD4//8f4P//AwD4//8f0P//AQD4//8fQP6/AAD9//8PAKQWAAD+//8LAAAAAID///8HAAAAAOD///8DAAAAAPj///8BAAAAAP7//78AAAAAgP///38AAAAA9P///x8AAAAA/f///wcAAABA/////wEAAADg////fwAAAAD4////HwAAAAD+////BwAAAND/////AQAAAPT///8vAAAAAP3///8LAAAAQP////8CAAAA0P////9ZqlUA8P////////8L+P////////8v/f////////9//v////////+//v////////+//v////////+//v////////+//f////////9/+P////////8v4P////////8fQP7///////8CAAAAAAAAAAAA","AAAAlKoFAAAAAACQ//+/AQAAAAD+////LwAAAOD//////wEAAPj//////wsAAP///////y8AgP///////78A0P////////8B4P////////8C4P////////8D0P////r///8HwP//H4D///8LQP//AwD+//8LAPm/AAD8//8HAFAWAAD8//8HAAAAAAD+//8DAAAAAED///8CAAAAAOX///8AAAAA5P///38AAAAA/f///y8AAAAA/////wcAAABA/////wIAAACA/////y8AAACA/////78AAABA//////8DAAAA//////8LAAAA+P////8fAAAAkOr///8vAAAAAAD+//8/AKkCAAD4//9/kP8fAAD0//9/9P9/AADw//+/+P//AAD0//9//f//BgD8//9//f//b1D///8//f////////8v+P////////8f9P////////8L4P////////8D0P////////8BQP///////38AAP3//////wsAAOD//////wIAAED+////LwAAAACQ//+vAQAAAAAAVFUBAAAA","AAAAAAAAAAAAAAAAVQAAAAAAAACQ/wsAAAAAAAD0/y8AAAAAAAD8/38AAAAAAAD9/78AAAAAAAD+//8AAAAAAED///9AFQAAAID//7/kvwEAAID//3/9/wcAAND//3///x8AAOD//2///y8AAPT//5///z8AAPj//4v//z8AAPz//4v//z8AAP3//4P//z8AAP7//4L//z8AQP///4H//z8AgP//v4D//z8A0P//f4D//38A4P//L4D//z8A8P//b5X//38A9P////////8L+P////////8v/f////////9//////////////////////////////////////v////////+//f////////9/9P////////8fkP////////8GAFRVVZX//38AAAAAAID//z8AAAAAAID//z8AAAAAAID//z8AAAAAAID//z8AAAAAAID//z8AAAAAAID//z8AAAAAAID//z8AAAAAAID//y8AAAAAAED//x8AAAAAAAD9/wsAAAAAAADk/wEAAAAAAABAFQAAAAAAAAAAAAAA","AAAAAAAAAAAAAABVVVVVVQUAAJD//////28AAPT///////8BAP3///////8CAP7///////8HAP7///////8HAP7///////8HAP////////8HAP////////8CQP///////78AQP///////y8AQP//v1VVVQEAgP//fwAAAAAAgP//v1UVAAAAgP////+/AQAAgP//////HwAAgP///////wIA0P///////x8A0P///////z8A0P///////78A4P////////8B0P////////8DwP////////8LQP////////8fAP3/b1X+//8fAKRqAQD0//8fAAAAAADQ//8fAAAAAADQ//8fAAAAAADQ//8fQP4GAADQ//8f0P9vAADw//8f9P//AgD5//8f+P//b5X///8L/P////////8H/f////////8D/P////////8B+P///////78A4P///////38AgP///////x8AAPn//////wYAAND/////fwAAAED+////CwAAAACk/v9qAAAAAAAAUBUAAAAAAAAAAAAAAAAA","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAKSqagAAAAAAgP///wIAAAAA+f///wsAAACQ/////x8AAAD0/////y8AAAD8/////z8AAAD+/////z8AAID//////y8AAOD//////w8AAPj//////wcAAP3/////rwAAAP7//78BAAAAQP///wsAAAAAgP///5caAAAA0P//////BgAA4P//////vwEA9P///////wcA9P///////x8A9P///////z8A9P///////78A9P////////8C+P////////8L+P////////8f+P////////8f/P///1b5//8f/f//bwDg//8v/P//CwDQ//8v+P//BwCA//8/9P//CwCA//9/9P//HwDQ//8/4P//fwDg//8v4P///1b6//8f0P////////8f0P////////8LgP////////8HAP7///////8DAPj///////8BAOD//////38AAID//////xsAAAD9/////wIAAADk////fwAAAAAA6f+/BgAAAAAAQFUFAAAAAAAAAAAAAAAA","AFVVVVVVVRUA0P////////8G9P////////8f/P////////8//v////////9//v////////+//v////////+//v////////+//v////////9//f////////9/9P////////8v0P////////8fAFVVVVX///8PAAAAAED///8LAAAAAID///8HAAAAAND///8CAAAAAPD///8BAAAAAPj//78AAAAAAPz//38AAAAAAP7//y8AAAAAQP///x8AAAAAgP///w8AAAAA0P///wcAAAAA8P///wMAAAAA9P///wEAAAAA/P///wAAAAAA/v//fwAAAAAA////PwAAAACA////LwAAAADQ////DwAAAADg////CwAAAAD0////AwAAAAD8////AgAAAAD9////AAAAAAD///9/AAAAAID///8/AAAAAMD///8fAAAAAOD///8PAAAAAPD///8HAAAAAPT///8DAAAAAPj///8BAAAAAPT///8AAAAAAPD//38AAAAAAND//y8AAAAAAED+/wYAAAAAAABQVQAAAAAA","AAAAAAAAAAAAAAAAAAAAAAAAAAAAQGoFAAAAAABA+f//BgAAAAD4////bwAAAED//////wEAAID//////wcAAOD//////x8AAPj//////38AAP7///////8BQP////////8CgP///6v///8CgP//bwH0//8CgP//CwDQ//8CgP//BwDQ//8CgP//CwDQ//8CgP//HwD0//8CgP///6r///8CQP////////8BAP7//////78AAPj//////z8AAOD//////x8AAOD//////wsAAPT//////y8AAP3//////38AQP////////8BwP////////8D0P//v5b+//8H0P//GwDk//8H0P//BwCA//8H0P//AgCA//8H0P//AgCA//8H0P//BwDQ//8H0P//XwD1//8H0P///6r///8H0P////////8HQP////////8BAP3//////78AAPT//////x8AAND//////wcAAED//////wEAAAD4////bwAAAABA/v+vAQAAAAAAUKoBAAAAAAAAAAAAAAAAAAAAAAAAAAAA","AAAAAAAAAAAAAAAAQFUBAAAAAACQ+v9rAAAAAAD5////GwAAAED/////fwAAAOD//////wIAAP3//////wsAQP///////y8AwP///////78A0P////////8C4P////////8H4P////////8H9P//v5b///8L+P//HwD9//8P/P//BwD0//8f/f//AwDg//8v/P//AgDQ//8v+P//BwDg//8/9P//CwD4//9/9P//b1T///8/9P////////8/9P////////8v4P////////8vgP////////8vAP7///////8vAPz///////8fAPT///////8fAND///////8fAED+//////8LAACQ//////8HAAAApNr///8CAAAAAND///8BAAAAAP3///8AAAD6/////38AAND//////y8AAPD//////wsAAPj//////wMAAPz//////wEAAPz/////fwAAAPj/////HwAAAPT/////BgAAAOD///9vAAAAAID///8GAAAAAACpqloAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACpBgD4/wLw//+A//8v/f//1///v/7//9v//3/8//9D//8f4P+/APS/AQBUAQAAAAAAAAAAAAAAAAAAAAAAAABUAADkvwHg/39A//8f/P//0///f/7//9f//3/9//+D//8f8P+/APj/AQClAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"large":["AL0AAP8BQP8BgP8CwP8D0P8H4P8L8P8P9P8f9P8v+JY//UF//QC/vgD+fQC9","qqoB//8f//9//+q//4G//+a///8///8///+//4H//0H//+b///9///8v/v8G","QKoB0P8f9P8//Ou//gG//gD+vwBovwAAvwBUvwD+/gG//Zd/+P8/4P8fQP4C","qmoA//8H//8f//p/v4C/vwD/vwD+vwD+vwD+vwD/v4C//+k///8f//8H/r8B","qqpq//+///+//6oq/wEA/1IF//8v//8///8//1YF/wEA/1YV//+//////v+/","qqpq/////////6tq/wIA/1IB//8v//8///8//1YF/wIA/wIA/wIA/wIA/gEA","QKoB0P8P9P8//Ot//gG//gD+v1B9v/S/v/S/v/S//kG//Ze/+P+/4P+/QL5q","fgC+vwC/vwC/vwC/vwC/v1W///+///+///+/v1W/vwC/vwC/vwC/vwC/fgC+","+f8v//9///9///9///9///9///9///9///9///9///9///9///9///9/+f8v","AAC+AED/AED/AED/AED/AED/AED/AED/qUH//0L//4L//9v//f9/+P8vkP8G","vgC//8C//+A///gf//4H//8B/38A/y8A/38A//8B//4H//wP//Qv/9B/voB/","vgAA/wEA/wEA/wEA/wEA/wEA/wEA/wEA/wEA/wEA/wEA/1YV//+//////v+/","vgC+/wH//0H//4L//8P//8f//9f//+v/////////////v//+f//9f779Pn28","/gG9/wP+/wf+/w/+/y/+/z/+/7/+////v/7/v/z/v/j/v/D/v9D/v8D/fkC/","QKoB4P8L+P8v/et//kG/vwD+fwD9fwD9fwD9vwD+/gC//dZ/+P8v4P8LQP8B","/v8G//8v//9//+r//0H//0H//+q///9///8f/6sB/wEA/wEA/wEA/wEA/gAA","QKoB4P8L+P8f/dY//kB/fwC+fwC+fwC+fwC+vgC//YE//P8v9P+/kP+/ABQo","qqoB//8f//9//+q//4G//4G///t///8v//8f/+ov/8E//8F//4F//4H//gC/","QKoB4P8L9P8v/Ot//UO//Ft/+P8H4P8vQP5/qdS//kG//Ze//P9/9P8fgP8G","qqqq////////qf9qAP4AAP4AAP4AAP4AAP4AAP4AAP4AAP4AAP4AAP4AAL0A","vgC+/wD//wD//wD//wD//wD//wD//wD//wD//wD//0H//te//f9/9P8fkP8G","fgC9vwD+/gC//UF//II/+MMv9NMf8OcP4PsL4P8H0P8DwP8CgP8BQP8AAL4A","Hii0L334Lr64Pr68Pf58ff99vP8+/P8v+Osv+Osv9Ncf9Ncf8NMP8MML4IIL","vQC+/kG//MN/9Nsv4P8P0P8HgP8CQP8BgP8C0P8H8P8P+Ncv/YJ//kH/vgC+","fgC9/wD//YJ/+Mcv9Osf4P8L0P8HgP8CQP8BAL4AAL4AAL4AAL4AAL4AAL4A","qKqq/f///f//qOq/AOAvAPgPAP4HQP8CwL8A4D8A+B8A/VtV/////////v+/","QKoB4P8L+P8v/et//oK//0H//0H//0H//0H//0H//oK//dd//P8/9P8fgP8C","APl/kP+//v+///+///+/vvm/APi/APi/APi/APi/APi/APi/APi/APi/APR/","QKoG4P8f+P9//ev//kP//oL/ZNC/APQ/AP0fgP8H4P8B+L9V/v///////v+/","QKoG0P8f9P9/+Ou//YO//JK/UP0/AP4vAP2/vZT//kH//Zf//P9/9P8fkP8G","ANAfAPAvAPgvAP4vQP8vwP8v4P8v9O8v/e9/////////qvq/AOAvAOAvANAf","pKoq+P9//P9//Ksa/VcA/f8L/f8v/v9//oK//kC//4G//ud//f8v9P8LkL8B","QKoB0P8L9P8//Ot//uu//v9v//8v/+t//4K//0G//oG//ud//P8v9P8LkP8B","qqqq////////qep/AOAvAPQfAPwLAP4DAP8BgP8A0H8A4C8A9B8A/AsA+AMA","QKoB4P8L+P8v/et//YJ//dd/+P8v+P8v/v9//5K//0G//9a//f9/+P8fkP8C","QKoB5P8L/P8v/us//4F//0G//4G//uu//P+//f+//+p//uYv/f8f9P8HkL8B","oP8K/f9//////v+/+P8vQFUBAAAAAAAAAAAAQFUB+P8v/v+//////f9/oP8K","+P8v/f9//v+//////////////////////////////////////v+//f9/+P8v"],"small":["wAfQC+AP8B/0L/gv/D89fC64HrQ=","/hv/f3++f73/f/+/P/x//f+//x8=","oBv4f729L/QfUB8QL/R+vfx/4Bs=","/gb/L2++H/gf+B/4H/hvvv8v/ws=","/n//v39VPwD/f/9/fwV/Vf///78=","/r///39VPwD/f/9/fxU/AD8APwA=","oBv4f729L/QfuV//L/5+/fz/4Ls=","H7gv+B/4b/n/////b/kf+C/4H7g=","/n//v/9//3//f/9//3//f/+//n8=","ALgA/AD8APwA/BX8P/y//f2/9B8=","L7gvvq8v/wv/Av8C/wuvHy9/L70=","LgA/AD8APwA/AD8APwB/Vf///78=","L/g//D/8f/2//v/////v++/73/c=","P/S/+P/0//b/++//n/8f/y/+H/w=","4Av4L369L/gf9B/0H/R+vfw/4As=","/x//v3/9P/y/v/9/vwYvAD8ALwA=","4Av8L359H7gf9B/0Lri9fvi/UGU=","/hv/f3++L/z/f/8/f34vfS+9L/g=","oBv4P729vbn8L+R/Kv1+vf1/5Bs=","/r///+VbwAfQB9AH0AfQB9AHwAc=","Lrgv+C/4L/gv+C/4L/h//f1/5Bs=","HrQvuD58PT18Lbge9B/wC+AL0Ac=","i+LP49633rfte/1/vD54LngtNB0=","Lrh9vLg+9B/gC+AL9B+8Pj68LvQ=","HrQ+vH19+C/wD+AL0AfQB9AHwAM=","/b/+/1S/QC/QD/AH+AH9Vf////8=","4Av8P76+P/wv+C/4P/x+vf1/5Bs=","kL/5v/+/rr9Av0C/QL9Av0C/QL8=","oBv8f779PvwUvoA/4Av4V/////8=","oBv4f729fb3Qf8C/Lv1+/f1/5Bs=","AC5AP9A/8D/4P/1////+vwA+AC4=","+H/9f70V/hv+f369Lvx/vf1/9Bs=","oBv4f72+/3//f3+9L/x+vf1/5Bs=","/r///1V+AD+AH9AL8Af0AvwAfQA=","5Bv9f76+fr39P/5/P71/vf5/9Bs=","5Av9L3++L7x//f2//r9/fv0v9As=","+C////6/lBYAAAAApBb+v///+C8=","/X/+v/////////////////6//X8="]};
+const calendarInks=calendarDesign.palettes.map(theme=>Object.fromEntries(
   Object.entries(theme).map(([name,hex])=>{
-    const rgb=Number.parseInt(hex.slice(1),16), r=(rgb>>19)&31, g=(rgb>>10)&63, b=(rgb>>3)&31;
-    return [name,"rgb("+[(r<<3)|(r>>2),(g<<2)|(g>>4),(b<<3)|(b>>2)].join(",")+")"];
+    const n=parseInt(hex.slice(1),16);
+    return [name,((n>>8)&0xf800)|((n>>5)&2016)|((n>>3)&31)];
   })
 ));
+const calendarFonts=Object.fromEntries(["large","small","digits"].map(key=>[key,calendarDesign[key].map(s=>atob(s))]));
 const calendarImages = [];
 const calendarDrawn = new WeakMap();
 let manualNight = false;
@@ -876,74 +814,82 @@ function calendarNight(options,date) {
 function drawCalendar(canvas, night, date, h24) {
   const number=Number(night);
   if (!calendarImages[number]) {
-    const image=new Image();
-    calendarImages[number]=image;
-    image.onload=tickCalendar;
-    image.src=night?"/calendar-night.png":"/calendar-day.png";
-  }
-  const artwork=calendarImages[number];
-  if (!artwork.complete || !artwork.naturalWidth) return;
-  const key=[night,h24,date?Math.floor(date.getTime()/60000):null].join("/");
-  if (calendarDrawn.get(canvas)===key) return;
-  calendarDrawn.set(canvas,key);
-  const ctx=canvas.getContext("2d");
-  ctx.drawImage(artwork,0,0);
-  const ink=calendarInks[number], rect=calendarDesign.rectangles;
-  function fill([x,y,w,h],color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
-  function rounded([x,y,w,h],color) {
-    for(let i=0;i<h;i++) {
-      const edge=Math.min(i,h-1-i), inset=edge===0?3:edge===1?1:0;
-      fill([x+inset,y+i,w-2*inset,1],color);
-    }
-  }
-  function glyph(rows,x,y,width,sx,sy,color) {
-    rows.forEach((row,i)=>{
-      for(let j=0;j<width;j++) if(row&(1<<(width-1-j))) fill([x+j*sx,y+i*sy,sx,sy],color);
-    });
-  }
-  function text(value,[left,top,w,h],sx,sy,color) {
-    let x=left+Math.floor((w-(value.length*6-1)*sx)/2);
-    const y=top+Math.floor((h-7*sy)/2);
-    for (const letter of value) {
-      const rows=calendarDesign.text_rows[calendarDesign.alphabet.indexOf(letter)];
-      if (rows) glyph(rows,x,y,5,sx,sy,color);
-      x+=6*sx;
-    }
-  }
-  for (const [key,color] of [["WeekdayInk",ink.Clock],["DateInk",ink.Date],
-    ["SyncInk",ink.Clock],["Digits",ink.Clock],["Meridiem",ink.Clock],
-    ["MonthHeading",ink.Header],["WeekStrip",ink.Week],["Grid",ink.Month]]) fill(rect[key],color);
-  if (!date) {
-    text("SYNCING TIME",rect.SyncInk,3,3,ink.Text);
-    text("MONTHLY CALENDAR",rect.MonthHeading,2,3,ink.Text);
-    text("WAITING FOR TIME",rect.Grid,2,2,ink.Muted);
+    calendarImages[number]="loading";
+    fetch(night?"/calendar-night.rgb565":"/calendar-day.rgb565").then(async response=>{
+      if (!response.ok) throw Error();
+      const bytes=await response.arrayBuffer();
+      if (bytes.byteLength!==320*480*2) throw Error();
+      calendarImages[number]=new Uint16Array(bytes);
+      tickCalendar();
+    }).catch(()=>setTimeout(()=>{calendarImages[number]=null;},5000));
     return;
   }
-  const day=date.getUTCDate(), month=date.getUTCMonth(), year=date.getUTCFullYear(), hour=date.getUTCHours();
-  const pad=n=>String(n).padStart(2,"0"), scale=calendarDesign.digit_scale;
-  text(calendarDesign.weekdays[date.getUTCDay()],rect.WeekdayInk,3,3,ink.Text);
-  text(pad(day)+" "+calendarDesign.months[month].slice(0,3)+" "+year,rect.DateInk,2,2,ink.Text);
-  const clock=pad(h24?hour:hour%12||12)+":"+pad(date.getUTCMinutes());
-  for (let i=0;i<clock.length;i++) {
-    const colon=clock[i]===":", rows=calendarDesign.digits[colon?10:Number(clock[i])];
-    glyph(rows,calendarDesign.digit_x[i],rect.Digits[1],colon?3:8,scale,scale,ink.Text);
-  }
-  if(!h24) text(hour<12?"AM":"PM",rect.Meridiem,2,2,ink.Muted);
-  text(calendarDesign.months[month]+" "+year,rect.MonthHeading,2,3,ink.Text);
-  const {columns,cell_width:w,cell_height:h}=calendarDesign;
-  const color=i=>i===5?ink.Saturday:i===6?ink.Sunday:ink.Text;
-  for(let i=0;i<columns;i++)
-    text("MTWTFSS"[i],[rect.Grid[0]+i*w,rect.WeekStrip[1],w,rect.WeekStrip[3]],2,2,color(i));
-  const first=(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7;
-  const days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
-  for(let n=1;n<=days;n++) {
-    const cell=first+n-1, col=cell%columns, x=rect.Grid[0]+col*w, y=rect.Grid[1]+Math.floor(cell/columns)*h;
-    if(n===day) {
-      rounded([x+1,y+1,w-2,h-2],ink.TodayEdge);
-      rounded([x+2,y+2,w-4,h-4],ink.Today);
+  if (calendarImages[number]==="loading") return;
+  const key=[night,h24,date?Math.floor(date.getTime()/60000):null].join("/");
+  if (calendarDrawn.get(canvas)===key) return;
+  const frame=calendarImages[number].slice();
+  const ink=calendarInks[number], rect=calendarDesign.rectangles;
+  function mask(bits,x,y,w,h,stride,color){
+    for(let row=0;row<h;row++) for(let col=0;col<w;col++){
+      const i=row*stride+Math.floor(col*stride/w);
+      const alpha=(bits.charCodeAt(i>>2)>>(2*(i%4)))&3;
+      if(!alpha)continue;
+      const offset=(y+row)*320+x+col, bg=frame[offset];
+      const mix=(shift,m)=>Math.floor((((bg>>shift)&m)*(3-alpha)+((color>>shift)&m)*alpha+1)/3)<<shift;
+      frame[offset]=mix(11,31)|mix(5,63)|mix(0,31);
     }
-    text(String(n),[x,y,w,h],2,2,n===day?ink.TodayText:color(col));
   }
+  function text(value,[left,top,w,h],color=ink.Text) {
+    const large=h>=17,width=large?12:8,height=large?15:10;
+    const step=Math.min(width+1,Math.floor(w/value.length));
+    let x=left+Math.floor((w-step*value.length+1)/2);
+    const y=top+Math.floor((h-height)/2);
+    for(const c of value){
+      const index=calendarDesign.alphabet.indexOf(c);
+      if(index>=0)mask(calendarFonts[large?"large":"small"][index],x+(c==="I"?step>>2:0),y,
+        c==="I"?(step-1)>>1:step-1,height,width,color);
+      x+=step;
+    }
+  }
+  if(!date){
+    text("SYNCING TIME",rect.SyncInk);
+    text("MONTHLY CALENDAR",rect.MonthHeading);
+    text("WAITING FOR TIME",rect.Grid);
+  }else{
+    const day=date.getUTCDate(), month=date.getUTCMonth(), year=date.getUTCFullYear(), hour=date.getUTCHours();
+    const pad=n=>String(n).padStart(2,"0");
+    text(calendarDesign.weekdays[date.getUTCDay()],rect.WeekdayInk);
+    text(pad(day)+" "+calendarDesign.months[month].slice(0,3)+" "+year,rect.DateInk);
+    const clock=pad(h24?hour:hour%12||12)+":"+pad(date.getUTCMinutes());
+    for(let i=0;i<5;i++) {
+      const w=i===2?14:36;
+      mask(calendarFonts.digits[i===2?10:Number(clock[i])],calendarDesign.digit_x[i],rect.Digits[1],w,46,w,ink.Text);
+    }
+    if(!h24) text(hour<12?"AM":"PM",rect.Meridiem);
+    text(calendarDesign.months[month]+" "+year,rect.MonthHeading);
+    const {columns,cell_width:w,cell_height:h}=calendarDesign;
+    for(let i=0;i<columns;i++) text("MTWTFSS"[i],[rect.Grid[0]+i*w,rect.WeekStrip[1],w,rect.WeekStrip[3]]);
+    const first=(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7;
+    const days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+    for(let n=1;n<=days;n++){
+      const cell=first+n-1,x=rect.Grid[0]+cell%columns*w,y=rect.Grid[1]+Math.floor(cell/columns)*h;
+      if(n===day)for(let i=0;i<h;i++){
+        const edge=Math.min(i,h-1-i), inset=2+(edge===0?3:edge===1?1:0);
+        frame.fill(ink.Today,(y+i)*320+x+inset,(y+i)*320+x+w-inset);
+      }
+      text(String(n),[x,y,w,h],n===day?ink.TodayText:ink.Text);
+    }
+  }
+  const ctx=canvas.getContext("2d"),data=ctx.createImageData(320,480);
+  frame.forEach((c,i)=>{
+    const r=c>>11,g=(c>>5)&63,b=c&31;
+    data.data[4*i]=(r<<3)|(r>>2);
+    data.data[4*i+1]=(g<<2)|(g>>4);
+    data.data[4*i+2]=(b<<3)|(b>>2);
+    data.data[4*i+3]=255;
+  });
+  ctx.putImageData(data,0,0);
+  calendarDrawn.set(canvas,key);
 }
 function tickCalendar() {
   if (section!=="calendar" || document.hidden) return;
@@ -1086,7 +1032,6 @@ function render(s) {
   }
   updateSaver(s.saver);
   tickCalendar();
-  showTimer(s.timer);
   if(!edited.has("time")) {
     zone=s.zone;
     $("zoneLabel").textContent=zoneName(zone);

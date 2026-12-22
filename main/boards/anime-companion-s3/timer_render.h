@@ -10,21 +10,6 @@ constexpr int kBandY = 112, kBandHeight = 60, kWidth = 320;
 constexpr size_t kBandBytes = kWidth * kBandHeight * sizeof(uint16_t);
 constexpr int kGlyphWidth = 43;
 
-// The same 6x6 flash sprite is used by LVGL and the host preview.
-constexpr int kDotSize = 6, kDotX = kWidth-10-kDotSize, kDotY = 10;
-inline constexpr auto kDot = [] {
-    std::array<uint16_t,kDotSize*kDotSize> pixels{};
-    constexpr uint16_t purple = ((0x8b >> 3) << 11) | ((0x5c >> 2) << 5) | (0xf6 >> 3);
-    for (int y=0; y<kDotSize; ++y) {
-        for (int x=0; x<kDotSize; ++x) {
-            const int dx = 2*x+1-kDotSize, dy = 2*y+1-kDotSize;
-            pixels[y*kDotSize+x] = dx*dx+dy*dy <= kDotSize*kDotSize
-                ? purple : art::background[(kDotY+y)*kWidth+kDotX+x];
-        }
-    }
-    return pixels;
-}();
-
 inline uint16_t Ink(uint16_t bg, unsigned a) {
     // Warm near-black purple from the printed digits.
     const unsigned v = 255-a;

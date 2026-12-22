@@ -6,7 +6,8 @@ import re
 from pathlib import Path
 from struct import pack
 
-from PIL import Image, ImageDraw, ImageFilter
+import base64
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "character/calendar"
@@ -14,121 +15,56 @@ WEB = ROOT / "main/boards/anime-companion-s3/web"
 DESIGN = json.loads((SOURCE / "design.json").read_text(encoding="utf-8"))
 
 
-def restore_reference():
-    # Rectify the photographed screen and soften its vertical pixel-grid pattern.
-    source = Image.open(SOURCE / "reference.png").convert("RGB").filter(ImageFilter.MedianFilter(3))
-    screen = source.transform((508, 772), Image.Transform.QUAD,
-                              (2, 7, 2, 779, 507, 779, 507, 15), Image.Resampling.BICUBIC)
-    photo = Image.new("RGB", (160, 240))
-    photo.paste(screen.crop((0, 0, 508, 620)).resize((160, 192), Image.Resampling.LANCZOS))
-    # Keep the shelf and illustration at their original aspect ratio.
-    photo.paste(screen.crop((0, 620, 508, 772)).resize((160, 48), Image.Resampling.LANCZOS), (0, 192))
-    return photo.resize((320, 480), Image.Resampling.NEAREST)
-
-
-def relight(im, night):
-    data = im.load()
-    for y in range(im.height):
-        for x in range(im.width):
-            r, g, b = data[x, y]
-            # Handle the open blue sky separately from the cool character line art.
-            sky = y < 433 and b >= 135 and b - r >= 68 and b - g >= 16 and r < 120
-            if sky:
-                if night:
-                    rgb = (17 + r // 6, 20 + g // 18, 49 + b // 10)
-                else:
-                    rgb = (r, min(255, g + 25), b)
-            elif night:
-                # Keep silhouettes and calico patches while lowering their lit values.
-                luminance = (r * 2 + g * 5 + b) // 8
-                if y < 412 and b > 180 and min(r, g, b) > 100:
-                    rgb = (20 + r // 5, 17 + g // 6, 39 + b // 4)
-                else:
-                    rgb = (13 + r * 47 // 100, 9 + g * 44 // 100,
-                           26 + b * 45 // 100 + luminance // 12)
-            else:
-                rgb = (r, g, b)
-            data[x, y] = tuple(max(0, min(255, c)) for c in rgb)
-
-
-def star(draw, x, y, color):
-    draw.rectangle((x - 4, y, x + 4, y + 1), fill=color)
-    draw.rectangle((x, y - 4, x + 1, y + 4), fill=color)
-
-
-def sprite(draw, x, y, rows, colors, scale=2):
-    for row, line in enumerate(rows):
-        for col, char in enumerate(line):
-            if char in colors:
-                xx, yy = x + col * scale, y + row * scale
-                draw.rectangle((xx, yy, xx + scale - 1, yy + scale - 1), fill=colors[char])
-
-
-FLOWER = (".PP.PP.", "PPPPPPP", ".PPYPP.", "PPYYYPP", ".PPYPP.", "..PPP..")
-HEART = (".PP.PP.", "PPPPPPP", "PPPPPPP", ".PPPPP.", "..PPP..", "...P...")
-MOON = ("....YYY..", "..YYY....", ".YYY.....", "YYY......", "YYY......",
-        "YYYY.....", ".YYYY...Y", "..YYYYYYY", "....YYY..")
-
-
 def artwork(night):
-    im = restore_reference()
-    relight(im, night)
+    with Image.open(SOURCE / ("night.png" if night else "day.png")) as source:
+        im = source.convert("RGB").resize((320,480), Image.Resampling.LANCZOS)
+    # Only blank the printed fields. Leave the flowers and rounded panel ends intact.
     draw = ImageDraw.Draw(im)
-    pal = DESIGN["palettes"][int(night)]
-    rects = DESIGN["rectangles"]
-
-    # Patch the old photographed card edges before drawing the clean cards.
-    for key in ("Clock", "Month"):
-        x, y, w, h = rects[key]
-        for top in (y - 1, y + h - 4):
-            for edge, sample in ((x - 1, x - 3), (x + w - 4, x + w + 3)):
-                column = im.crop((sample, top, sample + 1, top + 6))
-                im.paste(column.resize((6, 6), Image.Resampling.NEAREST), (edge, top))
-
-    # New inset trims follow the original frame and leave the foreground intact.
-    frame, liner = ("#574080", "#a780b9") if night else ("#9053b7", "#e9b9f3")
-    for x in (1, 316):
-        draw.rectangle((x, 0, x + 2, 479), fill=frame)
-    draw.rectangle((4, 5, 5, 467), fill=liner)
-    draw.rectangle((314, 5, 315, 467), fill=liner)
-    draw.rectangle((51, 0, 319, 2), fill=frame)
-    draw.rectangle((55, 4, 313, 5), fill=liner)
-    shelf, shelf_light = ("#503252", "#8265a0") if night else ("#b771ac", "#f3b2d5")
-    draw.rectangle((6, 468, 313, 470), fill=shelf_light)
-    draw.rectangle((6, 471, 313, 475), fill=shelf)
-    draw.rectangle((0, 477, 319, 479), fill=frame)
-    draw.rectangle((4, 473, 315, 474), fill=liner)
-    for x, y in ((214, 419), (210, 435), (207, 450)):
-        sprite(draw, x, y, (".P.P.", "PPPPP", ".PPP.", "..P.."),
-               {"P": "#d2a8bf" if night else "#ffddf2"}, scale=1)
-
-    if night:
-        sprite(draw, 291, 13, MOON, {"Y": "#fff0bd"})
-        for x, y in ((11, 199), (25, 365), (18, 271), (301, 156), (307, 233), (303, 308), (251, 11)):
-            star(draw, x, y, pal["Sparkle"])
-    else:
-        for x, y in ((20, 196), (304, 164), (300, 343), (213, 12)):
-            star(draw, x, y, pal["Sparkle"])
-    for x, y in ((14, 37), (5, 114), (19, 373), (297, 372)):
-        sprite(draw, x, y, FLOWER, {"P": pal["Flower"], "Y": "#f9d075" if not night else "#c8a96c"})
-
-    def box(rect):
-        x, y, w, h = rect
-        return x, y, x + w - 1, y + h - 1
-
-    for key in ("Clock", "Month"):
-        x, y, w, h = rects[key]
-        draw.rounded_rectangle(box((x+2, y+2, w, h)), 5, fill=pal["Outline"])
-        draw.rounded_rectangle(box(rects[key]), 6, fill=pal["Rim"], outline=pal["Outline"], width=2)
-        draw.rounded_rectangle(box((x+4, y+4, w-8, h-8)), 3, fill=pal[key], outline=pal["High"])
-
-    draw.rounded_rectangle(box((73, 150, 176, 26)), 5, fill=pal["Date"])
-    draw.rounded_rectangle(box((47, 203, 233, 27)), 3, fill=pal["Header"])
-    draw.rectangle(box(rects["WeekStrip"]), fill=pal["Week"])
-    for x in (53, 258):
-        sprite(draw, x, 44, FLOWER, {"P": pal["Flower"], "Y": "#e9b965"})
-        sprite(draw, x, 157, HEART, {"P": pal["Flower"]})
+    palette = DESIGN["palettes"][int(night)]
+    for name, field in (("WeekdayInk","Clock"), ("Digits","Clock"), ("Meridiem","Clock"),
+                        ("DateInk","Date"), ("MonthHeading","Header"),
+                        ("WeekStrip","Week"), ("Grid","Month")):
+        x,y,w,h = DESIGN["rectangles"][name]
+        draw.rectangle((x,y,x+w-1,y+h-1),fill=palette[field])
+    draw.rectangle((59,275,282,276), fill=palette["Month"])
     return im
+
+
+def packed(mask):
+    # Four coverage levels in two bits per pixel, shared with the browser.
+    values = [(v+42)//85 for v in mask.tobytes()]
+    data = bytes(sum(v << (2*i) for i,v in enumerate(values[j:j+4]))
+                 for j in range(0,len(values),4))
+    return base64.b64encode(data).decode()
+
+
+def fonts():
+    font = ImageFont.load_default(size=64)
+    def letter(c, size):
+        im = Image.new("L",(112,112))
+        if c != " ":
+            ImageDraw.Draw(im).text((10,4),c,font=font,fill=255,stroke_width=4)
+            im = im.crop(im.getbbox())
+        return packed(im.resize(size,Image.Resampling.LANCZOS))
+
+    # Use the rounded timer numerals for missing clock glyphs.
+    from pack_timer import glyph, SOURCE as timer_png
+    with Image.open(timer_png) as original:
+        timer = original.convert("RGB").resize((320,480),Image.Resampling.LANCZOS)
+    with Image.open(SOURCE / "day.png") as source:
+        src = source.convert("L")
+    boxes = {0:(273,167,391,314),2:(393,167,501,314),3:(556,167,665,314),
+             7:(665,167,775,314),10:(508,167,550,314)}
+    digits = []
+    for i in range(11):
+        if i in boxes:
+            im = src.crop(boxes[i]).point(lambda v:max(0,min(255,(245-v)*255/215)))
+        else:
+            im = Image.frombytes("L",(43,60),bytes(glyph(i,timer)))
+        digits.append(packed(im.resize((14 if i==10 else 36,46),Image.Resampling.LANCZOS)))
+    DESIGN["digits"] = digits
+    for key, size in (("large",(12,15)), ("small",(8,10))):
+        DESIGN[key] = [letter(c,size) for c in DESIGN["alphabet"]]
 
 
 def encode(im):
@@ -152,7 +88,7 @@ def header():
     ]
     for name, rect in d["rectangles"].items():
         out.append(f'inline constexpr Rect k{name}{{{", ".join(map(str, rect))}}};')
-    for name, key in (("DigitScale", "digit_scale"), ("Columns", "columns"), ("Rows", "rows"),
+    for name, key in (("Columns", "columns"), ("Rows", "rows"),
                       ("CellWidth", "cell_width"), ("CellHeight", "cell_height")):
         out.append(f"inline constexpr int k{name} = {d[key]};")
     out += [
@@ -165,10 +101,10 @@ def header():
     for field, key in (("Weekdays", "weekdays"), ("Months", "months")):
         out.append(f"inline constexpr const char* k{field}[] = " +
                    "{" + ", ".join(json.dumps(item) for item in d[key]) + "};")
-    for field, key in (("Glyphs", "text_rows"), ("BigGlyphs", "digits")):
-        rows = d[key]
-        out.append(f"inline constexpr uint8_t k{field}[][{len(rows[0])}] = {{")
-        out += ["    {" + ", ".join(map(str, row)) + "}," for row in rows]
+    for key in ("large","small","digits"):
+        rows = [base64.b64decode(s) for s in d[key]]
+        out.append(f"inline constexpr uint8_t k{key.title()}Mask[][{len(rows[0])}] = {{")
+        out += ["    {" + ",".join(map(str,row)) + "}," for row in rows]
         out.append("};")
     out += ["}  // namespace aura::calendar", ""]
     return "\n".join(out)
@@ -178,19 +114,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if not args.check:
+        fonts()
+        (SOURCE / "design.json").write_text(json.dumps(DESIGN,indent=2)+"\n", encoding="ascii", newline="\n")
     for theme in ("day", "night"):
         payload, preview = encode(artwork(theme == "night"))
-        path = WEB / f"calendar-{theme}.png"
-        packed = path.with_suffix(".rgb565")
+        path = WEB / f"calendar-{theme}.rgb565"
         if args.check:
-            with Image.open(path) as actual:
-                if actual.size != preview.size or actual.convert("RGB").tobytes() != preview.tobytes():
-                    raise ValueError(f"{path.name} differs from the source artwork")
-            if packed.read_bytes() != payload:
-                raise ValueError(f"{packed.name} differs from the TFT artwork")
+            if path.read_bytes()!=payload:
+                raise ValueError(f"{path.name} differs from source artwork")
         else:
-            preview.save(path, optimize=True)
-            packed.write_bytes(payload)
+            path.write_bytes(payload)
 
     portal = WEB / "portal.html"
     current = portal.read_text(encoding="utf-8")

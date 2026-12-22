@@ -1,4 +1,5 @@
 #include "calendar_render.h"
+#include "calendar_petals.h"
 #include <cassert>
 #include <vector>
 
@@ -40,6 +41,27 @@ int main() {
     static_assert(!DateChanged(morning, morning) && !ClockChanged(morning, morning));
 
     static_assert(DayRect(41).y + DayRect(41).h <= kMonth.y + kMonth.h - 8);
+    {
+        std::vector<uint16_t> frame(kWidth*kHeight);
+        for (int i=0;i<kWidth*kHeight;++i) frame[i]=uint16_t(i);
+        const auto original=frame;
+        Petals petals;
+        for(int t=0;t<60000;t+=83){
+            auto check=[](Rect r) {
+                assert(r.w<=10 && r.h<=10 && r.y>=0 && r.x>=0 &&
+                       r.x+r.w<=320 && r.y+r.h<=480);
+                assert(r.x+r.w<=47 || r.x>=292);
+            };
+            petals.Step(frame.data(),t,check);
+            assert(frame!=original);
+            if(t%7==0) {
+                petals.Restore(frame.data(),check);
+                assert(frame==original);
+            }
+        }
+        petals.Restore(frame.data(),[](Rect){});
+        assert(frame==original);
+    }
     for (bool night : {false, true}) {
         std::vector<uint16_t> frame(kWidth * kHeight, 0x1234);
         DrawClock(frame.data(), morning, {}, night);

@@ -18,3 +18,11 @@ with tempfile.TemporaryDirectory() as directory:
         with Image.open(Path(directory) / f"{name}.ppm") as image:
             assert image.size == (320, 480)
             image.save(png, optimize=True)
+
+    # Host preview only. No animation files are included in firmware.
+    frames = []
+    for i in range(96):
+        with Image.open(Path(directory) / f"petals-{i}.ppm") as image:
+            frames.append(image.copy())
+    frames[0].save(target / "calendar-petals.webp", lossless=True, save_all=True,
+                   append_images=frames[1:], duration=83, loop=0)

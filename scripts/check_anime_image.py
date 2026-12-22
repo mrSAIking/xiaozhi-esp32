@@ -109,8 +109,7 @@ def check(build, table):
         if data in executable:
             raise ValueError("Calendar artwork was embedded in the application")
         print(f"- Verified {key}: {len(data):,} bytes in assets partition")
-    for name in ("aura_auron.webp", "aura_purple.webp", "aura_orb.webp", "project-aura-logo.png",
-                 "calendar-day.png", "calendar-night.png"):
+    for name in ("aura_auron.webp", "aura_purple.webp", "aura_orb.webp", "project-aura-logo.png"):
         path = web / name
         data = path.read_bytes()
         key = f"web-{hashlib.sha256(data).hexdigest()[:16]}{path.suffix}"
