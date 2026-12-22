@@ -96,6 +96,10 @@ def check(build, table):
     if b"_binary_companion_pixels_bin_start" in linkmap:
         raise ValueError("Retired Classic bank is still linked")
     web = root.parent / "main/boards/anime-companion-s3/web"
+    alarm = (web.parent / "wake/timer.pcm").read_bytes()
+    if entries["timer.pcm"][0] != alarm or alarm in executable:
+        raise ValueError("Timer PCM must appear in the assets partition only")
+    print(f"- Timer completion PCM: {len(alarm):,} bytes, SHA256 {hashlib.sha256(alarm).hexdigest()}")
     for name in ("aura_portal.html.gz", "aura_zones.json.gz"):
         data = (web / name).read_bytes()
         if data not in executable:

@@ -210,7 +210,7 @@ int main(){
         assert(app.state==kDeviceStateListening && app.audio_service_.processor);
         app.EndAuraConversation();
         now+=1021*kSecond;
-        assert(app.audio_service_.wake && timer.TryAlarm(now,true,2)==Alarm::None);
+        assert(app.audio_service_.wake && timer.TryAlarm(now,true,[]{return true;})==Alarm::None);
         for(auto cmd:{"Set a timer for 61 minutes","Show my timer","Cancel timer"}){
             app.HandleToggleChatEvent();
             assert(app.HandleAuraDisplayTranscript(cmd));

@@ -174,11 +174,7 @@ void PollAlarm(bool standby) {
     if (!standby)
         audio.StopTimerChime();
     const bool ready = standby && audio.IsPlaybackIdle() && audio.SpeakerDrained();
-    switch (timer.TryAlarm(now, ready, AlarmDuration())) {
-        case Alarm::Chime: audio.QueueTimerChime(); break;
-        case Alarm::Stop: audio.StopTimerChime(); break;
-        default: break;
-    }
+    timer.TryAlarm(now, ready, [&audio] { return audio.QueueTimerChime(); });
 }
 
 bool Animate() { return (preferences.load() & kAnimating) != 0; }

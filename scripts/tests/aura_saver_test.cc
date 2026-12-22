@@ -34,5 +34,5 @@ int main() {
     controller.Wake();
     assert(controller.Read(2 * kSecond).view == View::Ai);
     assert(controller.Read(2 * kSecond).remaining == 0);
-    assert(controller.TryAlarm(60 * kSecond, true, 5) == Alarm::None);
+    assert(controller.TryAlarm(60 * kSecond, true,[]{return true;}) == Alarm::None);
 }

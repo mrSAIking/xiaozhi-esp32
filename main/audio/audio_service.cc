@@ -4,6 +4,7 @@
 #include "voice_policy.h"
 #include "aura_music.h"
 #include "aura_reference.h"
+#include "assets.h"
 #endif
 #include <esp_log.h>
 #include <algorithm>
@@ -896,27 +897,22 @@ void AudioService::StopTimerChime() {
 }
 
 void AudioService::OutputTimerChime(uint32_t generation) {
-    // A gentle two-note chime at the board's native 24 kHz rate. Use the same
-    // output task, volume ramp, DMA descriptors and AEC reference as speech.
-    constexpr int kRate = 24000;
-    constexpr int16_t sine[] = {0, 624, 1225, 1778, 2263, 2661, 2956, 3139,
-        3200, 3139, 2956, 2661, 2263, 1778, 1225, 624,
-        0, -624, -1225, -1778, -2263, -2661, -2956, -3139,
-        -3200, -3139, -2956, -2661, -2263, -1778, -1225, -624};
-    if (codec_->output_sample_rate() != kRate)
+    // Native mono PCM16LE. Never hold the asset mapping lock across an I2S
+    // write. Check cancellation every 10 ms, including after a mapping wait.
+    constexpr size_t bytes = 80248;
+    if (codec_->output_sample_rate() != 24000)
         return;
-    std::array<int16_t, kRate / 100> pcm;
-    for (int chunk = 0; chunk < 23 && timer_chime_generation_ == generation; ++chunk) {
-        const bool high = chunk >= 11;
-        const int index = high ? chunk - 11 : chunk;
-        const int length = high ? 12 : 8;
-        const unsigned step = (high ? 880u : 660u) * 65536 / kRate;
-        for (int i = 0; i < int(pcm.size()); ++i) {
-            const int sample = index * int(pcm.size()) + i;
-            const int fade = std::clamp(std::min(sample, length * int(pcm.size()) - sample - 1), 0, 240);
-            pcm[i] = sine[(unsigned(sample) * step >> 11) & 31] * fade / 240;
+    std::array<int16_t, 240> pcm;
+    for (size_t offset = 0; offset < bytes && timer_chime_generation_ == generation;) {
+        const size_t n = std::min(sizeof(pcm), bytes - offset);
+        if (!Assets::GetInstance().CopyAssetRange("timer.pcm", bytes, offset, pcm.data(), n)) {
+            ESP_LOGW(TAG, "Timer audio missing or invalid, check generated_assets.bin");
+            return;
         }
-        codec_->OutputSamples(pcm.data(), pcm.size());
+        if (timer_chime_generation_ != generation)
+            return;
+        codec_->OutputSamples(pcm.data(), n / sizeof(int16_t));
+        offset += n;
     }
 }
 void AudioService::OwnMusicOutput(bool own){

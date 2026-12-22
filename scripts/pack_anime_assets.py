@@ -106,6 +106,11 @@ def pack(source, output):
 
 def pack_web(source, output):
     extra = output / "extra"
+    # Offline timer sound shares the assets partition, never a web route.
+    alarm = (source.parent / "wake/timer.pcm").read_bytes()
+    if len(alarm) != 80248:
+        raise ValueError("Invalid 24 kHz timer PCM length")
+    (extra / "timer.pcm").write_bytes(alarm)
     files = {"aura_auron.webp": "image/webp", "aura_purple.webp": "image/webp",
              "aura_orb.webp": "image/webp", "project-aura-logo.png": "image/png"}
     for old in extra.glob("web-*"):

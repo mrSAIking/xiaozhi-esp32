@@ -8,7 +8,6 @@ constexpr int64_t kSecond = 1000000;
 constexpr int kMaxDuration = 3600;
 constexpr int kDefaultAlarm = 2;
 constexpr int kMaxAlarm = 30;
-constexpr int64_t kChimeMicros = 230000;
 
 enum class Phase { Inactive, Running, Paused, Completed, Cancelled };
 enum class View { Ai, Calendar, Timer };
@@ -36,7 +35,7 @@ public:
         original_ = seconds;
         paused_us_ = 0;
         deadline_ = now + seconds * kSecond;
-        alarm_end_ = next_chime_ = 0;
+        alarm_queued_ = false;
         ++sequence_;
         return true;
     }
@@ -100,20 +99,19 @@ public:
         return true;
     }
 
-    Alarm TryAlarm(int64_t now, bool ready, int duration) {
+    // The caller holds the timer lock and checks both the playback queue and
+    // speaker drain. A rejected submission can be retried, an accepted one cannot.
+    template<class Queue>
+    Alarm TryAlarm(int64_t now, bool drained, Queue queue) {
         Advance(now);
-        if (phase_ != Phase::Completed)
+        if (phase_ != Phase::Completed || !drained)
             return Alarm::None;
-        if (alarm_end_ && now >= alarm_end_) {
+        if (alarm_queued_) {
             Finish(Phase::Inactive);
             return Alarm::Stop;
         }
-        if (!ready || now < next_chime_ || (alarm_end_ && alarm_end_ - now < kChimeMicros))
-            return Alarm::None;
-        if (!alarm_end_)
-            alarm_end_ = now + duration * kSecond;
-        next_chime_ = now + kSecond;
-        return Alarm::Chime;
+        alarm_queued_ = queue();
+        return alarm_queued_ ? Alarm::Chime : Alarm::None;
     }
 
 private:
@@ -127,13 +125,15 @@ private:
             view_ = last_normal_ = previous_;
         phase_ = next;
         original_ = 0;
-        paused_us_ = deadline_ = alarm_end_ = next_chime_ = 0;
+        paused_us_ = deadline_ = 0;
+        alarm_queued_ = false;
     }
 
     Phase phase_ = Phase::Inactive;
     View view_ = View::Ai, last_normal_ = View::Ai, previous_ = View::Ai;
     int original_ = 0;
-    int64_t paused_us_ = 0, deadline_ = 0, alarm_end_ = 0, next_chime_ = 0;
+    int64_t paused_us_ = 0, deadline_ = 0;
+    bool alarm_queued_ = false;
     uint32_t sequence_ = 0;
 };
 
