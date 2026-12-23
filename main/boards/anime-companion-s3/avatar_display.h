@@ -3,6 +3,7 @@
 #include <atomic>
 #include <mutex>
 #include "aura_ui.h"
+#include "music_disc.h"
 #include "aura_orb.h"
 #include "avatar_pose.h"
 #include "purple_compositor.h"
@@ -73,11 +74,11 @@ private:
     unsigned orb_frames_ = 0;
     int orb_cpu_us_ = 0, orb_spi_us_ = 0;
     std::atomic<uint32_t> orb_word_{0};
-    lv_obj_t *player_=nullptr,*title_=nullptr,*artist_=nullptr,*progress_=nullptr,*times_=nullptr,*player_state_=nullptr,*flare_[2]{};
-    lv_image_dsc_t disc_{};
-    int64_t player_next_=0, player_start_us_=0;
-    int player_cost_=0;
-    float disc_angle_=0;
+    lv_obj_t *player_ = nullptr, *player_image_ = nullptr;
+    music::ui::PlayerRenderer player_ui_;
+    int64_t player_next_ = 0, player_start_us_ = 0, player_stats_ms_ = 0;
+    int player_cost_ = 0, player_cpu_us_ = 0;
+    unsigned player_frames_ = 0;
     void UpdateOverlays(int64_t ms, unsigned color, bool active);
     void Patch(const avatar::Rect& rect, int offset);
     avatar::CharacterRequest RequestedCharacter() const;

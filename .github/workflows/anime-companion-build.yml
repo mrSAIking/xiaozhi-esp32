@@ -66,7 +66,7 @@ jobs:
             scripts/aura_orb_preview.cc main/boards/anime-companion-s3/aura_orb.cc -o /tmp/orb-preview
           python scripts/aura_orb_preview.py /tmp/orb-preview previews
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/music_disc_preview.cc -o /tmp/music-disc
-          /tmp/music-disc /tmp/music.rgb565
+          /tmp/music-disc character/music/player.bin /tmp/music.rgb565
           python scripts/music_player_preview.py /tmp/music.rgb565 previews
       - uses: actions/upload-artifact@v4
         if: matrix.spi_mhz == 10
@@ -75,7 +75,7 @@ jobs:
           path: |
             previews/*.gif
             !previews/orb-*.gif
-            previews/music-player-preview.png
+            previews/music-player-*.png
             previews/timer-alarm.wav
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

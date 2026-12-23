@@ -262,7 +262,7 @@ void Network(bool on) {
 View Player() {
     std::lock_guard lock(mu);
     return {selected.title, selected.artist, state, selected.duration,
-            speaker_claimed ? audio().MusicTimeMs() : position};
+            speaker_claimed ? audio().MusicTimeMs() : position, play_id};
 }
 cJSON* Status() {
     std::lock_guard lock(mu);

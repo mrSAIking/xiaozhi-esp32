@@ -7,6 +7,7 @@ struct View {
     std::string title, artist, state;
     int duration = 0;
     unsigned ms = 0;
+    uint32_t id = 0;
 };
 extern std::atomic<bool> active, speaker_claimed;
 bool Stop();

@@ -17,6 +17,9 @@ const char* music::Stream(const std::string& target, AudioService&, const std::a
     assert(target.ends_with("/main/zoro.mp3") && !cancel);
     ++streams;
     update("Playing");
+    auto view = music::Player();
+    assert(view.title=="Zoro" && view.artist=="Unknown" && view.duration==281);
+    assert(view.state=="Playing" && view.id==music::PlaybackId());
     return nullptr;
 }
 
@@ -69,7 +72,16 @@ int main() {
     play.overrides.emplace("song",Property("song",0,std::string("001")));
     assert(std::get<bool>(tools.at("self.music.play")(play)));
     runWorker();
-    assert(streams == 1);
+    assert(streams == 1 && !music::active && !music::speaker_claimed);
+    assert(music::Player().state=="Completed");
+    for(int i=0;i<5;++i) {
+        assert(std::get<bool>(tools.at("self.music.play")(play)));
+        unsigned id=music::PlaybackId();
+        assert(id && music::Stop() && !music::active);
+        assert(!music::StopPlayback(id));
+        runWorker();
+        assert(!music::speaker_claimed);
+    }
 
     for(int cycle=0; cycle<2; ++cycle) {
         music::Network(false);
