@@ -36,9 +36,22 @@ int main() {
     assert(t.TryAlarm(start+61*kSecond,true,submit)==Alarm::Chime);
     assert(t.TryAlarm(start+61*kSecond+1,false,submit)==Alarm::None);
     assert(t.TryAlarm(start+62*kSecond,false,submit)==Alarm::None);
-    assert(t.TryAlarm(start+63*kSecond,true,submit)==Alarm::Stop);
+    // Queue drain alone cannot end the screen. Only this alarm's speaker tail can.
+    assert(t.TryAlarm(start+63*kSecond,true,submit)==Alarm::None);
+    assert(Visible(t.Read(start+63*kSecond),true,true)==View::Timer);
+    assert(!t.CompleteAlarm(99) && t.CompleteAlarm(1) && !t.CompleteAlarm(1));
     assert(t.TryAlarm(start+64*kSecond,true,submit)==Alarm::None && queued==1);
-    assert(t.Read(start+64*kSecond).view==View::Calendar);
+    assert(t.Read(start+64*kSecond).view==View::Ai);
+    assert(t.Read(start+64*kSecond).state==Phase::Inactive);
+    assert(t.Start(60,0));
+    assert(t.TryAlarm(60*kSecond,true,[]{return 8u;})==Alarm::Chime);
+    assert(t.Start(60,61*kSecond) && !t.CompleteAlarm(8));
+    assert(t.TryAlarm(121*kSecond,true,[]{return 9u;})==Alarm::Chime);
+    assert(!t.CompleteAlarm(8) && t.CompleteAlarm(9));
+    assert(t.Start(60,0));
+    for (int retry=0;retry<3;retry++)
+        t.TryAlarm((60+retry)*kSecond,true,[]{return 0u;});
+    assert(t.Read(63*kSecond).state==Phase::Inactive && t.Read(63*kSecond).view==View::Ai);
     assert(t.Start(120,0) && t.Pause(1) && t.Cancel(2));
     assert(!t.Resume(3) && !t.SetView(View::Timer,3));
     assert(t.Start(60,0) && t.Dismiss(60*kSecond) && !t.Dismiss(61*kSecond));

@@ -28,14 +28,13 @@ public:
     bool Start(int seconds, int64_t now) {
         if (seconds < 60 || seconds > kMaxDuration || seconds % 60 != 0)
             return false;
-        if (view_ != View::Timer)
-            previous_ = last_normal_;
         view_ = View::Timer;
         phase_ = Phase::Running;
         original_ = seconds;
         paused_us_ = 0;
         deadline_ = now + seconds * kSecond;
-        alarm_queued_ = false;
+        alarm_token_ = 0;
+        queue_failures_ = 0;
         ++sequence_;
         return true;
     }
@@ -51,10 +50,6 @@ public:
         Advance(now);
         if (view == View::Timer && phase_ != Phase::Running && phase_ != Phase::Paused && phase_ != Phase::Completed)
             return false;
-        if (view == View::Timer && view_ != View::Timer)
-            previous_ = last_normal_;
-        if (view != View::Timer)
-            last_normal_ = view;
         view_ = view;
         return true;
     }
@@ -63,7 +58,7 @@ public:
         // Wake takes precedence over a pending alarm. Paused timers remain resumable.
         if (phase_ == Phase::Running || phase_ == Phase::Completed)
             Finish(Phase::Cancelled);
-        view_ = last_normal_ = View::Ai;
+        view_ = View::Ai;
     }
 
     bool Pause(int64_t now) {
@@ -87,7 +82,6 @@ public:
         if (phase_ != Phase::Running && phase_ != Phase::Paused && phase_ != Phase::Completed)
             return false;
         Finish(Phase::Cancelled);
-        view_ = last_normal_ = View::Ai;
         return true;
     }
 
@@ -104,14 +98,22 @@ public:
     template<class Queue>
     Alarm TryAlarm(int64_t now, bool drained, Queue queue) {
         Advance(now);
-        if (phase_ != Phase::Completed || !drained)
+        if (phase_ != Phase::Completed || !drained || alarm_token_)
             return Alarm::None;
-        if (alarm_queued_) {
-            Finish(Phase::Inactive);
-            return Alarm::Stop;
-        }
-        alarm_queued_ = queue();
-        return alarm_queued_ ? Alarm::Chime : Alarm::None;
+        alarm_token_ = queue();
+        if (alarm_token_) return Alarm::Chime;
+        // Retry transient queue rejection, but never strand a failed alarm at zero.
+        if (++queue_failures_ < 3) return Alarm::None;
+        Finish(Phase::Inactive);
+        return Alarm::Stop;
+    }
+
+    uint32_t AlarmToken() const { return alarm_token_; }
+
+    bool CompleteAlarm(uint32_t token) {
+        if (!token || token != alarm_token_ || phase_ != Phase::Completed) return false;
+        Finish(Phase::Inactive);
+        return true;
     }
 
 private:
@@ -121,19 +123,20 @@ private:
     }
 
     void Finish(Phase next) {
-        if (view_ == View::Timer)
-            view_ = last_normal_ = previous_;
+        view_ = View::Ai;
         phase_ = next;
         original_ = 0;
         paused_us_ = deadline_ = 0;
-        alarm_queued_ = false;
+        alarm_token_ = 0;
+        queue_failures_ = 0;
     }
 
     Phase phase_ = Phase::Inactive;
-    View view_ = View::Ai, last_normal_ = View::Ai, previous_ = View::Ai;
+    View view_ = View::Ai;
     int original_ = 0;
     int64_t paused_us_ = 0, deadline_ = 0;
-    bool alarm_queued_ = false;
+    uint32_t alarm_token_ = 0;
+    unsigned queue_failures_ = 0;
     uint32_t sequence_ = 0;
 };
 

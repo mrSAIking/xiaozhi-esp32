@@ -12,6 +12,10 @@ protected:
     std::mutex data_if_mutex_;
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     int32_t previous_gain_ = 0;
+    int WritePcm(const int16_t* data, int samples, bool alarm);
+    int OutputSamples(const int16_t* data, int samples) override {
+        return WritePcm(data, samples, true);
+    }
 #endif
 
     virtual int Write(const int16_t* data, int samples) override;

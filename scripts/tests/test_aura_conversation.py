@@ -72,7 +72,8 @@ namespace music { bool Stop(){return false;} }
 namespace aura::timer {
     bool Dismiss(){return timer.Dismiss(now);}
     bool CancelRunning(){
-        if (timer.Read(now).state!=Phase::Running) return false;
+        const auto phase=timer.Read(now).state;
+        if (phase!=Phase::Running && phase!=Phase::Completed) return false;
         timer.Wake();
         return true;
     }
@@ -219,6 +220,17 @@ int main(){
         }
         assert(timer.Read(now).state==Phase::Cancelled);
         app.audio_service_.idle=app.audio_service_.drained=true;
+        for(bool boot : {true,false}){
+            assert(timer.Start(60,now));
+            now+=60*kSecond;
+            assert(timer.TryAlarm(now,true,[]{return 42u;})==Alarm::Chime);
+            if(boot){board.boot_.down();board.boot_.click();}
+            else {app.BeginWakeWordInvoke("Hey Kira");drain();}
+            assert(!timer.CompleteAlarm(42) && timer.Read(now).view==View::Ai);
+            assert(app.state==kDeviceStateListening && Board::GetInstance().visual==visual);
+            app.EndAuraConversation();
+            assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
+        }
         app.audio_service_.available=false;app.HandleToggleChatEvent();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
         app.link.can_open=false;app.BeginWakeWordInvoke("Hey Kira");

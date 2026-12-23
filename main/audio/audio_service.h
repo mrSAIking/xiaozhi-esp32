@@ -146,7 +146,8 @@ public:
     void OwnMusicOutput(bool own);
     bool QueueMusic(std::vector<int16_t>&& pcm);
     uint32_t MusicTimeMs();
-    bool QueueTimerChime();
+    uint32_t QueueTimerChime();
+    bool TimerChimeDrained(uint32_t token);
     void StopTimerChime();
 #endif
 #if CONFIG_AUDIO_PLAYBACK_METER
@@ -221,6 +222,7 @@ private:
     OrbInputMeter orb_input_;
     bool music_owned_ = false;
     std::atomic<uint32_t> timer_chime_generation_{1};
+    int64_t timer_chime_end_us_ = 0;  // Protected by audio_queue_mutex_
     void OutputTimerChime(uint32_t generation);
     uint32_t music_reported_ms_ = 0;
     uint64_t music_samples_ = 0;

@@ -396,6 +396,10 @@ void AudioService::AudioOutputTask() {
         }
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        // This task is the sole writer. Snapshot only this alarm's accepted PCM,
+        // before publishing queue drain or starting a subsequent sound.
+        if (task.timer_chime && task.timer_chime == timer_chime_generation_)
+            timer_chime_end_us_ = aura_ref::DrainDeadlineUs();
         if (task.music_generation && task.music_generation==playback_generation_ && music_owned_) {music_samples_+=task.pcm.size();music_write_us_=esp_timer_get_time();}
 #endif
         output_in_flight_ = false;
@@ -870,17 +874,27 @@ bool AudioService::IsPlaybackIdle() {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 bool AudioService::SpeakerDrained() { return aura_ref::Drained(); }
 
-bool AudioService::QueueTimerChime() {
+bool AudioService::TimerChimeDrained(uint32_t token) {
+    std::lock_guard lock(audio_queue_mutex_);
+    // A reset, stop or music takeover invalidates the queued output.
+    return token != timer_chime_generation_ ||
+           (timer_chime_end_us_ && esp_timer_get_time() >= timer_chime_end_us_);
+}
+
+uint32_t AudioService::QueueTimerChime() {
     std::lock_guard lock(audio_queue_mutex_);
     if (service_stopped_ || music_owned_ || !IsPlaybackDrainedLocked())
-        return false;
+        return 0;
+    if (++timer_chime_generation_ == 0) ++timer_chime_generation_;
+    const uint32_t token = timer_chime_generation_.load();
+    timer_chime_end_us_ = 0;
     AudioTask task{};
     task.type = kAudioTaskTypeDecodeToPlaybackQueue;
-    task.timer_chime = timer_chime_generation_.load();
+    task.timer_chime = token;
     audio_playback_queue_.push_back(std::move(task));
     playback_drained_notified_ = false;
     audio_queue_cv_.notify_all();
-    return true;
+    return token;
 }
 
 void AudioService::StopTimerChime() {
@@ -914,7 +928,10 @@ void AudioService::OutputTimerChime(uint32_t generation) {
             pcm[i] = aura::AlarmSample(offset + i);
         if (timer_chime_generation_ != generation)
             return;
-        codec_->OutputSamples(pcm.data(), pcm.size());
+        if (codec_->OutputSamples(pcm.data(), pcm.size()) != int(pcm.size())) {
+            ESP_LOGW(TAG, "Timer output stopped after a short I2S write");
+            return;
+        }
     }
 }
 void AudioService::OwnMusicOutput(bool own){

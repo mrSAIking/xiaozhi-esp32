@@ -128,8 +128,17 @@ bool Resume() {
     return timer.Resume(esp_timer_get_time());
 }
 
+// Called under the timer lock. A queue-drained event can precede the last
+// DMA samples. LVGL rechecks the same token on its existing 10 ms tick.
+static void FinishDrainedAlarm() {
+    const auto token = timer.AlarmToken();
+    if (token && Audio().TimerChimeDrained(token))
+        timer.CompleteAlarm(token);
+}
+
 Snapshot Status() {
     std::lock_guard lock(mutex);
+    FinishDrainedAlarm();
     return timer.Read(esp_timer_get_time());
 }
 
@@ -149,7 +158,8 @@ void OnWake() {
 bool CancelRunning() {
     std::lock_guard lock(mutex);
     const auto now = esp_timer_get_time();
-    if (timer.Read(now).state != Phase::Running) return false;
+    const auto phase = timer.Read(now).state;
+    if (phase != Phase::Running && phase != Phase::Completed) return false;
     timer.Wake();
     Audio().StopTimerChime();
     return true;
@@ -171,8 +181,11 @@ void PollAlarm(bool standby) {
     if (timer.Read(now).state != Phase::Completed)
         return;
     auto& audio = Audio();
-    if (!standby)
-        audio.StopTimerChime();
+    if (timer.AlarmToken()) {
+        if (!standby) audio.StopTimerChime();
+        FinishDrainedAlarm();
+        return;
+    }
     const bool ready = standby && audio.IsPlaybackIdle() && audio.SpeakerDrained();
     timer.TryAlarm(now, ready, [&audio] { return audio.QueueTimerChime(); });
 }

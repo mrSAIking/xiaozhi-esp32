@@ -31,6 +31,12 @@ void Commit(const int32_t* pcm, size_t n, int output_rate) {
     end_frame = first + n;
     if (ring) ring->append(first, pcm, n);
 }
+// Snapshot the committed sample boundary before any later audio can extend it.
+// Round up to match Drained(), including the final active DMA descriptor.
+int64_t DrainDeadlineUs() {
+    std::lock_guard lock(mutex);
+    return ((end_frame + AUDIO_CODEC_DMA_FRAME_NUM) * 1000000 + rate - 1) / rate;
+}
 bool Drained() {
     std::lock_guard lock(mutex);
     return now_frame() >= end_frame + AUDIO_CODEC_DMA_FRAME_NUM;

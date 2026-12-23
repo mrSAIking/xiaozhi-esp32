@@ -219,7 +219,14 @@ NoAudioCodecSimplex::NoAudioCodecSimplex(int input_sample_rate, int output_sampl
     ESP_LOGI(TAG, "Simplex channels created");
 }
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 int NoAudioCodec::Write(const int16_t* data, int samples) {
+    return WritePcm(data, samples, false);
+}
+int NoAudioCodec::WritePcm(const int16_t* data, int samples, bool alarm) {
+#else
+int NoAudioCodec::Write(const int16_t* data, int samples) {
+#endif
     std::lock_guard<std::mutex> lock(data_if_mutex_);
     std::vector<int32_t> buffer(samples);
 
@@ -251,11 +258,15 @@ int NoAudioCodec::Write(const int16_t* data, int samples) {
     while (offset < buffer.size()) {
         const auto frames = std::min<size_t>(AUDIO_CODEC_DMA_FRAME_NUM, buffer.size() - offset);
         size_t bytes = 0;
-        ESP_ERROR_CHECK(i2s_channel_write(tx_handle_, buffer.data() + offset, frames * sizeof(int32_t),
-                                         &bytes, portMAX_DELAY));
-        if (bytes == 0) break;
+        // Only the timer uses a bounded write. Keep normal speech/music unchanged.
+        const auto result = i2s_channel_write(tx_handle_, buffer.data() + offset,
+                                              frames * sizeof(int32_t), &bytes,
+                                              alarm ? 200 : portMAX_DELAY);
+        if (!alarm) ESP_ERROR_CHECK(result);
+        if (bytes < sizeof(int32_t)) break;
         aura_ref::Commit(buffer.data() + offset, bytes / sizeof(int32_t), output_sample_rate_);
         offset += bytes / sizeof(int32_t);
+        if (result != ESP_OK) break;
     }
     return offset;
 #else
