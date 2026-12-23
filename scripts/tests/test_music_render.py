@@ -64,3 +64,20 @@ class MusicRender(unittest.TestCase):
         self.assertIn('audio_service_.EnableVoiceProcessing(true)', app)
         self.assertIn('kListeningModeAutoStop', app)
         self.assertIn('audio.IsAudioProcessorRunning()', (BOARD / 'avatar_display.cc').read_text())
+
+    def test_disc_and_volume_refresh_are_independent(self):
+        src = (BOARD / 'avatar_display.cc').read_text()
+        tick = src.split('void AvatarDisplay::PlayerTick(')[1]
+        self.assertLess(tick.index('output_volume()'), tick.index('ms < player_next_'))
+        self.assertIn('player_ui_.UpdateVolume(', tick)
+        self.assertIn('player_spi_us_', src)
+        self.assertIn('player_interval_min_', src)
+
+    def test_disc_prepared_before_band_publication(self):
+        src = (BOARD / 'music_disc.h').read_text()
+        draw = src.split('bool Draw(')[1]
+        self.assertNotIn('dirty(Left,Top,Disc,Disc)', draw)
+        self.assertLess(draw.index('Rotate(f,data,phase_ms_)'), draw.index('DiscBands(dirty)'))
+        rotate = src.split('inline void Rotate(')[1].split('inline int Progress')[0]
+        self.assertNotIn('fill_n', rotate)
+        self.assertNotIn('memset', rotate)

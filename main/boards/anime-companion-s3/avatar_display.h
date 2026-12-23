@@ -78,6 +78,9 @@ private:
     music::ui::PlayerRenderer player_ui_;
     int64_t player_retry_ms_ = 0, player_next_ = 0, player_start_us_ = 0, player_stats_ms_ = 0;
     int player_cost_ = 0, player_cpu_us_ = 0;
+    int player_spi_us_ = 0, player_convert_us_ = 0, player_refresh_ms_ = 0;
+    int64_t player_last_us_ = 0;
+    int player_interval_min_ = 0, player_interval_max_ = 0;
     unsigned player_frames_ = 0;
     bool player_disc_pending_ = false;
     void UpdateOverlays(int64_t ms, unsigned color, bool active);

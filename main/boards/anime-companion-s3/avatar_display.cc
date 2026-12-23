@@ -70,6 +70,10 @@ AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
             ESP_ERROR_CHECK(buffer && buffer->data == pixels ? ESP_OK : ESP_ERR_INVALID_STATE);
             const auto began=esp_timer_get_time();
             avatar->panel_driver_.Flush(*area, pixels, buffer->header.stride, buffer->data_size);
+            if (avatar->player_disc_pending_) {
+                avatar->player_spi_us_ += avatar->panel_driver_.LastSpiUs();
+                avatar->player_convert_us_ += avatar->panel_driver_.LastConvertUs();
+            }
             if (avatar->purple_published_) {
                 auto& perf=avatar->purple_perf_;
                 perf.flushed+=lv_area_get_width(area)*lv_area_get_height(area);
@@ -448,12 +452,21 @@ void AvatarDisplay::RefreshComplete() {
     if(player_start_us_){
         // A full player open and small text changes are not disc benchmarks.
         if (player_disc_pending_) {
-            player_cost_ = int((now - player_start_us_) / 1000);
+            player_refresh_ms_ = int((now - player_start_us_) / 1000);
+            player_cost_ = music::ui::PlayerRenderer::FilterCost(player_cost_, player_refresh_ms_);
+            player_next_ = std::max<int64_t>(now / 1000 + 10, player_start_us_ / 1000 +
+                music::ui::PlayerRenderer::Interval(player_cost_));
+            if (player_last_us_) {
+                const int gap = int((now - player_last_us_) / 1000);
+                if (!player_interval_min_ || gap < player_interval_min_) player_interval_min_ = gap;
+                player_interval_max_ = std::max(player_interval_max_, gap);
+            }
+            player_last_us_ = now;
             ++player_frames_;
             player_disc_pending_ = false;
-            if (player_cost_ >= 550) {
+            if (player_refresh_ms_ >= 550) {
                 player_retry_ms_ = now / 1000 + 1000;
-                ESP_LOGW("AuraPlayer", "Disc refresh %d ms, backing off 1 s", player_cost_);
+                ESP_LOGW("AuraPlayer", "Disc refresh %d ms, backing off 1 s", player_refresh_ms_);
             }
         }
         player_start_us_=0;
@@ -651,6 +664,8 @@ void AvatarDisplay::Tick() {
         player_disc_pending_ = false;
         player_retry_ms_ = player_next_ = player_start_us_ = player_stats_ms_ = 0;
         player_cost_ = player_cpu_us_ = player_frames_ = 0;
+        player_last_us_ = player_interval_min_ = player_interval_max_ = 0;
+        player_spi_us_ = player_convert_us_ = player_refresh_ms_ = 0;
     }
     if (startup_state_ != state) {
         startup_state_ = state;
@@ -969,7 +984,21 @@ bool AvatarDisplay::OrbTick(int64_t now, orb::Signals signals) {
 }
 
 void AvatarDisplay::PlayerTick(int64_t ms) {
-    if (ms < player_next_ || player_start_us_) return;
+    if (player_start_us_) return;
+    const auto volume = Board::GetInstance().GetAudioCodec()->output_volume();
+    auto invalidate = [&](int x, int y, int w, int h) {
+        const lv_area_t area{x, y, x + w - 1, y + h - 1};
+        lv_obj_invalidate_area(player_image_, &area);
+    };
+    if (ms < player_next_) {
+        if (player_) {
+            player_ui_.UpdateVolume(frame_, player_pixels, volume, [&](int x, int y, int w, int h) {
+                player_start_us_ = esp_timer_get_time();
+                invalidate(x, y, w, h);
+            });
+        }
+        return;
+    }
     // Characters and Orb have released their working sets. Reuse the screen
     // surface and descriptor, with no allocation of a second disc or frame.
     if (!player_) {
@@ -997,28 +1026,33 @@ void AvatarDisplay::PlayerTick(int64_t ms) {
     auto psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     const auto start = esp_timer_get_time();
     bool changed = false;
-    const auto volume = Board::GetInstance().GetAudioCodec()->output_volume();
     const char* fallback = internal < 16384 ? "internal heap" : psram < 65536 ? "PSRAM" :
                            ms < player_retry_ms_ ? "slow refresh" : nullptr;
     player_ui_.Draw(frame_, player_pixels, song, volume, ms, !fallback,
         [&](int x, int y, int w, int h) {
-            const lv_area_t area{x, y, x+w-1, y+h-1};
-            if (w == music::ui::Disc && h == music::ui::Disc)
+            if (y >= music::ui::Top && y + h <= music::ui::Top + music::ui::Disc)
                 player_disc_pending_ = true;
-            lv_obj_invalidate_area(player_image_, &area);
+            invalidate(x, y, w, h);
             changed = true;
         });
     if (lv_screen_active() != player_) lv_screen_load(player_);
-    if (player_disc_pending_)
+    if (player_disc_pending_) {
         player_cpu_us_ = int(esp_timer_get_time() - start);
+    } else if (player_ui_.Frozen()) {
+        player_last_us_ = 0;
+    }
     if (changed) player_start_us_ = start;
     player_next_ = ms + music::ui::PlayerRenderer::Interval(player_cost_);
     if (ms - player_stats_ms_ >= 5000) {
-        ESP_LOGI("AuraPlayer", "Disc %.1f fps, CPU %d us, render+flush %d ms, internal %u, PSRAM %u, %s %u ms, hold=%s",
-                 player_frames_*1000.0/(ms-player_stats_ms_), player_cpu_us_, player_cost_,
+        ESP_LOGI("AuraPlayer", "Disc %.1f fps, interval %d..%d ms, prep %d us, convert %d us, SPI %d us, "
+                 "refresh %d ms, internal %u, PSRAM %u, %s %u ms, hold=%s",
+                 player_frames_*1000.0/(ms-player_stats_ms_), player_interval_min_, player_interval_max_,
+                 player_cpu_us_, player_convert_us_, player_spi_us_, player_refresh_ms_,
                  unsigned(internal), unsigned(psram), song.state.c_str(), unsigned(song.ms),
                  fallback ? fallback : player_ui_.Frozen() ? "playback" : "none");
         player_frames_ = 0;
+        player_interval_min_ = player_interval_max_ = 0;
         player_stats_ms_ = ms;
     }
+    if (player_disc_pending_) player_spi_us_ = player_convert_us_ = 0;
 }

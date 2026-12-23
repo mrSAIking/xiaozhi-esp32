@@ -186,6 +186,23 @@ inline void Bar(uint16_t* f,int length) {
     }
 }
 
+// Horizontal bounds of the 208-pixel active circle, rounded out to
+// whole pixels. Each band fits both the LVGL strip and the DMA buffer.
+// Publish in scan order after Rotate has finished the entire frame.
+template<class Dirty>
+inline void DiscBands(Dirty dirty) {
+    struct Band { int16_t y, rows, width; };
+    static constexpr Band bands[] = {
+        {1, 5, 60}, {6, 7, 96}, {13, 10, 126}, {23, 12, 152},
+        {35, 14, 174}, {49, 16, 192}, {65, 20, 204}, {85, 20, 208},
+    };
+    for (int i = 0; i < 16; ++i) {
+        const auto& band = bands[i < 8 ? i : 15 - i];
+        int y = i < 8 ? band.y : Disc - band.y - band.rows;
+        dirty(Left + (Disc - band.width) / 2, Top + y, band.width, band.rows);
+    }
+}
+
 class PlayerRenderer {
     uint32_t track_=0, last_position_=0;
     int seconds_=-1, progress_=-1, volume_=-1;
@@ -196,7 +213,31 @@ class PlayerRenderer {
 public:
     void Reset(){*this={};}
     bool Frozen() const {return frozen_;}
-    static int Interval(int cost_ms) {return std::clamp(cost_ms+35,140,450);}
+    // Use completed disc refreshes only. Smooth scheduling jitter and
+    // leave two LVGL ticks free at the nominal cadence.
+    static int FilterCost(int previous, int sample) {
+        return previous ? (3 * previous + sample + 2) / 4 : sample;
+    }
+    static int Interval(int cost_ms) {
+        return std::clamp(((cost_ms + 29) / 10) * 10, 120, 450);
+    }
+
+    template<class Dirty>
+    void UpdateVolume(uint16_t* f, const uint8_t* data, int volume, Dirty dirty) {
+        volume = std::clamp(volume, 0, 100);
+        if (volume_ == volume) return;
+        volume_ = volume;
+        constexpr int left = 258;
+        for (int row = 392; row < 416; ++row)
+            std::fill_n(f + row * Width + left, Width - left, Background);
+        char text[8];
+        std::snprintf(text, sizeof(text), "%d%%", volume);
+        Font medium(data, 3);
+        // Keep the existing alignment except when 100% would cross the icon.
+        int x = std::max(left, 294 - medium.Text(nullptr, text));
+        medium.Text(f, text, x, 408, 0xffff, Width - x);
+        dirty(left, 392, Width - left, 24);
+    }
 
     template<class View,class Dirty>
     bool Draw(uint16_t* f,const uint8_t* data,const View& song,int volume,
@@ -218,13 +259,18 @@ public:
                            (song.state=="Buffering" && last_position_>0);
         // Only advance on played samples. Drop time spent under pressure
         // rather than jumping to a different angle when rendering resumes.
+        const bool resuming = frozen_;
         frozen_=!headroom || stalled || !moving;
         bool rotated=first || (advanced && !frozen_);
         if (rotated) {
             if (first) phase_ms_=moving ? song.ms%20000 : 0;
-            else phase_ms_=(phase_ms_+std::min<uint32_t>(550, song.ms - last_position_))%20000;
+            else {
+                const uint32_t step = std::min<uint32_t>(resuming ? 120 : 450,
+                                                         song.ms - last_position_);
+                phase_ms_ = (phase_ms_ + step) % 20000;
+            }
             Rotate(f,data,phase_ms_);
-            if (!first) dirty(Left,Top,Disc,Disc);
+            if (!first) DiscBands(dirty);
         }
         last_position_=song.ms;
         int pos=Progress(song.ms,song.duration);
@@ -258,12 +304,9 @@ public:
             clear(44,392,170,24);
             medium.Text(f,status_,46,408,RGB(0xe1a0ff),165);
         }
-        if(volume_!=volume) {
-            volume_=volume;
-            clear(258,392,62,24);
-            std::snprintf(buf,sizeof(buf),"%d%%",volume);
-            medium.Text(f,buf,294-medium.Text(nullptr,buf),408,0xffff,60);
-        }
+        UpdateVolume(f, data, volume, [&](int x, int y, int w, int h) {
+            if (!first) dirty(x, y, w, h);
+        });
         if(first) dirty(0,0,320,480);
         return rotated;
     }

@@ -2,6 +2,7 @@
 #include "music_disc.h"
 #include <cassert>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <vector>
 using namespace music::ui;
@@ -24,10 +25,22 @@ int main(int argc,char** argv) {
     PlayerRenderer render;
     Song song{"Evening test","Project Aura","Playing",8,2000,1};
     int full=0,disc=0,regions=0;
+    int pixels=0;
+    std::vector<unsigned char> covered(Disc*Disc);
+    auto prepared=buffer;
     auto dirty=[&](int x,int y,int w,int h){
         assert(x>=0 && y>=0 && x+w<=320 && y+h<=480);
         if(w==320) ++full;
-        if(w==210) ++disc;
+        if (pixels>=0 && y>=Top && y<Top+Disc) {
+            assert(x>=Left && x+w<=Left+Disc && y+h<=Top+Disc && w*h<=5120);
+            for (int row=Top;row<Top+Disc;row++)
+                assert(std::equal(frame+row*Width+Left,frame+row*Width+Left+Disc,
+                                  prepared.data()+1+row*Width+Left));
+            ++disc;
+            pixels+=w*h;
+            for(int j=y;j<y+h;j++) for(int i=x;i<x+w;i++)
+                assert(++covered[(j-Top)*Disc+i-Left]==1);
+        }
         ++regions;
     };
     auto draw=[&](int now,bool ram=true){
@@ -35,6 +48,12 @@ int main(int argc,char** argv) {
     };
     assert(Progress(2000,8)==67 && Progress(0,0)==0 && Progress(9500,8)==270);
     assert(PlayerRenderer::Interval(200)>PlayerRenderer::Interval(60));
+    int cost=95;
+    for(int i=0;i<100;i++) {
+        cost=PlayerRenderer::FilterCost(cost, i%2 ? 99 : 91);
+        assert(PlayerRenderer::Interval(cost)==120);
+    }
+    assert(PlayerRenderer::Interval(800)==450);
     Font title(assets,0);
     assert(title.Text(nullptr,"AV") < title.Text(nullptr,"A")+title.Text(nullptr,"V"));
     assert(title.Text(nullptr,"…")>0 && title.Text(nullptr,"é")>0);
@@ -44,7 +63,41 @@ int main(int argc,char** argv) {
     auto original=buffer;
     assert(!draw(10) && full==1 && disc==0 && buffer==original);
     song.ms=2100;
-    assert(draw(100) && full==1 && disc==1);
+    prepared=buffer;
+    Rotate(prepared.data()+1,assets,song.ms);
+    assert(draw(100) && full==1 && disc<=16 && pixels<=36000);
+    for(int y=0;y<Disc;y++) for(int x=0;x<Disc;x++){
+        int dx=2*x-209,dy=2*y-209;
+        if(dx*dx+dy*dy<=208*208) assert(covered[y*Disc+x]);
+        else assert(frame[(Top+y)*Width+Left+x]==original[1+(Top+y)*Width+Left+x]);
+    }
+    std::cout<<"CD pixels "<<pixels<<", strips "<<disc<<", wire us "<<pixels*2.4<<"\n";
+    pixels=-1;
+    // Incremental changes must exactly match a freshly opened player at every
+    // level, including the former stale leading digit after 100 -> 99.
+    auto reference=buffer;
+    auto check_volume=[&](int level) {
+        PlayerRenderer fresh;
+        fresh.Draw(reference.data()+1,assets,song,level,100,true,[](int,int,int,int){});
+        int writes=0;
+        auto changed=[&](int x,int y,int w,int h){
+            ++writes;
+            assert(x==258 && y==392 && w==62 && h==24);
+        };
+        render.UpdateVolume(frame,assets,level,changed);
+        assert(buffer==reference && writes==1);
+        render.UpdateVolume(frame,assets,level,changed);
+        assert(writes==1);
+        for(int y=392;y<416;y++)
+            assert(std::equal(frame+y*Width+231,frame+y*Width+258,
+                              original.data()+1+y*Width+231));
+    };
+    for(int v=0;v<=100;++v) check_volume(v);
+    for(int v=99;v>=0;--v) check_volume(v);
+    check_volume(100);
+    check_volume(0);
+    check_volume(45);
+    std::cout<<"Volume 0..100..0 and 100 -> 0 passed\n";
     song.state="Paused";
     assert(!draw(200));
     regions=0;
@@ -62,6 +115,11 @@ int main(int argc,char** argv) {
     assert(!draw(1600,false) && render.Frozen());
     song.ms=3600;
     assert(draw(3300) && !render.Frozen());
+    // A late callback after buffering cannot skip 1.3 seconds of rotation.
+    Rotate(prepared.data()+1,assets,2220);
+    for(int y=Top;y<Top+Disc;y++)
+        assert(std::equal(frame+y*Width+Left,frame+y*Width+Left+Disc,
+                          prepared.data()+1+y*Width+Left));
     render.Reset();
     assert(draw(0) && !render.Frozen());
     for (int j=0;j<2;++j){
