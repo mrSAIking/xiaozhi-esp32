@@ -8,7 +8,9 @@ using namespace music::ui;
 struct Song {
     std::string title,artist,state;
     int duration;
-    unsigned ms,id;
+    // Exercise different integer types for SDK clock values and literals.
+    unsigned long ms;
+    unsigned id;
 };
 
 int main(int argc,char** argv) {

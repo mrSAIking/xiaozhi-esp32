@@ -222,7 +222,7 @@ public:
         bool rotated=first || (advanced && !frozen_);
         if (rotated) {
             if (first) phase_ms_=moving ? song.ms%20000 : 0;
-            else phase_ms_=(phase_ms_+std::min(550u,song.ms-last_position_))%20000;
+            else phase_ms_=(phase_ms_+std::min<uint32_t>(550, song.ms - last_position_))%20000;
             Rotate(f,data,phase_ms_);
             if (!first) dirty(Left,Top,Disc,Disc);
         }
