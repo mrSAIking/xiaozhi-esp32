@@ -1827,7 +1827,35 @@ void Application::PlayAuraLocalReply() {
     finish_voice_turn_ = true;
 }
 
+void Application::ListenAfterMusic() {
+    // Main loop only. Use the normal auto-stop session without a wake prompt
+    // or the timer cancellation that accompanies a physical wake.
+    if (music::active || GetDeviceState() != kDeviceStateIdle || !protocol_ ||
+        !audio_service_.IsPlaybackIdle() || !audio_service_.SpeakerDrained()) return;
+    ResetAuraDisplayAction();
+    aura::timer::Select(aura::timer::View::Ai);
+    play_popup_on_listening_ = false;
+    if (!protocol_->IsAudioChannelOpened()) {
+        if (!SetDeviceState(kDeviceStateConnecting)) return;
+        ContinueOpenAudioChannel(GetDefaultListeningMode());
+    } else {
+        SetListeningMode(GetDefaultListeningMode());
+    }
+    // Same 30-second follow-up window as a request for missing timer details.
+    if (GetDeviceState() == kDeviceStateListening)
+        music_silence_until_ = esp_timer_get_time() + 30000000;
+}
+
 void Application::PollAuraReply() {
+    if (music_silence_until_) {
+        if (GetDeviceState() != kDeviceStateListening || IsVoiceDetected())
+            music_silence_until_ = 0;
+        else if (esp_timer_get_time() >= music_silence_until_) {
+            music_silence_until_ = 0;
+            EndAuraConversation();
+            return;
+        }
+    }
     if (!finish_voice_turn_) return;
     if (GetDeviceState() != kDeviceStateSpeaking) {
         finish_voice_turn_ = false;

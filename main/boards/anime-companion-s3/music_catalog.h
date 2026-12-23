@@ -103,7 +103,7 @@ inline bool matches(const Song& s, const std::string& folded) {
            fold(s.artist).find(folded) != std::string::npos;
 }
 inline cJSON* page(const std::vector<Song>& songs, const std::string& query, int offset,
-                   int limit) {
+                   int limit, bool titles_only = false) {
     auto j = cJSON_CreateObject(), arr = cJSON_AddArrayToObject(j, "songs");
     auto pattern = fold(query);
     int total = 0;
@@ -115,8 +115,10 @@ inline cJSON* page(const std::vector<Song>& songs, const std::string& query, int
                 auto row = cJSON_CreateObject();
                 cJSON_AddStringToObject(row, "id", t.id.c_str());
                 cJSON_AddStringToObject(row, "title", t.title.c_str());
-                cJSON_AddStringToObject(row, "artist", t.artist.c_str());
-                cJSON_AddNumberToObject(row, "duration", t.duration);
+                if (!titles_only) {
+                    cJSON_AddStringToObject(row, "artist", t.artist.c_str());
+                    cJSON_AddNumberToObject(row, "duration", t.duration);
+                }
                 cJSON_AddItemToArray(arr, row);
             }
             ++total;

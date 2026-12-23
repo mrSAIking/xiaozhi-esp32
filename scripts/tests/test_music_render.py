@@ -34,3 +34,33 @@ class MusicRender(unittest.TestCase):
         source = (BOARD / 'aura_music.cc').read_text()
         self.assertIn('audio().MusicTimeMs()', source)
         self.assertIn('play_id', source.split('View Player()')[1].split('}')[0])
+
+    def test_logo_matte(self):
+        import struct
+        data = (ROOT / 'character/music/player.bin').read_bytes()
+        offset = struct.unpack_from('<I', data, 12)[0]
+        tile = struct.unpack_from('<6348H', data, offset)
+        self.assertEqual(tile[0], 0x0822)
+        from PIL import Image
+        with Image.open(BOARD / 'web/project-aura-logo.png') as logo:
+            rgba = logo.resize((138, 46), Image.Resampling.LANCZOS)
+        matte = Image.new('RGBA', rgba.size, (10, 6, 18, 255))
+        expected = Image.alpha_composite(matte, rgba).convert('RGB')
+        self.assertEqual(tile, tuple((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
+                                     for r, g, b in zip(*[c.tobytes() for c in expected.split()])))
+
+    def test_temporary_pressure_can_recover(self):
+        source = (BOARD / 'music_disc.h').read_text()
+        self.assertNotIn('if (!headroom) frozen_=true', source)
+        self.assertNotIn('++stalls_', source)
+
+    def test_music_listening_path(self):
+        worker = (BOARD / 'aura_music.cc').read_text()
+        app = (ROOT / 'main/application.cc').read_text()
+        self.assertIn('audio().SpeakerDrained()', worker)
+        self.assertIn('app.ListenAfterMusic()', worker)
+        handoff = app.split('void Application::ListenAfterMusic()')[1].split('\n}')[0]
+        self.assertIn('ContinueOpenAudioChannel(GetDefaultListeningMode())', handoff)
+        self.assertIn('audio_service_.EnableVoiceProcessing(true)', app)
+        self.assertIn('kListeningModeAutoStop', app)
+        self.assertIn('audio.IsAudioProcessorRunning()', (BOARD / 'avatar_display.cc').read_text())

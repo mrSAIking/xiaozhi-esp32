@@ -143,6 +143,7 @@ public:
      */
     void ResetProtocol();
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    void ListenAfterMusic();
     void PrepareMusic(bool interrupted = false);
     bool PrepareForWifiSettings();  // application task only
     void ShowAuraDisplayFromDashboard();
@@ -189,6 +190,7 @@ private:
     std::atomic<uint32_t> orb_wake_ms_{0}, orb_transcript_ms_{0};
     bool finish_voice_turn_ = false;  // Main loop owns conversation transitions.
     voice::DisplayAction aura_display_action_{};
+    int64_t music_silence_until_ = 0;
     int64_t aura_display_action_expires_ = 0;
     int activation_retry_tick_ = 0;
     void PollActivationRetry();

@@ -29,7 +29,9 @@ enum { kDeviceStateIdle, kDeviceStateSpeaking, kDeviceStateListening, kDeviceSta
 struct AudioService {
     unsigned MusicTimeMs() { return 0; }
     void OwnMusicOutput(bool) {}
+    int drains=0;
     bool IsPlaybackIdle() { return true; }
+    bool SpeakerDrained() { return ++drains>2; }
     void EnableWakeWordDetection(bool) {}
 };
 struct Application {
@@ -37,7 +39,10 @@ struct Application {
     static Application& GetInstance(){ static Application a;return a; }
     AudioService& GetAudioService(){ return audio; }
     int GetDeviceState(){return kDeviceStateIdle;}
-    void Schedule(std::function<void()>) {}
+    int listens=0;
+    std::function<void()> scheduled;
+    void Schedule(std::function<void()> fn) { scheduled=std::move(fn); }
+    void ListenAfterMusic() { ++listens; }
     void PrepareMusic() {}
 };
 using nvs_handle_t = int;

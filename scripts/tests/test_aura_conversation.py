@@ -68,7 +68,7 @@ namespace aura::timer {
     bool Cancel(){return timer.Cancel(now);}
     void OnWake(){timer.Wake();}
 }
-namespace music { bool Stop(){return false;} }
+namespace music { bool active=false; bool Stop(){return false;} }
 namespace aura::timer {
     bool Dismiss(){return timer.Dismiss(now);}
     bool CancelRunning(){
@@ -81,6 +81,9 @@ namespace aura::timer {
 struct Application {
     static inline Application* current=nullptr;
     static Application& GetInstance(){return *current;}
+    int64_t music_silence_until_=0;
+    bool IsVoiceDetected(){return false;}
+    void ListenAfterMusic();
     void ToggleChatState(){HandleToggleChatEvent();}
     DeviceState state=kDeviceStateIdle;
     Audio audio_service_; Protocol link,*protocol_=&link;
@@ -122,6 +125,7 @@ struct Application {
 namespace Lang::Sounds {const int OGG_POPUP=1;}
 """
         for signature in (
+            "void Application::ListenAfterMusic()",
             "void Application::HandleToggleChatEvent()",
             "void Application::ContinueOpenAudioChannel(",
             "void Application::BeginWakeWordInvoke(",
@@ -231,6 +235,15 @@ int main(){
             app.EndAuraConversation();
             assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
         }
+        app.audio_service_.idle=app.audio_service_.drained=true;
+        int starts=app.link.starts;
+        app.ListenAfterMusic();
+        app.ListenAfterMusic();
+        assert(app.state==kDeviceStateListening && app.audio_service_.processor);
+        assert(app.link.starts==starts+1 && Board::GetInstance().visual==visual);
+        now+=31000000;
+        app.PollAuraReply();
+        assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
         app.audio_service_.available=false;app.HandleToggleChatEvent();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
         app.link.can_open=false;app.BeginWakeWordInvoke("Hey Kira");

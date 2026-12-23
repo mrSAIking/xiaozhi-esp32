@@ -446,7 +446,16 @@ void AvatarDisplay::RefreshComplete() {
         }
     }
     if(player_start_us_){
-        player_cost_=int((esp_timer_get_time()-player_start_us_)/1000);
+        // A full player open and small text changes are not disc benchmarks.
+        if (player_disc_pending_) {
+            player_cost_ = int((now - player_start_us_) / 1000);
+            ++player_frames_;
+            player_disc_pending_ = false;
+            if (player_cost_ >= 550) {
+                player_retry_ms_ = now / 1000 + 1000;
+                ESP_LOGW("AuraPlayer", "Disc refresh %d ms, backing off 1 s", player_cost_);
+            }
+        }
         player_start_us_=0;
     }
     if (orb_pending_us_) {
@@ -639,7 +648,8 @@ void AvatarDisplay::Tick() {
         lv_obj_delete(player_);
         player_ = player_image_ = nullptr;
         player_ui_.Reset();
-        player_next_ = player_start_us_ = player_stats_ms_ = 0;
+        player_disc_pending_ = false;
+        player_retry_ms_ = player_next_ = player_start_us_ = player_stats_ms_ = 0;
         player_cost_ = player_cpu_us_ = player_frames_ = 0;
     }
     if (startup_state_ != state) {
@@ -988,24 +998,26 @@ void AvatarDisplay::PlayerTick(int64_t ms) {
     const auto start = esp_timer_get_time();
     bool changed = false;
     const auto volume = Board::GetInstance().GetAudioCodec()->output_volume();
-    bool rotated = player_ui_.Draw(frame_, player_pixels, song, volume, ms,
-        internal >= 16384 && psram >= 65536 && player_cost_ < 550,
+    const char* fallback = internal < 16384 ? "internal heap" : psram < 65536 ? "PSRAM" :
+                           ms < player_retry_ms_ ? "slow refresh" : nullptr;
+    player_ui_.Draw(frame_, player_pixels, song, volume, ms, !fallback,
         [&](int x, int y, int w, int h) {
             const lv_area_t area{x, y, x+w-1, y+h-1};
+            if (w == music::ui::Disc && h == music::ui::Disc)
+                player_disc_pending_ = true;
             lv_obj_invalidate_area(player_image_, &area);
             changed = true;
         });
     if (lv_screen_active() != player_) lv_screen_load(player_);
-    if (rotated) {
+    if (player_disc_pending_)
         player_cpu_us_ = int(esp_timer_get_time() - start);
-        ++player_frames_;
-    }
     if (changed) player_start_us_ = start;
     player_next_ = ms + music::ui::PlayerRenderer::Interval(player_cost_);
     if (ms - player_stats_ms_ >= 5000) {
-        ESP_LOGI("AuraPlayer", "%.1f fps, CPU %d us, render+flush %d ms, internal %u, PSRAM %u, static %d",
+        ESP_LOGI("AuraPlayer", "Disc %.1f fps, CPU %d us, render+flush %d ms, internal %u, PSRAM %u, %s %u ms, hold=%s",
                  player_frames_*1000.0/(ms-player_stats_ms_), player_cpu_us_, player_cost_,
-                 unsigned(internal), unsigned(psram), int(player_ui_.Frozen()));
+                 unsigned(internal), unsigned(psram), song.state.c_str(), unsigned(song.ms),
+                 fallback ? fallback : player_ui_.Frozen() ? "playback" : "none");
         player_frames_ = 0;
         player_stats_ms_ = ms;
     }

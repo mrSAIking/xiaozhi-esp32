@@ -49,11 +49,17 @@ int main(int argc,char** argv) {
     assert(!draw(1000) && !regions);
     song.state="Buffering";
     assert(!draw(1300));
+    auto buffering=buffer;
+    song.ms+=50;
+    assert(!draw(1500));
+    for (int y=Top;y<Top+Disc;y++)
+        assert(std::equal(frame+y*Width+Left,frame+y*Width+Left+Disc,
+                          buffering.data()+1+y*Width+Left));
     song.state="Playing";
     song.ms=2300;
     assert(!draw(1600,false) && render.Frozen());
     song.ms=3600;
-    assert(!draw(3300));
+    assert(draw(3300) && !render.Frozen());
     render.Reset();
     assert(draw(0) && !render.Frozen());
     for (int j=0;j<2;++j){
@@ -61,7 +67,7 @@ int main(int argc,char** argv) {
         song.ms+=100;
         draw(600+j*700);
     }
-    assert(render.Frozen());
+    assert(!render.Frozen());
     for(int i=0;i<32;++i){
         render.Reset();
         song.id++;
@@ -89,7 +95,7 @@ int main(int argc,char** argv) {
     draw(500); save();
     song={"Evening test","Project Aura","Playing",75,20000,102};
     draw(0);save(); // Aligned reference pose
-    song={"Zoro","Unknown","Playing",281,0,103};
+    song={"Zoro","WUYS & KIT","Playing",282,0,103};
     for(unsigned ms=0;ms<20000;ms+=200) {
         song.ms=ms;
         assert(draw(ms));

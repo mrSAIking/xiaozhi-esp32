@@ -5,7 +5,7 @@
 
 static constexpr const char* url = "https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
 unsigned requests = 0, streams = 0;
-bool fail_tls = true;
+bool fail_tls = true, fail_stream = false;
 const char* music::Manifest(const std::string& target, std::string& bytes, const std::atomic<bool>& cancel) {
     ++requests;
     assert(target == url && !cancel);
@@ -16,6 +16,7 @@ const char* music::Manifest(const std::string& target, std::string& bytes, const
 const char* music::Stream(const std::string& target, AudioService&, const std::atomic<bool>& cancel, Update update) {
     assert(target.ends_with("/main/zoro.mp3") && !cancel);
     ++streams;
+    if (fail_stream) return "Decode failed";
     update("Playing");
     auto view = music::Player();
     assert(view.title=="Zoro" && view.artist=="Unknown" && view.duration==281);
@@ -67,6 +68,9 @@ int main() {
     auto& tools = McpServer::GetInstance().tools;
     auto list = std::get<cJSON*>(tools.at("self.music.list_songs")({}));
     assert(std::string_view(music::stringField(cJSON_GetArrayItem(cJSON_GetObjectItem(list,"songs"),0),"title")) == "Zoro");
+    auto row = cJSON_GetArrayItem(cJSON_GetObjectItem(list,"songs"),0);
+    assert(cJSON_GetObjectItem(row,"id") && !cJSON_GetObjectItem(row,"artist"));
+    assert(!cJSON_GetObjectItem(row,"duration"));
     cJSON_Delete(list);
     PropertyList play;
     play.overrides.emplace("song",Property("song",0,std::string("001")));
@@ -74,13 +78,33 @@ int main() {
     runWorker();
     assert(streams == 1 && !music::active && !music::speaker_claimed);
     assert(music::Player().state=="Completed");
+    auto status=std::get<cJSON*>(tools.at("self.music.status")({}));
+    assert(!cJSON_GetObjectItem(status,"artist"));
+    cJSON_Delete(status);
+    auto& app=Application::GetInstance();
+    assert(app.audio.drains==3);
+    auto completed=app.scheduled;
+    completed();
+    completed();
+    assert(app.listens==1);
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    runWorker();
+    auto stale=app.scheduled;
+    fail_stream=true;
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    stale();
+    runWorker();
+    app.scheduled();
+    assert(app.listens==1);
+    fail_stream=false;
     for(int i=0;i<5;++i) {
         assert(std::get<bool>(tools.at("self.music.play")(play)));
         unsigned id=music::PlaybackId();
         assert(id && music::Stop() && !music::active);
         assert(!music::StopPlayback(id));
         runWorker();
-        assert(!music::speaker_claimed);
+        app.scheduled();
+        assert(!music::speaker_claimed && app.listens==1);
     }
 
     for(int cycle=0; cycle<2; ++cycle) {

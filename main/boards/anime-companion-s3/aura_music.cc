@@ -22,7 +22,7 @@ uint32_t generation = 0, catalog_revision = 0, play_id = 0;
 std::string url, library = "Unconfigured", state = "Idle", error;
 std::vector<Song> songs;
 Song selected;
-bool pending = false;
+bool pending = false, follow_up = false;
 time_t synced = 0;
 unsigned position = 0;
 AudioService& audio() { return Application::GetInstance().GetAudioService(); }
@@ -32,6 +32,7 @@ void update(const char* value) {
         state = value;
 }
 void stopLocked() {
+    follow_up = false;
     if (active) {
         cancel = true;
         state = "Stopping";
@@ -126,6 +127,7 @@ const char* play(const std::string& name) {
         return "Song unavailable. Search the catalog for a title or ID";
     if (!kickLocked())
         return "Music task unavailable";
+    follow_up = false;
     selected = *match;
     error.clear();
     position = 0;
@@ -168,10 +170,8 @@ void run(void*) {
             lock.unlock();
             auto err = cancel ? nullptr : Stream(track.url, audio(), cancel, update);
             if (!err && !cancel) {
-                while (!cancel && !audio().IsPlaybackIdle())
-                    vTaskDelay(pdMS_TO_TICKS(10));
-                // The last I2S write can still be in the DMA descriptors.
-                for (int i = 0; i < 12 && !cancel; i++)
+                // Wait for the output task and the final accepted I2S descriptor.
+                while (!cancel && (!audio().IsPlaybackIdle() || !audio().SpeakerDrained()))
                     vTaskDelay(pdMS_TO_TICKS(10));
             }
             lock.lock();
@@ -182,10 +182,19 @@ void run(void*) {
             speaker_claimed = false;
             state = cancel ? "Idle" : err ? "Error" : "Completed";
             error = cancel || !err ? "" : err;
-            Application::GetInstance().Schedule([] {
+            follow_up = !cancel && !err;
+            Application::GetInstance().Schedule([id] {
+                bool listen;
+                {
+                    std::lock_guard guard(mu);
+                    if (active || play_id != id) return;
+                    listen = follow_up && network;
+                    follow_up = false;
+                }
                 auto& app = Application::GetInstance();
-                if (!active && app.GetDeviceState() == kDeviceStateIdle)
-                    app.GetAudioService().EnableWakeWordDetection(true);
+                if (app.GetDeviceState() != kDeviceStateIdle) return;
+                if (listen) app.ListenAfterMusic();
+                else app.GetAudioService().EnableWakeWordDetection(true);
             });
         } else if (enabled && network && refresh && esp_timer_get_time() >= refresh_due) {
             auto target = url;
@@ -334,16 +343,19 @@ void Init() {
     auto& m = McpServer::GetInstance();
     m.AddTool(
         "self.music.list_songs",
-        "List actual local library songs; preview six by default. For the full list continue with "
+        "Announce only song titles. Never read artists or IDs. Preview six by default. Continue with "
         "next_offset until absent.",
         PropertyList({Property("query", kPropertyTypeString, std::string("")).SetMaxLength(128),
                       Property("offset", kPropertyTypeInteger, 0, 0, 256),
                       Property("limit", kPropertyTypeInteger, 6, 1, 12)}),
         [](const PropertyList& p) -> ToolResult {
-            return List(p["query"].value<std::string>(), p["offset"].value<int>(),
-                        p["limit"].value<int>());
+            std::lock_guard lock(mu);
+            auto* result = page(songs, p["query"].value<std::string>(), p["offset"].value<int>(),
+                                p["limit"].value<int>(), true);
+            cJSON_AddStringToObject(result, "status", enabled ? library.c_str() : "Music unavailable");
+            return result;
         });
-    m.AddTool("self.music.play", "Play a configured GitHub library song by exact title or ID.",
+    m.AddTool("self.music.play", "Play a configured GitHub library song by exact title or ID. Confirm by title only.",
               PropertyList({Property("song", kPropertyTypeString).SetMaxLength(128)}),
               [](const PropertyList& p) -> ToolResult {
                   if (auto e = play(p["song"].value<std::string>()))
@@ -356,6 +368,10 @@ void Init() {
                   return true;
               });
     m.AddTool("self.music.status", "Report actual local library playback and elapsed milliseconds.",
-              PropertyList(), [](const PropertyList&) -> ToolResult { return Status(); });
+              PropertyList(), [](const PropertyList&) -> ToolResult {
+                  auto* result = Status();
+                  cJSON_DeleteItemFromObject(result, "artist");
+                  return result;
+              });
 }
 }  // namespace music

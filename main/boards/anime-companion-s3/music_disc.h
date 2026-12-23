@@ -126,9 +126,7 @@ inline void BackgroundArt(uint16_t* f,const uint8_t* data) {
     Tile(f,Asset(data,3),222,452,98,28);
     const uint8_t* logo=Asset(data,1);
     for(int i=0;i<138*46;i++) {
-        unsigned p=U16(logo+2*i);
-        f[(7+i/138)*Width+91+i%138]=std::max(p&0xf800u,0x800u) |
-            std::max(p&0x7e0u,0x20u) | std::max(p&31u,2u);
+        f[(7+i/138)*Width+91+i%138]=U16(logo+2*i);
     }
     Tile(f,Asset(data,4),231,394,27,19);
     Tile(f,Asset(data,5),24,395,17,17);
@@ -193,8 +191,8 @@ class PlayerRenderer {
     int seconds_=-1, progress_=-1, volume_=-1;
     int64_t last_advance_=0;
     char status_[20]{};
-    bool opened_=false, stalled_=false, frozen_=false;
-    unsigned stalls_=0;
+    bool opened_=false, frozen_=false;
+    unsigned phase_ms_=0;
 public:
     void Reset(){*this={};}
     bool Frozen() const {return frozen_;}
@@ -218,12 +216,14 @@ public:
         if (advanced || !moving) last_advance_=now;
         const bool stalled=(moving && !advanced && now-last_advance_>=350) ||
                            (song.state=="Buffering" && last_position_>0);
-        if (stalled && !stalled_ && ++stalls_>=2) frozen_=true;
-        if (!headroom) frozen_=true;
-        stalled_=stalled;
-        bool rotated=first || (advanced && moving && !frozen_);
+        // Only advance on played samples. Drop time spent under pressure
+        // rather than jumping to a different angle when rendering resumes.
+        frozen_=!headroom || stalled || !moving;
+        bool rotated=first || (advanced && !frozen_);
         if (rotated) {
-            Rotate(f,data,first && !moving ? 0 : song.ms);
+            if (first) phase_ms_=moving ? song.ms%20000 : 0;
+            else phase_ms_=(phase_ms_+std::min(550u,song.ms-last_position_))%20000;
+            Rotate(f,data,phase_ms_);
             if (!first) dirty(Left,Top,Disc,Disc);
         }
         last_position_=song.ms;

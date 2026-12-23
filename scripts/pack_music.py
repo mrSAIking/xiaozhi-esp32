@@ -9,8 +9,7 @@ import struct
 import subprocess
 
 import numpy as np
-from PIL import ImageFont
-import uharfbuzz as hb
+from PIL import Image, ImageFont
 
 
 def scaled(path, w, h):
@@ -25,7 +24,16 @@ def rgb565(rgb):
     return (((r>>3)<<11) | ((g>>2)<<5) | (b>>3)).astype('<u2').tobytes()
 
 
+def logo_tile(path):
+    # Pillow resizes RGBA in premultiplied space. Flatten before quantizing.
+    with Image.open(path) as source:
+        logo = source.convert('RGBA').resize((138, 46), Image.Resampling.LANCZOS)
+    background = Image.new('RGBA', logo.size, '#0a0612')
+    return np.asarray(Image.alpha_composite(background, logo).convert('RGB'))
+
+
 def font(size, weight, chars):
+    import uharfbuzz as hb
     ft = ImageFont.truetype(str(args.font),size)
     ft.set_variation_by_axes([14,weight])
     font = hb.Font(hb.Face(args.font.read_bytes()))
@@ -69,7 +77,7 @@ if __name__ == '__main__':
     ref=scaled(args.reference,320,480)
     # The only full-resolution disc. Small corner, speaker and dot tiles come
     # from text-free regions. The wordmark uses the original 3:1 logo.
-    tiles=[ref[63:273,53:263],scaled(args.logo,138,46),
+    tiles=[ref[63:273,53:263],logo_tile(args.logo),
            ref[:64,:92],ref[452:,222:],ref[394:413,231:258],ref[395:412,24:41]]
     latin=''.join(chr(i) for i in [*range(32,127),133,*range(161,256)])
     data=bytearray(b'AURAMUS1'+bytes(44))

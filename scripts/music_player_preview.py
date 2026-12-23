@@ -19,6 +19,8 @@ for i, name in enumerate(['preview', 'long', 'paused', 'aligned']):
     image = decode(frames[i])
     image.save(target / f'music-player-{name}.png')
     if not i:
+        image.crop((84, 3, 236, 57)).resize((912, 324), Image.Resampling.NEAREST).save(
+            target / 'music-player-logo.png')
         image.crop((0,280,320,460)).resize((1280,720), Image.Resampling.NEAREST).save(
             target / 'music-player-type.png')
 palette = decode(frames[4]).quantize(colors=256)
