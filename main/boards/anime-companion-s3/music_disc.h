@@ -110,7 +110,14 @@ public:
 };
 
 inline void Tile(uint16_t* f,const uint8_t* tile,int x,int y,int w,int h) {
-    for(int i=0;i<h;++i) std::memcpy(f+(y+i)*Width+x,tile+i*w*2,w*2);
+    // Feather only interior edges. Keep the artwork flush at the panel corners.
+    int feather = h<24 ? 4 : 13;
+    for(int j=0;j<h;++j) for(int i=0;i<w;++i) {
+        int edge=std::min({x ? i : feather, x+w<Width ? w-1-i : feather,
+                           y ? j : feather, y+h<480 ? h-1-j : feather, feather});
+        auto& p=f[(y+j)*Width+x+i];
+        p=Mix(p,U16(tile+2*(j*w+i)),unsigned(32*edge/feather));
+    }
 }
 
 inline void BackgroundArt(uint16_t* f,const uint8_t* data) {
@@ -133,7 +140,7 @@ inline void BackgroundArt(uint16_t* f,const uint8_t* data) {
         if (dist<10500 || dist>18769) continue;
         int glow=std::max(0,136-int(std::sqrt(float(dist))));
         glow=std::min(32,glow)*std::min({8,y-53,288-y})/8;
-        int v=glow*glow/32+dither[(x&1)+2*(y&1)];
+        int v=(glow*glow+16*dither[(x&1)+2*(y&1)])/44;
         f[y*Width+x]=RGB(((10+v)<<16)|((6+v/5)<<8)|(18+v*2));
     }
     constexpr auto footer="Press BOOT or say wake word to stop";
@@ -169,8 +176,15 @@ inline void Bar(uint16_t* f,int length) {
     for(int y=0;y<6;y++) for(int x=0;x<270;x++) {
         const int inset=(y==0 || y==5) ? 2 : 0;
         auto& p=f[(349+y)*Width+25+x];
-        p=x<inset || x>=270-inset ? Background :
-          x<length-inset ? RGB(0xce59fa) : RGB(0x40334e);
+        auto coverage=[&](int width) -> unsigned {
+            int edge=std::min(x,width-1-x);
+            if (edge<0) return 0;
+            if (inset) return edge==0 ? 0 : edge==1 ? 17 : 31;
+            if (edge==0) return y==1 || y==4 ? 17 : 31;
+            return 32;
+        };
+        auto track=Mix(Background,RGB(0x40334e),coverage(270));
+        p=Mix(track,RGB(0xce59fa),coverage(length));
     }
 }
 
@@ -230,11 +244,11 @@ public:
             Font times(data,2);
             clear(23,359,78,18);
             std::snprintf(buf,sizeof(buf),"%02d:%02d",seconds/60,seconds%60);
-            times.Text(f,buf,25,372,RGB(0xbdb4c6));
+            times.Text(f,buf,25,373,RGB(0xbdb4c6));
             if (first) {
                 if(song.duration>0) std::snprintf(buf,sizeof(buf),"%02d:%02d",song.duration/60,song.duration%60);
                 else std::strcpy(buf,"--:--");
-                times.Text(f,buf,295-times.Text(nullptr,buf),372,RGB(0xbdb4c6));
+                times.Text(f,buf,295-times.Text(nullptr,buf),373,RGB(0xbdb4c6));
             }
         }
         Font medium(data,3);

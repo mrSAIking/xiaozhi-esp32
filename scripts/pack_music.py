@@ -77,8 +77,8 @@ if __name__ == '__main__':
         struct.pack_into('<I',data,8+4*i,len(data))
         data.extend(rgb565(tile))
     for i,(size,weight,chars) in enumerate([
-            (20,700,latin),(14,400,latin),(12,400,'0123456789:-?'),
-            (14,500,'PlayingPausedBufferingConnectingStoppingIdleErrorCompleted0123456789% ?'),
+            (21,700,latin),(15,400,latin),(13,400,'0123456789:-?'),
+            (15,550,'PlayingPausedBufferingConnectingStoppingIdleErrorCompleted0123456789% ?'),
             (11,400,'Press BOOT or say wake word to stop?')]):
         struct.pack_into('<I',data,32+4*i,len(data))
         data.extend(font(size,weight,chars))
