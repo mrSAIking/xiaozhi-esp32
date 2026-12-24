@@ -10,7 +10,7 @@
 #include "application.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "wireless.h"
-#include "board.h"
+#include "aura_boot_metrics.h"
 #include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
@@ -21,7 +21,8 @@
 extern "C" void app_main(void)
 {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    ESP_LOGI(TAG, "Project Aura startup, reset: %s", Board::ResetReasonName(esp_reset_reason()));
+    aura::boot::Reset();
+    aura::boot::Metrics("entry");
     if (const auto* running = esp_ota_get_running_partition())
         ESP_LOGI(TAG, "Boot: running %s at 0x%lx", running->label, (unsigned long)running->address);
     ESP_LOGI(TAG, "PSRAM total/free/largest %zu/%zu/%zu bytes; main stack HWM %u bytes",
@@ -47,7 +48,7 @@ extern "C" void app_main(void)
 #endif
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    ESP_LOGI(TAG, "NVS initialized");
+    aura::boot::Metrics("NVS initialized");
     wireless::RemoveObsoleteSettings();
 #endif
     // Initialize and run the application

@@ -1,5 +1,6 @@
 #include "application.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+#include "aura_boot_metrics.h"
 #include "aura_music.h"
 #include "aura_service.h"
 #include "aura_voice.h"
@@ -80,6 +81,9 @@ void Application::Initialize() {
     // Setup the display
     auto display = board.GetDisplay();
     display->SetupUI();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    aura::boot::Metrics("display ready");
+#endif
     // Print board name/version info
     display->SetChatMessage("system", SystemInfo::GetUserAgent().c_str());
 
@@ -87,6 +91,9 @@ void Application::Initialize() {
     auto codec = board.GetAudioCodec();
     audio_service_.Initialize(codec);
     audio_service_.Start();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    aura::boot::Metrics("audio started");
+#endif
     ESP_LOGI(TAG, "After board/audio init");
     SystemInfo::PrintHeapStats();
 
@@ -211,6 +218,9 @@ void Application::Initialize() {
     });
 
     // Start network asynchronously
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    aura::boot::Metrics("starting Wi-Fi");
+#endif
     board.StartNetwork();
     ESP_LOGI(TAG, "Boot: network startup returned, entering application loop");
 
@@ -243,6 +253,9 @@ void Application::Run() {
         }
 
         if (bits & MAIN_EVENT_NETWORK_CONNECTED) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (!startup_completed_) aura::boot::Metrics("Wi-Fi connected");
+#endif
             HandleNetworkConnectedEvent();
         }
 
@@ -251,11 +264,21 @@ void Application::Run() {
         }
 
         if (bits & MAIN_EVENT_ACTIVATION_DONE) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (!startup_completed_) aura::boot::Metrics("activation done");
+#endif
             HandleActivationDoneEvent();
         }
 
         if (bits & MAIN_EVENT_STATE_CHANGED) {
             HandleStateChangedEvent();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (pending_startup_wake_word_hint_ && GetDeviceState() == kDeviceStateIdle) {
+                aura::boot::Metrics(audio_service_.IsWakeWordRunning()
+                                        ? "first standby, wake active"
+                                        : "first standby, wake inactive");
+            }
+#endif
         }
 
         if (bits & MAIN_EVENT_PLAYBACK_DRAINED) {
