@@ -32,7 +32,7 @@ int main(int argc,char** argv) {
         assert(x>=0 && y>=0 && x+w<=320 && y+h<=480);
         if(w==320) ++full;
         if (pixels>=0 && y>=Top && y<Top+Disc) {
-            assert(x>=Left && x+w<=Left+Disc && y+h<=Top+Disc && w*h<=5120);
+            assert(x>=Left && x+w<=Left+Disc && y+h<=Top+Disc && w*h<=512);
             for (int row=Top;row<Top+Disc;row++)
                 assert(std::equal(frame+row*Width+Left,frame+row*Width+Left+Disc,
                                   prepared.data()+1+row*Width+Left));
@@ -64,14 +64,15 @@ int main(int argc,char** argv) {
     assert(!draw(10) && full==1 && disc==0 && buffer==original);
     song.ms=2100;
     prepared=buffer;
-    Rotate(prepared.data()+1,assets,song.ms);
-    assert(draw(100) && full==1 && disc<=16 && pixels<=36000);
-    for(int y=0;y<Disc;y++) for(int x=0;x<Disc;x++){
-        int dx=2*x-209,dy=2*y-209;
-        if(dx*dx+dy*dy<=208*208) assert(covered[y*Disc+x]);
-        else assert(frame[(Top+y)*Width+Left+x]==original[1+(Top+y)*Width+Left+x]);
-    }
-    std::cout<<"CD pixels "<<pixels<<", strips "<<disc<<", wire us "<<pixels*2.4<<"\n";
+    auto prepare=[&](unsigned ms) {
+        PlayerRenderer fresh;
+        Song expected=song;
+        expected.ms=ms;
+        fresh.Draw(prepared.data()+1,assets,expected,45,0,true,[](int,int,int,int){});
+    };
+    prepare(song.ms);
+    assert(draw(100) && full==1 && disc==2 && pixels<=600 && buffer==prepared);
+    assert(buffer!=original);
     pixels=-1;
     // Incremental changes must exactly match a freshly opened player at every
     // level, including the former stale leading digit after 100 -> 99.
@@ -116,7 +117,7 @@ int main(int argc,char** argv) {
     song.ms=3600;
     assert(draw(3300) && !render.Frozen());
     // A late callback after buffering cannot skip 1.3 seconds of rotation.
-    Rotate(prepared.data()+1,assets,2220);
+    prepare(2220);
     for(int y=Top;y<Top+Disc;y++)
         assert(std::equal(frame+y*Width+Left,frame+y*Width+Left+Disc,
                           prepared.data()+1+y*Width+Left));
@@ -134,10 +135,34 @@ int main(int argc,char** argv) {
         assert(draw(i));
         assert(!render.Frozen());
     }
-    Rotate(frame,assets,0);
-    original=buffer;
-    Rotate(frame,assets,20000);
-    assert(buffer==original);
+    // Compare every incremental frame with a fresh render. Model the panel
+    // by publishing only the dirty pixels, checking both circles for trails.
+    song={"Zoro","WUYS & KIT","Playing",282,0,99};
+    render.Reset();
+    assert(draw(0));
+    const int opens=full;
+    int peak=0,total=0,frames=0;
+    auto panel=buffer;
+    assert(PlayerRenderer::Interval(5)==60);
+    for(unsigned ms=60;ms<=20100;ms+=60) {
+        song.ms=ms;
+        pixels=disc=0;
+        std::fill(covered.begin(),covered.end(),0);
+        prepare(ms);
+        assert(draw(ms));
+        assert(full==opens && disc==2 && pixels<=400);
+        for(int y=0;y<Disc;y++) for(int x=0;x<Disc;x++){
+            int offset=1+(Top+y)*Width+Left+x;
+            if(covered[y*Disc+x]) panel[offset]=buffer[offset];
+            assert(panel[offset]==prepared[offset]);
+        }
+        peak=std::max(peak,pixels);
+        total+=pixels;
+        ++frames;
+    }
+    std::cout<<"Highlight frames "<<frames<<", pixels mean "<<double(total)/frames
+             <<", peak "<<peak<<", peak wire us "<<peak*2.4<<"\n";
+    pixels=-1;
     assert(buffer.front()==0x1234 && buffer.back()==0x1234);
     std::ofstream out(argv[2],std::ios::binary);
     auto save=[&]{

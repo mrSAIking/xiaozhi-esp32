@@ -73,11 +73,13 @@ class MusicRender(unittest.TestCase):
         self.assertIn('player_spi_us_', src)
         self.assertIn('player_interval_min_', src)
 
-    def test_disc_prepared_before_band_publication(self):
+    def test_only_small_highlights_move(self):
         src = (BOARD / 'music_disc.h').read_text()
-        draw = src.split('bool Draw(')[1]
-        self.assertNotIn('dirty(Left,Top,Disc,Disc)', draw)
-        self.assertLess(draw.index('Rotate(f,data,phase_ms_)'), draw.index('DiscBands(dirty)'))
-        rotate = src.split('inline void Rotate(')[1].split('inline int Progress')[0]
-        self.assertNotIn('fill_n', rotate)
-        self.assertNotIn('memset', rotate)
+        self.assertNotIn('Rotate(', src)
+        self.assertNotIn('DiscBands(', src)
+        self.assertIn('if (first) DrawDisc(', src)
+        self.assertIn('MoveHighlights(', src)
+        move = src.split('void MoveHighlights(')[1].split('inline int Progress')[0]
+        self.assertNotIn('fill_n', move)
+        self.assertNotIn('memset', move)
+        self.assertIn('Asset(data, 0)', move)

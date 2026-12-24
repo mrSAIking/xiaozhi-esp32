@@ -7,14 +7,14 @@ on:
         type: boolean
         default: false
   push:
-    branches: [anime-companion, aura-custom-wakeword]
+    branches: [anime-companion, aura-custom-wakeword, aura-custom-image-v3]
 
 permissions:
   contents: read
 
 jobs:
   firmware:
-    if: github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword'
+    if: github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword' || github.ref == 'refs/heads/aura-custom-image-v3'
     strategy:
       fail-fast: false
       matrix:
@@ -159,7 +159,7 @@ jobs:
           if-no-files-found: error
 
   calendar-previews:
-    if: "!inputs.higher_spi && (github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword')"
+    if: "!inputs.higher_spi && (github.ref == 'refs/heads/anime-companion' || github.ref == 'refs/heads/aura-custom-wakeword' || github.ref == 'refs/heads/aura-custom-image-v3')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

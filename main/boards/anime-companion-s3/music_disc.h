@@ -146,24 +146,53 @@ inline void BackgroundArt(uint16_t* f,const uint8_t* data) {
     small.Text(f,footer,(Width-small.Text(nullptr,footer))/2,448,RGB(0xb5acbf),310);
 }
 
-// Inverse-map the entire disc, emblem included, using fixed-point scanlines.
-inline void Rotate(uint16_t* f,const uint8_t* data,unsigned ms) {
-    float t=(ms%20000)*(6.283185307f/20000);
-    int c=std::lround(std::cos(t)*32768),s=std::lround(std::sin(t)*32768);
-    const uint8_t* tex=Asset(data,0);
-    for(int y=0;y<Disc;y++) {
-        int dy=2*y-209;
-        int u=209*32768-209*c+dy*s, v=209*32768+209*s+dy*c;
-        auto out=f+(Top+y)*Width+Left;
-        for(int x=0;x<Disc;x++,u+=2*c,v-=2*s) {
-            int dx=2*x-209;
-            if(dx*dx+dy*dy>208*208) continue;
-            auto p=tex+2*((v>>16)*Disc+(u>>16));
-            unsigned a=(u>>11)&31,b=(v>>11)&31;
-            auto top=Mix(U16(p),U16(p+2),a);
-            p+=Disc*2;
-            out[x]=Mix(top,Mix(U16(p),U16(p+2),a),b);
+// Keep the unrotated metallic artwork in the existing player surface.
+inline void DrawDisc(uint16_t* frame, const uint8_t* data) {
+    const auto* tex = Asset(data, 0);
+    for (int y = 0; y < Disc; ++y) {
+        for (int x = 0; x < Disc; ++x) {
+            const int dx = 2 * x - 209, dy = 2 * y - 209;
+            if (dx * dx + dy * dy <= 208 * 208)
+                frame[(Top + y) * Width + Left + x] = U16(tex + 2 * (y * Disc + x));
         }
+    }
+}
+
+// The two orbits from the original player, with subpixel falloff. Both
+// patches lie entirely inside the disc and never intersect the center logo.
+template<class Dirty>
+inline void MoveHighlights(uint16_t* frame, const uint8_t* data, unsigned before,
+                           unsigned after, bool first, Dirty dirty) {
+    const auto* tex = Asset(data, 0);
+    struct Patch { int x, y, w, h; } patches[2];
+    constexpr float radians = 6.283185307f / 20000;
+    for (int i = 0; i < 2; ++i) {
+        const int orbit = i ? 48 : 78, radius = i ? 3 : 6;
+        const float offset = i * 2.45f;
+        const float prev = before * radians + offset, next = after * radians + offset;
+        const int old_x = std::lround(orbit * std::cos(prev));
+        const int old_y = std::lround(orbit * std::sin(prev));
+        const float cx = orbit * std::cos(next), cy = orbit * std::sin(next);
+        const int nx = std::lround(cx), ny = std::lround(cy);
+        const int left = std::min(old_x, nx) - radius, right = std::max(old_x, nx) + radius;
+        const int top = std::min(old_y, ny) - radius, bottom = std::max(old_y, ny) + radius;
+        const uint16_t tint = i ? RGB(0xdebaff) : 0xffff;
+        for (int y = top; y <= bottom; ++y) {
+            for (int x = left; x <= right; ++x) {
+                // Restore from the immutable source and blend in one write.
+                const int index = (105 + y) * Disc + 105 + x;
+                const auto base = U16(tex + 2 * index);
+                const float dx = x - cx, dy = y - cy;
+                const float glow = std::max(0.f, 1.f - (dx * dx + dy * dy) /
+                                                        ((radius + .5f) * (radius + .5f)));
+                frame[(168 + y) * Width + 160 + x] =
+                    Mix(base, tint, unsigned(31 * glow * glow + .5f));
+            }
+        }
+        patches[i] = {160 + left, 168 + top, right - left + 1, bottom - top + 1};
+    }
+    if (!first) {
+        for (const auto& p : patches) dirty(p.x, p.y, p.w, p.h);
     }
 }
 
@@ -186,23 +215,6 @@ inline void Bar(uint16_t* f,int length) {
     }
 }
 
-// Horizontal bounds of the 208-pixel active circle, rounded out to
-// whole pixels. Each band fits both the LVGL strip and the DMA buffer.
-// Publish in scan order after Rotate has finished the entire frame.
-template<class Dirty>
-inline void DiscBands(Dirty dirty) {
-    struct Band { int16_t y, rows, width; };
-    static constexpr Band bands[] = {
-        {1, 5, 60}, {6, 7, 96}, {13, 10, 126}, {23, 12, 152},
-        {35, 14, 174}, {49, 16, 192}, {65, 20, 204}, {85, 20, 208},
-    };
-    for (int i = 0; i < 16; ++i) {
-        const auto& band = bands[i < 8 ? i : 15 - i];
-        int y = i < 8 ? band.y : Disc - band.y - band.rows;
-        dirty(Left + (Disc - band.width) / 2, Top + y, band.width, band.rows);
-    }
-}
-
 class PlayerRenderer {
     uint32_t track_=0, last_position_=0;
     int seconds_=-1, progress_=-1, volume_=-1;
@@ -219,7 +231,7 @@ public:
         return previous ? (3 * previous + sample + 2) / 4 : sample;
     }
     static int Interval(int cost_ms) {
-        return std::clamp(((cost_ms + 29) / 10) * 10, 120, 450);
+        return std::clamp(((cost_ms + 29) / 10) * 10, 60, 450);
     }
 
     template<class Dirty>
@@ -261,16 +273,17 @@ public:
         // rather than jumping to a different angle when rendering resumes.
         const bool resuming = frozen_;
         frozen_=!headroom || stalled || !moving;
-        bool rotated=first || (advanced && !frozen_);
-        if (rotated) {
+        const bool animate = first || (advanced && !frozen_);
+        if (animate) {
+            const auto previous = phase_ms_;
+            if (first) DrawDisc(f, data);
             if (first) phase_ms_=moving ? song.ms%20000 : 0;
             else {
                 const uint32_t step = std::min<uint32_t>(resuming ? 120 : 450,
                                                          song.ms - last_position_);
                 phase_ms_ = (phase_ms_ + step) % 20000;
             }
-            Rotate(f,data,phase_ms_);
-            if (!first) DiscBands(dirty);
+            MoveHighlights(f, data, first ? phase_ms_ : previous, phase_ms_, first, dirty);
         }
         last_position_=song.ms;
         int pos=Progress(song.ms,song.duration);
@@ -308,7 +321,7 @@ public:
             if (!first) dirty(x, y, w, h);
         });
         if(first) dirty(0,0,320,480);
-        return rotated;
+        return animate;
     }
 };
 } // namespace music::ui
