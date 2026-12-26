@@ -68,6 +68,12 @@ AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
             auto* avatar = static_cast<AvatarDisplay*>(lv_display_get_user_data(display));
             const auto* buffer = lv_display_get_buf_active(display);
             ESP_ERROR_CHECK(buffer && buffer->data == pixels ? ESP_OK : ESP_ERR_INVALID_STATE);
+            // LVGL can invalidate overlays while the probe owns panel GRAM.
+            // A full invalidation on release restores even untouched pixels.
+            if (aura::strip_probe::owned) {
+                lv_display_flush_ready(display);
+                return;
+            }
             const auto began=esp_timer_get_time();
             avatar->panel_driver_.Flush(*area, pixels, buffer->header.stride, buffer->data_size);
             if (avatar->player_disc_pending_) {
@@ -628,6 +634,54 @@ void AvatarDisplay::UpdateOverlays(int64_t ms, unsigned color, bool active) {
     }
 }
 
+namespace {
+void ProbeMemory(int index) {
+    auto& sample = aura::strip_probe::samples[index];
+    multi_heap_info_t info{};
+    heap_caps_get_info(&info, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    sample.free = info.total_free_bytes;
+    sample.largest = info.largest_free_block;
+    sample.psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    ESP_LOGI("StripProbe", "sample %d internal=%d largest=%d PSRAM=%d", index,
+             sample.free.load(), sample.largest.load(), sample.psram.load());
+}
+}  // namespace
+
+void AvatarDisplay::ProbeTick() {
+    namespace probe = aura::strip_probe;
+    static_assert(probe::Width == kWidth && probe::Height == kHeight &&
+                  probe::Rows <= Ili9488::kStripRows);
+    if (probe_.y == kHeight) return; // GRAM holds the completed test.
+    // Same LVGL task, between refreshes. Flush waits for the panel semaphore.
+    auto* buf = lv_display_get_buf_active(display_);
+    if (!buf || !buf->data || buf->data_size < probe::Bytes) {
+        probe::Cancel();
+        return;
+    }
+    if (!probe::owned) {
+        probe::owned = true;
+        probe::rows = probe::elapsed = probe::spi = probe::prepare = 0;
+        for (auto& s : probe::samples) s.free = s.largest = s.psram = 0;
+        ProbeMemory(0);
+        probe_start_ = esp_timer_get_time();
+    }
+    const auto begin = esp_timer_get_time();
+    if (!probe_.Step(reinterpret_cast<uint16_t*>(buf->data), [&](int y) {
+        const lv_area_t area{0, y, kWidth-1, y+probe::Rows-1};
+        panel_driver_.Flush(area, buf->data, kWidth*2, probe::Bytes);
+    })) return;
+    const auto now = esp_timer_get_time();
+    probe::spi += panel_driver_.LastSpiUs();
+    probe::prepare += int(now - begin) - panel_driver_.LastSpiUs();
+    probe::elapsed = int(now - probe_start_);
+    probe::rows = probe_.y;
+    if (probe_.y == kHeight) {
+        ProbeMemory(1);
+        ESP_LOGI("StripProbe", "480 rows wall=%d us prepare=%d us SPI incl DMA=%d us",
+                 probe::elapsed.load(), probe::prepare.load(), probe::spi.load());
+    }
+}
+
 void AvatarDisplay::Tick() {
     auto& app = Application::GetInstance();
     const auto state = app.GetDeviceState();
@@ -681,6 +735,24 @@ void AvatarDisplay::Tick() {
     const bool wait_expired = avatar::StartupWaitExpired(state, ms - startup_state_ms_);
     const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
                                               recovery_, activation_prompt_, wait_expired);
+    namespace probe = aura::strip_probe;
+    if (probe::requested || probe::owned) {
+        const auto status = aura::timer::Status();
+        if (probe::requested && screen == avatar::Screen::Visual && state == kDeviceStateIdle &&
+            !app.IsListeningStartPending() && !music::active && !after_refresh_ &&
+            !recovery_ && !activation_prompt_ && lv_screen_active() == avatar_screen_ &&
+            status.view == aura::timer::View::Ai && status.state != aura::timer::Phase::Completed) {
+            ProbeTick();
+            return;
+        }
+        probe::Cancel();
+        if (probe::owned) {
+            probe_.y = 0;
+            lv_obj_invalidate(lv_screen_active());
+            ProbeMemory(2);
+            probe::owned = false;
+        }
+    }
     if (screen != avatar::Screen::Visual && !music::active) {
         calendar_.Close(setup_screen_);
         timer_screen_.Close(setup_screen_);

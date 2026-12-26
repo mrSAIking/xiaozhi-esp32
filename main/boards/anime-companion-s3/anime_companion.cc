@@ -6,6 +6,7 @@
 #include "calendar_settings.h"
 #include "saver_settings.h"
 #include "aura_timer.h"
+#include "strip_probe.h"
 #include "avatar_display.h"
 #include <algorithm>
 #include <iterator>
@@ -92,6 +93,7 @@ public:
         ESP_LOGI("AnimeBoard", "Restored visual %s, mode %s, %s background", orb::VisualName(visual_),
                  half_body_ ? "half_body" : "full_body", white_ ? "white" : "black");
         boot_.OnPressDown([this]{
+            aura::strip_probe::Cancel();
             const uint32_t now=esp_timer_get_time()/1000;
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateIdle && aura::timer::CancelRunning()) {

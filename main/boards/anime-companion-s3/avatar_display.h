@@ -12,6 +12,7 @@
 #include "timer_screen.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
+#include "strip_probe.h"
 
 class AvatarDisplay final : public LcdDisplay {
 public:
@@ -28,7 +29,7 @@ public:
         purple_settings_[slot] = settings;
         ++purple_version_[slot];
     }
-    void SetVisual(orb::Visual value) { visual_ = value; }
+    void SetVisual(orb::Visual value) { aura::strip_probe::Cancel(); visual_ = value; }
     void SetOrb(uint32_t word) { orb_word_ = word; }
     void SetWhite(bool value) { requested_white_.store(value); }
     void Volume(int percent);
@@ -50,13 +51,16 @@ public:
     void ShowProvisioning();
     void SetStatus(const char* status) override;
     void AfterRefresh(void (*callback)());
-    void PreviewMode() { preview_requested_.store(true); }
+    void PreviewMode() { aura::strip_probe::Cancel(); preview_requested_.store(true); }
     bool CalendarBlocked() const { return calendar_blocked_.load(); }
 
 private:
     // Some inherited stock UI methods assume that the recursive lock succeeds.
     bool Lock(int) override;
     void Tick();
+    void ProbeTick();
+    aura::strip_probe::Cursor probe_;
+    int64_t probe_start_ = 0;
     aura::calendar::Screen calendar_;
     aura::timer::TimerScreen timer_screen_;
     uint32_t timer_display_failed_ = 0;

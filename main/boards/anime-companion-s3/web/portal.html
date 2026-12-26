@@ -251,6 +251,15 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
       <button type="button" class="btn" id="saverApply">Open on Aura</button>
     </div>
   </div>
+  <div class="box saverChooser">
+    <h2>Display test</h2>
+    <p>Start from an idle character. The pattern stays until you exit or Aura needs the display.</p>
+    <div class="actions">
+      <button type="button" class="btn" id="stripStart">Show test pattern</button>
+      <button type="button" class="btn" id="stripExit">Return to character</button>
+    </div>
+    <small id="stripStats" style="white-space:pre-line"></small>
+  </div>
   <div id="saverCalendar" class="calendarLayout">
     <div class="box calendarControls">
       <h2>Display settings</h2>
@@ -434,6 +443,8 @@ async function act(btn,payload,fill=false) {
     if (fill && edited.get(payload.action)===initialEdit) edited.delete(payload.action);
     render(saved);
     const detail={
+      strip_start:"Display test requested.",
+      strip_exit:"Display test dismissed.",
       search:"City lookup requested.",
       sync:"Time synchronization requested.",
       music_refresh:"Catalog refresh requested.",
@@ -917,6 +928,19 @@ $("calendarNight").onclick=()=>{manualNight=true;mark("calendar");tickCalendar()
 $("calendarSave").onclick=()=>act($("calendarSave"),calendarOptions(),true);
 setInterval(tickCalendar,500);
 
+$("stripStart").onclick=()=>act($("stripStart"),{action:"strip_start"});
+$("stripExit").onclick=()=>act($("stripExit"),{action:"strip_exit"});
+function stripStats(data) {
+  if (!data) return "";
+  const [active,rows,wall,spi,prep,...memory]=data;
+  const lines=[(active ? "Active" : "Exited")+" · "+rows+"/480 rows",
+    "Elapsed "+wall+" µs · SPI including DMA "+spi+" µs · Preparation "+prep+" µs",
+    "Bytes free · internal / largest block / PSRAM"];
+  ["Before","Rendered","Exit"].forEach((stage,i)=>{
+    if(memory[i*3]) lines.push(stage+" · "+memory.slice(i*3,i*3+3).join(" / "));
+  });
+  return lines.join("\n");
+}
 function updateSaver(options=state?.saver) {
   if (options&&!edited.has("saver")) $("saverEnabled").checked=options.enabled;
   $("saverActive").textContent="Active on Aura: "+
@@ -1031,6 +1055,7 @@ function render(s) {
     manualNight=s.calendar.night;
   }
   updateSaver(s.saver);
+  $("stripStats").textContent=stripStats(s.strip);
   tickCalendar();
   if(!edited.has("time")) {
     zone=s.zone;

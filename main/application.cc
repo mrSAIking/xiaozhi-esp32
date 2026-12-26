@@ -5,6 +5,7 @@
 #include "aura_service.h"
 #include "aura_voice.h"
 #include "aura_timer.h"
+#include "strip_probe.h"
 #include "caption_clock.h"
 #include "voice_policy.h"
 #include "display_intent.h"
@@ -328,6 +329,9 @@ void Application::Run() {
         }
 
         if (bits & MAIN_EVENT_WAKE_WORD_DETECTED) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            aura::strip_probe::Cancel();
+#endif
             HandleWakeWordDetectedEvent();
         }
 

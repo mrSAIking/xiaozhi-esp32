@@ -11,6 +11,7 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "aura_timer.h"
+#include "strip_probe.h"
 #include "saver_settings.h"
 #include <esp_log.h>
 #include "esp_http_server.h"
@@ -146,7 +147,16 @@ esp_err_t Api(httpd_req_t* r) {
             return Deny(r, "400 Bad Request", "Invalid JSON");
         auto action = cJSON_GetObjectItemCaseSensitive(j, "action");
         const char* error = nullptr;
-        if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
+        if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_start")) {
+            auto& app = Application::GetInstance();
+            if (app.GetDeviceState() != kDeviceStateIdle || app.IsListeningStartPending() ||
+                music::active || aura::timer::Status().view != aura::timer::View::Ai)
+                error = "Return to an idle character first";
+            else if (!aura::strip_probe::Start())
+                error = "Exit the current display test first";
+        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_exit")) {
+            aura::strip_probe::Cancel();
+        } else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
             auto s=cJSON_GetObjectItem(j,"query"),n=cJSON_GetObjectItem(j,"offset");
             page=music::List(cJSON_IsString(s)?s->valuestring:"",cJSON_IsNumber(n)?n->valueint:0,6);
         }else if(cJSON_IsString(action) && !strncmp(action->valuestring,"music_",6))error=music::Command(j);
@@ -200,6 +210,18 @@ esp_err_t Api(httpd_req_t* r) {
     aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
     aura::timer::AddStatus(state);
     aura::saver::Snapshot(state);
+    namespace probe = aura::strip_probe;
+    if (probe::requested || probe::owned || probe::samples[0].free) {
+        int stats[14] = {probe::requested.load(), probe::rows.load(), probe::elapsed.load(),
+                         probe::spi.load(), probe::prepare.load()};
+        int i = 5;
+        for (const auto& s : probe::samples) {
+            stats[i++] = s.free.load();
+            stats[i++] = s.largest.load();
+            stats[i++] = s.psram.load();
+        }
+        cJSON_AddItemToObject(state, "strip", cJSON_CreateIntArray(stats, i));
+    }
     aura::SearchSnapshot(state, false);
     AddNetworkState(state);
     }
