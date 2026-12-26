@@ -10,7 +10,17 @@ static_assert(Height % Rows == 0 && Bytes + DmaBytes == 8000);
 
 // Only the LVGL task owns the cursor and touches panel memory.
 inline std::atomic<bool> requested{false}, owned{false};
-inline bool Start() { return !owned.load() && !requested.exchange(true); }
+inline std::atomic<bool> stored{false};
+inline std::atomic<int> read_us{0}, verify_us{0};
+inline std::atomic<const char*> issue{nullptr};
+// Only the serialized portal POST handler starts a session.
+inline bool Start(bool flash=false) {
+    if (requested || owned) return false;
+    stored = flash;
+    issue = nullptr;
+    requested = true;
+    return true;
+}
 inline bool Cancel() { return requested.exchange(false); }
 
 inline uint16_t Pixel(int x, int y) {
@@ -42,7 +52,11 @@ struct Cursor {
         for (int row = 0; row < Rows; ++row)
             for (int x = 0; x < Width; ++x)
                 pixels[row * Width + x] = Pixel(x, y + row);
-        if (!requested.load()) return false;
+        return Send(submit);
+    }
+    template<class Submit>
+    bool Send(Submit submit) {
+        if (!requested.load() || y >= Height) return false;
         submit(y); // synchronous, including DMA completion
         y += Rows;
         return true;

@@ -147,12 +147,15 @@ esp_err_t Api(httpd_req_t* r) {
             return Deny(r, "400 Bad Request", "Invalid JSON");
         auto action = cJSON_GetObjectItemCaseSensitive(j, "action");
         const char* error = nullptr;
-        if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_start")) {
+        if (cJSON_IsString(action) && (!strcmp(action->valuestring, "strip_start") ||
+                                       !strcmp(action->valuestring, "strip_flash"))) {
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() != kDeviceStateIdle || app.IsListeningStartPending() ||
                 music::active || aura::timer::Status().view != aura::timer::View::Ai)
                 error = "Return to an idle character first";
-            else if (!aura::strip_probe::Start())
+            else if (voice::Wake() && !app.GetAudioService().IsWakeWordRunning())
+                error = "Wait for Hey Kira standby";
+            else if (!aura::strip_probe::Start(!strcmp(action->valuestring, "strip_flash")))
                 error = "Exit the current display test first";
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_exit")) {
             aura::strip_probe::Cancel();
@@ -211,8 +214,8 @@ esp_err_t Api(httpd_req_t* r) {
     aura::timer::AddStatus(state);
     aura::saver::Snapshot(state);
     namespace probe = aura::strip_probe;
-    if (probe::requested || probe::owned || probe::samples[0].free) {
-        int stats[14] = {probe::requested.load(), probe::rows.load(), probe::elapsed.load(),
+    if (probe::requested || probe::owned || probe::issue.load() || probe::samples[0].free) {
+        int stats[17] = {probe::requested.load(), probe::rows.load(), probe::elapsed.load(),
                          probe::spi.load(), probe::prepare.load()};
         int i = 5;
         for (const auto& s : probe::samples) {
@@ -220,6 +223,10 @@ esp_err_t Api(httpd_req_t* r) {
             stats[i++] = s.largest.load();
             stats[i++] = s.psram.load();
         }
+        stats[i++] = probe::read_us;
+        stats[i++] = probe::verify_us;
+        stats[i++] = probe::stored;
+        if (auto* issue = probe::issue.load()) cJSON_AddStringToObject(state, "strip_issue", issue);
         cJSON_AddItemToObject(state, "strip", cJSON_CreateIntArray(stats, i));
     }
     aura::SearchSnapshot(state, false);

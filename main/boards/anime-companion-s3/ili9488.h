@@ -13,6 +13,8 @@ public:
     static constexpr int kWidth = avatar::kPanelWidth, kHeight = 480, kStripRows = avatar::kStripRows;
     Ili9488();
     void RunColorTest();
+    // LVGL owner only, between synchronous Flush calls. No DMA can be pending.
+    uint8_t* IdleStrip() { return dma_; }
     int LastConvertUs() const { return convert_us_; }
     int LastSpiUs() const { return spi_us_; }
     void Flush(const lv_area_t& area, const uint8_t* pixels, size_t stride, size_t capacity);

@@ -12,7 +12,8 @@
 #include "timer_screen.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
-#include "strip_probe.h"
+#include "strip_flash.h"
+#include <esp_partition.h>
 
 class AvatarDisplay final : public LcdDisplay {
 public:
@@ -62,6 +63,8 @@ private:
     lv_obj_t* probe_screen_ = nullptr;
     aura::strip_probe::Cursor probe_;
     int64_t probe_start_ = 0;
+    aura::strip_flash::Reader probe_reader_;
+    const esp_partition_t* probe_partition_ = nullptr;
     aura::calendar::Screen calendar_;
     aura::timer::TimerScreen timer_screen_;
     uint32_t timer_display_failed_ = 0;

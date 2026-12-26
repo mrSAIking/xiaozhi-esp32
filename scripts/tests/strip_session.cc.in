@@ -1,0 +1,112 @@
+// Production tick methods injected by test_strip_flash.py. No firmware linkage.
+#include "strip_flash.h"
+#include "timer_model.h"
+#include <cstdio>
+#include <cassert>
+#include <cstring>
+#include <vector>
+#define ESP_LOGW(...)
+#define ESP_LOGI(...)
+constexpr int ESP_OK=0, ESP_PARTITION_TYPE_DATA=1, ESP_PARTITION_SUBTYPE_DATA_SPIFFS=130;
+constexpr int kDeviceStateIdle=0, kWidth=320, kHeight=480;
+namespace p = aura::strip_probe;
+namespace f = aura::strip_flash;
+int reads=0, sends=0, objects=0, state=0;
+bool dma=false, wake=true, cancel_in_dma=false;
+namespace music { bool active=false; }
+namespace voice { bool Wake(){return true;} }
+namespace aura::timer {Snapshot status; Snapshot Status(){return status;}}
+namespace avatar {enum class Screen {Visual};}
+struct Application {
+    static Application& GetInstance(){static Application instance; return instance;}
+    int GetDeviceState(){return state;}
+    bool IsListeningStartPending(){return false;}
+    Application& GetAudioService(){return *this;}
+    bool IsWakeWordRunning(){return wake;}
+};
+struct Partition {uint32_t address=0x920000, size=0x6e0000; bool encrypted=false;} partition;
+std::vector<uint8_t> flash(f::Spare-f::A,255);
+Partition* esp_partition_find_first(int,int,const char*) {return &partition;}
+int esp_partition_read(const Partition*,uint32_t off,void* dst,uint32_t size){
+    assert(!dma && f::Allowed(off,size));
+    ++reads;
+    memcpy(dst,&flash[off-f::A],size);
+    return ESP_OK;
+}
+int64_t esp_timer_get_time(){static int64_t t=0; return t+=100;}
+struct lv_area_t {int x,y,x2,y2;};
+struct Buffer {alignas(64) uint8_t data[p::Bytes]; int data_size=p::Bytes;} buffer;
+Buffer* lv_display_get_buf_active(int){return &buffer;}
+int avatar_id, test_id;
+int* active=&avatar_id;
+int* lv_screen_active(){return active;}
+int* lv_obj_create(void*){assert(!objects++);return &test_id;}
+void lv_screen_load(int* id){active=id;}
+void lv_obj_delete(int* id){assert(id!=active && --objects==0 && !dma);}
+void ProbeMemory(int){}
+struct Ili9488 {
+    static constexpr int kStripRows=16;
+    uint8_t strip[p::DmaBytes];
+    uint8_t* IdleStrip(){assert(!dma);return strip;}
+    int LastSpiUs(){return 20;}
+    void Flush(lv_area_t a,const uint8_t* src,int stride,int cap){
+        assert(!dma && active==&test_id && a.x==0 && a.x2==319 && a.y==sends*5 && a.y2==a.y+4);
+        assert(stride==640 && cap==3200);
+        dma=true;
+        for (int i=0;i<1600;++i) assert(f::u16(src+2*i)==p::Pixel(i%320,a.y+i/320));
+        memset(strip,0xcd,sizeof strip);
+        if(cancel_in_dma) p::Cancel();
+        ++sends;
+        dma=false;
+    }
+};
+struct AvatarDisplay {
+    Ili9488 panel_driver_;
+    p::Cursor probe_;
+    f::Reader probe_reader_;
+    const Partition* probe_partition_=nullptr;
+    int64_t probe_start_=0;
+    int display_=0;
+    int *probe_screen_=nullptr,*avatar_screen_=&avatar_id;
+    bool recovery_=false,activation_prompt_=false,after_refresh_=false;
+    void ProbeTick();
+    void Tick(){
+        auto& app=Application::GetInstance();
+        auto screen=avatar::Screen::Visual;
+        // HANDOFF
+    }
+};
+// RENDER
+int main(){
+    AvatarDisplay display;
+    for(int t=0;t<100;++t)display.Tick();
+    assert(!reads && !sends && !objects);
+    assert(p::Start(true));
+    for(int t=0;t<5;++t)display.Tick();
+    assert(!p::requested && p::issue.load() && !objects && !sends && active==&avatar_id);
+    assert(fread(flash.data(),1,f::B-f::A,stdin)==f::B-f::A);
+    for(bool stored:{true,false}) for(int reason=0;reason<5;++reason) for(int target:{1,96}) {
+        reads=sends=0;
+        cancel_in_dma=reason==0 && target==1;
+        assert(p::Start(stored));
+        for(int t=0;t<200 && sends<target;++t)display.Tick();
+        assert(sends>=target && objects==1);
+        if(target==96){
+            int count=reads;
+            for(int t=0;t<100;++t)display.Tick();
+            assert(reads==count && sends==96 && p::owned);
+        }
+        if(reason==0){p::Cancel();state=1;}
+        if(reason==1)wake=false;
+        if(reason==2)music::active=true;
+        if(reason==3)aura::timer::status.state=aura::timer::Phase::Completed;
+        if(reason==4)p::Cancel();
+        display.Tick();
+        assert(!objects && !p::owned && !p::requested && active==&avatar_id);
+        if(!stored)assert(!reads);
+        music::active=false;wake=true;state=0;aura::timer::status={};
+        int count=reads;
+        display.Tick();
+        assert(count==reads && !objects);
+    }
+}

@@ -652,35 +652,78 @@ void AvatarDisplay::ProbeTick() {
     static_assert(probe::Width == kWidth && probe::Height == kHeight &&
                   probe::Rows <= Ili9488::kStripRows);
     if (probe_.y == kHeight) return; // GRAM holds the completed test.
-    // Same LVGL task, between refreshes. Flush waits for the panel semaphore.
-    auto* buf = lv_display_get_buf_active(display_);
-    if (!buf || !buf->data || buf->data_size < probe::Bytes) {
+    namespace flash = aura::strip_flash;
+    auto fail = [](const char* message) {
+        probe::issue = message;
         probe::Cancel();
-        return;
-    }
+        ESP_LOGW("StripProbe", "%s", message);
+    };
+    // One owner between LVGL refreshes. Each synchronous Flush joins DMA.
+    auto* buf = lv_display_get_buf_active(display_);
+    if (!buf || !buf->data || buf->data_size < probe::Bytes)
+        return fail("Display buffer unavailable");
     if (!probe::owned) {
-        probe_screen_ = lv_obj_create(nullptr);
-        if (!probe_screen_) {
-            probe::Cancel();
-            return;
-        }
         probe::owned = true;
-        lv_screen_load(probe_screen_);
         probe::rows = probe::elapsed = probe::spi = probe::prepare = 0;
+        probe::read_us = probe::verify_us = 0;
         for (auto& s : probe::samples) s.free = s.largest = s.psram = 0;
         ProbeMemory(0);
         probe_start_ = esp_timer_get_time();
+        if (probe::stored) {
+            probe_partition_ = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                       ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "assets");
+            if (!probe_partition_ || !flash::ValidLayout(probe_partition_->address,
+                    probe_partition_->size, probe_partition_->encrypted))
+                return fail("Unexpected assets partition layout");
+        }
+        probe_screen_ = lv_obj_create(nullptr);
+        if (!probe_screen_) return fail("Test screen unavailable");
+        lv_screen_load(probe_screen_);
     }
-    const auto begin = esp_timer_get_time();
-    if (!probe_.Step(reinterpret_cast<uint16_t*>(buf->data), [&](int y) {
+
+    // Reuse the idle internal conversion strip as flash scratch. In particular,
+    // do not read into external RAM with the flash cache suspended.
+    static_assert(flash::Sector <= probe::DmaBytes);
+    auto* scratch = panel_driver_.IdleStrip();
+    auto fetch = [&](uint32_t off, uint32_t len) {
+        if (!probe_partition_ || !flash::Allowed(off,len) || len > probe::DmaBytes)
+            return false;
+        const auto start = esp_timer_get_time();
+        const auto err = esp_partition_read(probe_partition_, off, scratch, len);
+        probe::read_us += int(esp_timer_get_time()-start);
+        return err == ESP_OK;
+    };
+    auto submit = [&](int y) {
         const lv_area_t area{0, y, kWidth-1, y+probe::Rows-1};
         panel_driver_.Flush(area, buf->data, kWidth*2, probe::Bytes);
-    })) return;
-    const auto now = esp_timer_get_time();
-    probe::spi += panel_driver_.LastSpiUs();
-    probe::prepare += int(now - begin) - panel_driver_.LastSpiUs();
-    probe::elapsed = int(now - probe_start_);
-    probe::rows = probe_.y;
+    };
+    // Bound each turn and check input between strips, including CRC preflight.
+    const auto turn = esp_timer_get_time();
+    int sent = 0;
+    for (int step=0; step<12 && sent<3 && probe_.y<kHeight; ++step) {
+        const auto begin = esp_timer_get_time();
+        if (begin-turn>=12000 || !probe::requested || music::active ||
+            Application::GetInstance().GetDeviceState()!=kDeviceStateIdle) break;
+        const int read_before = probe::read_us;
+        if (probe::stored && !probe_reader_.verified) {
+            const auto result = probe_reader_.Verify(scratch,fetch);
+            probe::verify_us += int(esp_timer_get_time()-begin)-(probe::read_us-read_before);
+            if (result==flash::Result::Io) return fail("Flash read failed");
+            if (result==flash::Result::Invalid) return fail("No valid stored test image");
+            continue;
+        }
+        if (probe::stored) {
+            if (!probe_reader_.Load(probe_.y,fetch)) return fail("Pixel read failed");
+            std::memcpy(buf->data,scratch,probe::Bytes);
+            if (!probe_.Send(submit)) break;
+        } else if (!probe_.Step(reinterpret_cast<uint16_t*>(buf->data),submit)) break;
+        ++sent;
+        probe::spi += panel_driver_.LastSpiUs();
+        probe::prepare += int(esp_timer_get_time()-begin) - panel_driver_.LastSpiUs()
+                          - (probe::read_us-read_before);
+        probe::rows = probe_.y;
+    }
+    probe::elapsed = int(esp_timer_get_time()-probe_start_);
     if (probe_.y == kHeight) {
         ProbeMemory(1);
         ESP_LOGI("StripProbe", "480 rows wall=%d us prepare=%d us SPI incl DMA=%d us",
@@ -753,12 +796,18 @@ void AvatarDisplay::Tick() {
             ProbeTick();
             return;
         }
-        probe::Cancel();
+        if (probe::Cancel() && state == kDeviceStateIdle && voice::Wake() &&
+            !app.GetAudioService().IsWakeWordRunning()) probe::issue = "Wake monitoring unavailable";
         if (probe::owned) {
             probe_.y = 0;
-            if (lv_screen_active() == probe_screen_) lv_screen_load(avatar_screen_);
-            lv_obj_delete(probe_screen_);
-            probe_screen_ = nullptr;
+            if (probe_screen_) {
+                if (lv_screen_active() == probe_screen_) lv_screen_load(avatar_screen_);
+                lv_obj_delete(probe_screen_);
+                probe_screen_ = nullptr;
+            }
+            probe_reader_ = {};
+            probe_partition_ = nullptr;
+            if (probe::rows<kHeight) probe::elapsed = int(esp_timer_get_time()-probe_start_);
             ProbeMemory(2);
             probe::owned = false;
         }
