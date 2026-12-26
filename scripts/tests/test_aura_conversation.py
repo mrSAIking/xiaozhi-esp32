@@ -18,6 +18,7 @@ class AuraConversation(unittest.TestCase):
 #include <string>
 #include "display_intent.h"
 #include "timer_model.h"
+#include "strip_probe.h"
 #include "../../device_state.h"
 #define CONFIG_BOARD_TYPE_ANIME_COMPANION_S3 1
 #define ESP_LOGI(...)
@@ -180,7 +181,9 @@ int main(){
 
         Application::current=&app;
         TestBoard board;
+        assert(aura::strip_probe::Start());
         board.boot_.down();
+        assert(!aura::strip_probe::requested);
         assert(timer.Read(now).state==Phase::Cancelled && app.state==kDeviceStateListening);
         board.boot_.click(); // the release must not toggle the conversation back off
         assert(Board::GetInstance().visual==visual);
