@@ -39,6 +39,7 @@ const snapshot = {
   tavily:{enabled:true,key_saved:false,status:"API key required",last_success:0},station_connected:false,
   weather_status: "Disabled",
 };
+let imageVersion=0;
 let home = false, persisted={aura:{...auraDefaults},auron:{...auronDefaults}}, saves=0;
 let joinResult="failure", submissions=0, delayed=false, cityResponse=200, catalogOK=true;
 let exitCalls=0, rejectAdvanced=true;
@@ -60,6 +61,22 @@ const server = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, undefined);
     if (req.method === "POST") {
       assert.equal(req.headers["x-aura-request"], "1");
+      if(req.headers["x-aura-image"]) {
+        assert.ok(home);
+        const parts=[];
+        for await(const part of req) parts.push(part);
+        const op=req.headers["x-aura-image"];
+        if(op==="upload"){
+          assert.equal(Buffer.concat(parts).length,307200);
+          assert.equal(req.headers["x-aura-crc32"],"82ecc096");
+          if(imageVersion) {res.writeHead(400);res.end("Simulated read-back error");return;}
+          imageVersion=1;
+        }else if(op==="delete"){
+          assert.equal(req.headers["x-aura-confirm"],"delete");
+          imageVersion=0;
+        }else assert.equal(op,"inspect");
+        res.end(String(imageVersion).padStart(16,"0"));return;
+      }
       let raw = "";
       for await (const part of req) raw += part;
       const p = JSON.parse(raw);
@@ -76,7 +93,8 @@ const server = createServer(async (req, res) => {
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
 
       if(p.action==="saver"){
-        assert.deepEqual(Object.keys(p).sort(),["action","enabled"]);
+        assert.deepEqual(Object.keys(p).sort(),["action","custom","enabled"]);
+        snapshot.custom=p.custom;
         assert.equal(typeof p.enabled,"boolean");
         snapshot.saver.enabled=p.enabled;
         if(!p.enabled)snapshot.saver.active="ai";
@@ -288,7 +306,7 @@ async function confirmClear(id,accept) {
   while(!dialogs.length && Date.now()<limit) await pause(25);
   const dialog=dialogs.shift();
   assert.equal(dialog?.type,"confirm");
-  assert.match(dialog.message,/Clear the saved .* API key/);
+  assert.match(dialog.message,id==="imageDelete"?/erase both stored image slots/:/Clear the saved .* API key/);
   await call("Page.handleJavaScriptDialog",{accept});
   await action;
 }
@@ -410,9 +428,9 @@ try {
   await click("saverSave");
   await until("state.saver.enabled");
   await dimensions(...modes[0]);
-  assert.equal(await evaluate("$('calendar').querySelector('h2').textContent"),"Calendar Showcase");
+  assert.equal(await evaluate("$('calendar').querySelector('h2').textContent"),"Screen Saver");
   assert.equal(await evaluate("document.querySelector('#saverFile,#saverCanvas,#saverBackup,#saverTrim')"),null);
-  assert.equal(await evaluate("document.querySelector('#calendar').textContent.includes('Custom Image')"),false);
+  assert.equal(await evaluate("document.querySelector('#calendar').textContent.includes('Custom Image')"),true);
   for(const [device,width,height] of modes){
     await dimensions(device,width,height);
     await screenshot(device+"-saver-main",width,height);
@@ -582,6 +600,24 @@ try {
   snapshot.ip="192.168.1.42";
   await openDashboard("project-aura.local");
   await until("state.home && state.zone==='Asia/Kolkata'");
+  await evaluate("page('calendar'); $('saverKind').value='image'; $('saverKind').onchange()");
+  await until("imageVersion==='0000000000000000' && !imageBusy");
+  for(const n of [307199,307200]){
+    await evaluate(`(()=>{const d=new DataTransfer();d.items.add(new File([new Uint8Array(${n})],"test.bin"));$("imageFile").files=d.files;$("imageFile").onchange();})()`);
+    assert.equal(await evaluate("$('imageUpload').disabled"),n!==307200);
+  }
+  await click("imageUpload");
+  await until("$('imageProgress').value===307200 && !imageBusy && imageVersion==='0000000000000001'");
+  await click("imageUpload");
+  await until("$('imageStatus').textContent.includes('read-back error')");
+  await click("imageCheck");
+  await until("!imageBusy && imageVersion==='0000000000000001'");
+  await confirmClear("imageDelete",false);
+  assert.equal(imageVersion,1);
+  await confirmClear("imageDelete",true);
+  await until("!imageBusy && imageVersion==='0000000000000000'");
+  await evaluate("$('saverKind').value='calendar';$('saverKind').onchange()");
+
   await evaluate("page('music')");
   assert.equal(await evaluate("$('catalogStatus').textContent"),"Not Connected");
   catalogOK=false;
@@ -667,6 +703,32 @@ try {
   await openDashboard("project-aura.local");
   await evaluate("page('advanced')");
   assert.equal(await evaluate("$('deviceSettingsFrame').hidden && $('settingsMode').hidden && !document.getElementById('pairBox')"),true);
+  const converter=await readFile("scripts/aura-image-converter.html","utf8");
+  const exercise=async function(){
+    const canvas=document.createElement("canvas");
+    canvas.width=40;canvas.height=20;
+    const g=canvas.getContext("2d");
+    g.fillStyle="#ff0000";g.fillRect(0,0,40,20);
+    const checks=[];
+    for(const type of ["image/png","image/jpeg","image/webp"]){
+      const blob=await new Promise(done=>canvas.toBlob(done,type));
+      const transfer=new DataTransfer();
+      transfer.items.add(new File([blob],"test",{type}));
+      $("file").files=transfer.files;
+      await $("file").onchange();
+      for(const mode of ["fit","crop"]){
+        $("mode").value=mode;render();
+        checks.push([bytes.length,bytes[0],bytes[1],bytes[153600],bytes[153601]]);
+      }
+    }
+    window.checks=checks;
+  };
+  const testDoc=converter.replace("</script>",`;(${exercise.toString()})();</script>`);
+  await evaluate(`(()=>{const frame=document.createElement("iframe");frame.id="converter";frame.srcdoc=${JSON.stringify(testDoc)};document.body.appendChild(frame);})()`);
+  await until("$('converter').contentWindow.checks?.length===6");
+  const checks=await evaluate("$('converter').contentWindow.checks");
+  for(let i=0;i<6;i++)assert.deepEqual(checks[i],[307200,0,i%2?248:0,0,248]);
+  console.log("Custom Image storage controls, progress, failure handling and offline converter passed.");
   assert.deepEqual(uncaught,[]);
   console.log("Desktop and mobile dashboard, both local addresses, provisioning transitions, service settings, and dropped/slow connection recovery passed.");
 

@@ -11,7 +11,10 @@
 #include "aura_service.h"
 #include "calendar_settings.h"
 #include "aura_timer.h"
-#include "strip_probe.h"
+#include "image_transaction.h"
+#include <esp_heap_caps.h>
+#include <esp_partition.h>
+#include <esp_timer.h>
 #include "saver_settings.h"
 #include <esp_log.h>
 #include "esp_http_server.h"
@@ -123,6 +126,110 @@ bool PortalHost(httpd_req_t* r) {
         host.resize(host.size() - 3);
     return !host.empty() && (host == Address(false) || host == Address(true) || host == "project-aura.local");
 }
+// Only called by a deliberate same-origin POST on the home LAN server.
+namespace image_store {
+using namespace aura::strip_flash;
+bool Idle() {
+    auto& app=Application::GetInstance();
+    auto& audio=app.GetAudioService();
+    if (!desired.load() || music::active || app.GetDeviceState()!=kDeviceStateIdle ||
+        app.IsListeningStartPending() || audio.IsAudioProcessorRunning() ||
+        (voice::Wake() && !audio.IsWakeWordRunning()) ||
+        !audio.IsPlaybackIdle() || !audio.SpeakerDrained()) return false;
+    auto timer=aura::timer::Status();
+    return timer.view==aura::timer::View::Ai && timer.state!=aura::timer::Phase::Completed &&
+           !(timer.state==aura::timer::Phase::Running && timer.remaining<=10);
+}
+
+struct Device {
+    httpd_req_t* request;
+    const esp_partition_t* part;
+    int64_t deadline;
+    bool Ready() const { return esp_timer_get_time()<deadline && Idle(); }
+    bool Read(uint32_t offset,uint32_t n,uint8_t* buf) {
+        return n<=Sector && Allowed(offset,n) && Ready() &&
+               esp_partition_read(part,offset,buf,n)==ESP_OK;
+    }
+    bool Receive(uint8_t* buf,uint32_t n) {
+        while(n) {
+            if (!Ready()) return false;
+            int got=httpd_req_recv(request,reinterpret_cast<char*>(buf),n);
+            if(got<=0) return false;
+            n-=got;
+            buf+=got;
+        }
+        return true;
+    }
+    bool Erase(uint32_t offset) {
+        if(offset%Sector || !Allowed(offset,Sector) || !Ready()) return false;
+        const auto err=esp_partition_erase_range(part,offset,Sector);
+        vTaskDelay(1); // yield after each sector while WakeNet continues
+        return err==ESP_OK;
+    }
+    bool Write(uint32_t offset,uint32_t n,const uint8_t* buf) {
+        return n<=Sector && Allowed(offset,n) && Ready() &&
+               esp_partition_write(part,offset,buf,n)==ESP_OK;
+    }
+};
+
+template<class T>
+bool Hex(const std::string& token, T& value) {
+    for(char c : token) {
+        if (c>='0' && c<='9') value=(value<<4)|(c-'0');
+        else if(c>='a' && c<='f') value=(value<<4)|(c-'a'+10);
+        else return false;
+    }
+    return true;
+}
+
+esp_err_t Handle(httpd_req_t* r, const std::string& op) {
+    auto reject=[&](const char* msg) {
+        httpd_resp_set_hdr(r,"Connection","close");
+        Deny(r,"400 Bad Request",msg);
+        return ESP_FAIL; // don't consume a rejected or incomplete body as a second request
+    };
+    const auto origin=Header(r,"Origin");
+    if(!Home(r) || Header(r,"X-Aura-Request")!="1" ||
+       origin!="http://"+Header(r,"Host") || origin=="http://" ||
+       httpd_req_get_hdr_value_len(r,"Transfer-Encoding") ||
+       Header(r,"Content-Type")!="application/octet-stream")
+        return reject("Use the local dashboard on home Wi-Fi");
+    Action action;
+    if(op=="inspect") action=Action::Inspect;
+    else if(op=="upload") action=Action::Upload;
+    else if(op=="delete" && Header(r,"X-Aura-Confirm")=="delete") action=Action::Delete;
+    else return reject("Invalid image operation");
+    if(r->content_len!=(action==Action::Upload ? Payload : 0))
+        return reject("Expected a 320 x 480 RGB565 file (307200 bytes)");
+    uint64_t expected=0, generation=0;
+    uint32_t crc=0;
+    if(action!=Action::Inspect) {
+        const auto token=Header(r,"X-Aura-Generation");
+        if(token.size()!=16 || !Hex(token,expected)) return reject("Check the stored image first");
+    }
+    if(action==Action::Upload) {
+        const auto token=Header(r,"X-Aura-CRC32");
+        if(token.size()!=8 || !Hex(token,crc)) return reject("Missing RGB565 checksum");
+    }
+    aura::strip_probe::StorageLease lease;
+    if(!lease.acquired || !Idle()) return reject("Return to an idle character and retry");
+    auto* part=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_SPIFFS,"assets");
+    if(!part || !ValidLayout(part->address,part->size,part->encrypted))
+        return reject("Unexpected storage layout");
+    auto* buf=static_cast<uint8_t*>(heap_caps_malloc(Sector,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
+    if(!buf) return reject("Insufficient internal RAM");
+    Device device{r,part,esp_timer_get_time()+60000000};
+    const char* error=Execute(device,buf,action,r->content_len,crc,expected,generation);
+    heap_caps_free(buf);
+    if(error) return reject(error);
+    if(action==Action::Delete) aura::strip_probe::custom=false;
+    char reply[17];
+    snprintf(reply,sizeof reply,"%016llx",static_cast<unsigned long long>(generation));
+    httpd_resp_set_type(r,"text/plain");
+    return httpd_resp_sendstr(r,reply);
+}
+} // namespace image_store
+
 esp_err_t Api(httpd_req_t* r) {
     bool home = Home(r);
     if (!PortalHost(r))
@@ -130,6 +237,8 @@ esp_err_t Api(httpd_req_t* r) {
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     cJSON* page=nullptr;
     if (r->method == HTTP_POST) {
+        if (httpd_req_get_hdr_value_len(r,"X-Aura-Image"))
+            return image_store::Handle(r,Header(r,"X-Aura-Image"));
         if (Header(r, "X-Aura-Request") != "1" || Header(r, "Content-Type") != "application/json")
             return Deny(r, "403 Forbidden", "Invalid request");
         if (!r->content_len || r->content_len > 1600)
@@ -150,7 +259,9 @@ esp_err_t Api(httpd_req_t* r) {
         if (cJSON_IsString(action) && (!strcmp(action->valuestring, "strip_start") ||
                                        !strcmp(action->valuestring, "strip_flash"))) {
             auto& app = Application::GetInstance();
-            if (app.GetDeviceState() != kDeviceStateIdle || app.IsListeningStartPending() ||
+            if (!strcmp(action->valuestring, "strip_flash") && !aura::saver::Enabled())
+                error = "Enable Screen Saver first";
+            else if (app.GetDeviceState() != kDeviceStateIdle || app.IsListeningStartPending() ||
                 music::active || aura::timer::Status().view != aura::timer::View::Ai)
                 error = "Return to an idle character first";
             else if (voice::Wake() && !app.GetAudioService().IsWakeWordRunning())
@@ -159,6 +270,8 @@ esp_err_t Api(httpd_req_t* r) {
                 error = "Exit the current display test first";
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_exit")) {
             aura::strip_probe::Cancel();
+            if (aura::timer::Status().view == aura::timer::View::Calendar)
+                aura::timer::Select(aura::timer::View::Ai);
         } else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
             auto s=cJSON_GetObjectItem(j,"query"),n=cJSON_GetObjectItem(j,"offset");
             page=music::List(cJSON_IsString(s)?s->valuestring:"",cJSON_IsNumber(n)?n->valueint:0,6);
@@ -186,6 +299,9 @@ esp_err_t Api(httpd_req_t* r) {
             error = aura::calendar::Configure(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver")) {
             error = aura::saver::Configure(j);
+            const auto* custom = cJSON_GetObjectItemCaseSensitive(j,"custom");
+            if (!error && cJSON_IsBool(custom)) aura::strip_probe::custom = cJSON_IsTrue(custom);
+            if (!error && !aura::saver::Enabled()) aura::strip_probe::Cancel();
             if (!error && !aura::saver::Enabled() &&
                 aura::timer::Status().view == aura::timer::View::Calendar)
                 aura::timer::Select(aura::timer::View::Ai);
@@ -213,6 +329,7 @@ esp_err_t Api(httpd_req_t* r) {
     aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
     aura::timer::AddStatus(state);
     aura::saver::Snapshot(state);
+    cJSON_AddBoolToObject(state,"custom",aura::strip_probe::custom.load());
     namespace probe = aura::strip_probe;
     if (probe::requested || probe::owned || probe::issue.load() || probe::samples[0].free) {
         int stats[17] = {probe::requested.load(), probe::rows.load(), probe::elapsed.load(),

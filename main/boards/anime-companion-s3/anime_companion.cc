@@ -510,15 +510,19 @@ private:
                             using aura::calendar::Press;
                             using aura::timer::View;
                             const auto timer = aura::timer::Status();
-                            const bool calendar_view = timer.view == View::Calendar &&
+                            const bool calendar_view = (timer.view == View::Calendar || aura::strip_probe::requested) &&
                                 timer.state != aura::timer::Phase::Completed && allow_calendar;
                             switch (aura::calendar::NextPress(allow_calendar,
                                                               calendar_view, IsInWifiConfigMode(),
                                                               standby)) {
                                 case Press::ShowCalendar:
-                                    aura::timer::Select(View::Calendar);
+                                    if (aura::strip_probe::custom && timer.view == View::Ai)
+                                        aura::strip_probe::Start(true);
+                                    else
+                                        aura::timer::Select(View::Calendar);
                                     break;
                                 case Press::OpenSettings:
+                                    aura::strip_probe::Cancel();
                                     aura::timer::Select(View::Ai);
                                     music::Stop();
                                     EnterWifiConfigMode();

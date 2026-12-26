@@ -10,7 +10,7 @@ static_assert(Height % Rows == 0 && Bytes + DmaBytes == 8000);
 
 // Only the LVGL task owns the cursor and touches panel memory.
 inline std::atomic<bool> requested{false}, owned{false};
-inline std::atomic<bool> stored{false};
+inline std::atomic<bool> stored{false}, custom{false}; // selection lasts for this boot only
 inline std::atomic<int> read_us{0}, verify_us{0};
 inline std::atomic<const char*> issue{nullptr};
 // Exclude both portal servers and the LVGL reader without waiting on either task.

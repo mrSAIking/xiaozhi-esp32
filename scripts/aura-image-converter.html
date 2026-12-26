@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Project AURA · Image converter</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3effc;color:#2c2047;font:16px/1.5 system-ui}
+main{margin:6vh auto;padding:clamp(20px,4vw,48px);width:min(92%,890px);border-radius:28px;background:white;display:grid;grid-template-columns:1fr 320px;gap:36px;align-items:center;box-shadow:0 18px 65px #4d228c14}
+b{color:#7140ce;letter-spacing:.17em;font-size:13px}h1{font-size:34px;line-height:1.13;margin:.45em 0}
+p,small{color:#695d80}label{display:block;font-weight:600;margin:18px 0 6px}input,select,button{width:100%;padding:12px;border-radius:12px;border:1px solid #ddd3ee;background:#faf9ff;font:inherit;color:inherit}button{margin-top:24px;background:#7042d8;color:white;cursor:pointer;font-weight:650}button:disabled{opacity:.48;cursor:auto}
+canvas{display:block;max-width:100%;height:auto;margin:auto;background:#20152e;border-radius:4px}figure{margin:0}figcaption{text-align:center;font-size:13px;color:#695d80;margin-top:10px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);margin:3vh auto;gap:18px}}
+</style>
+<main>
+<section><b>PROJECT AURA</b><h1>Image converter</h1>
+<p>Create a screen saver for your 320 × 480 display. Files stay on this computer.</p>
+<label for="file">Source image</label>
+<input type="file" id="file" accept="image/png,image/jpeg,image/webp">
+<label for="mode">Framing</label>
+<select id="mode"><option value="crop">Crop to fill · centered</option><option value="fit">Fit entire image · black padding</option></select>
+<button id="save" disabled>Download RGB565</button>
+<p id="status" role="status">Choose a PNG, JPG or WebP file.</p>
+<small>Upload the resulting .bin in Screen Saver → Custom Image on your local AURA dashboard.</small></section>
+<figure><canvas id="preview" width="320" height="480" aria-label="Converted image preview"></canvas>
+<figcaption>RGB565 preview · 320 × 480</figcaption></figure>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),ctx=$("preview").getContext("2d",{alpha:false});
+let image=null,bytes=null,revision=0;
+function render(){
+  if(!image)return;
+  const w=image.width,h=image.height;
+  const scale=($("mode").value==="fit"?Math.min:Math.max)(320/w,480/h);
+  ctx.fillStyle="#000";ctx.fillRect(0,0,320,480);
+  ctx.imageSmoothingQuality="high";
+  ctx.drawImage(image,(320-w*scale)/2,(480-h*scale)/2,w*scale,h*scale);
+  const preview=ctx.getImageData(0,0,320,480),rgba=preview.data;
+  bytes=new Uint8Array(307200);
+  for(let i=0;i<rgba.length;i+=4){
+    const r=rgba[i]>>3,g=rgba[i+1]>>2,b=rgba[i+2]>>3;
+    const rgb=(r<<11)|(g<<5)|b;
+    bytes[i/2]=rgb&255;bytes[i/2+1]=rgb>>8;
+    rgba[i]=(r<<3)|(r>>2);rgba[i+1]=(g<<2)|(g>>4);rgba[i+2]=(b<<3)|(b>>2);
+  }
+  ctx.putImageData(preview,0,0);
+  $("save").disabled=bytes.length!==320*480*2;
+  $("status").textContent=w+" × "+h+" source · 307,200 bytes · little-endian";
+}
+$("mode").onchange=render;
+$("file").onchange=async()=>{
+  const id=++revision,file=$("file").files[0];
+  $("save").disabled=true;bytes=null;image?.close();image=null;
+  ctx.clearRect(0,0,320,480);
+  try{
+    if(!file||!["image/png","image/jpeg","image/webp"].includes(file.type))throw Error();
+    const decoded=await createImageBitmap(file);
+    if(id!==revision){decoded.close();return;}
+    image=decoded;render();
+  }catch{if(id===revision)$("status").textContent="Choose a readable PNG, JPG or WebP file.";}
+};
+$("save").onclick=()=>{
+  if(bytes?.byteLength!==307200)return;
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+  a.download="aura-320x480-rgb565.bin";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+</script>
+</html>

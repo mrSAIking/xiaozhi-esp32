@@ -1,0 +1,93 @@
+// Exercise the production HTTP handler with bounded fragmented receives.
+#include "image_transaction.h"
+#include "timer_model.h"
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+using esp_err_t=int;
+constexpr int ESP_OK=0,ESP_FAIL=-1,ESP_PARTITION_TYPE_DATA=1,ESP_PARTITION_SUBTYPE_DATA_SPIFFS=130;
+constexpr int MALLOC_CAP_INTERNAL=1,MALLOC_CAP_8BIT=2,kDeviceStateIdle=0;
+int state=0, allocated=0, operations=0, interrupt=0;
+std::atomic<bool> desired{true};
+namespace music { bool active=false; }
+namespace voice { bool Wake(){return true;} }
+namespace aura::timer {Snapshot timer; Snapshot Status(){return timer;}}
+struct Application {
+    static Application& GetInstance(){static Application app;return app;}
+    Application& GetAudioService(){return *this;}
+    int GetDeviceState(){return state;}
+    bool IsListeningStartPending(){return false;}
+    bool IsAudioProcessorRunning(){return false;}
+    bool IsWakeWordRunning(){return true;}
+    bool IsPlaybackIdle(){return true;}
+    bool SpeakerDrained(){return true;}
+};
+struct httpd_req_t {
+    bool home=true;
+    std::map<std::string,std::string> headers={{"Host","project-aura.local"},{"Origin","http://project-aura.local"},
+        {"Content-Type","application/octet-stream"},{"X-Aura-Request","1"}};
+    size_t content_len=0;
+    std::string response;
+};
+std::string Header(httpd_req_t* r,const char* name){return r->headers[name];}
+bool Home(httpd_req_t* r){return r->home;}
+size_t httpd_req_get_hdr_value_len(httpd_req_t* r,const char* name){return Header(r,name).size();}
+void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}
+void httpd_resp_set_type(httpd_req_t*,const char*){}
+int httpd_resp_sendstr(httpd_req_t* r,const char* s){r->response=s;return 0;}
+void Deny(httpd_req_t* r,const char*,const char* s){r->response=s;}
+int httpd_req_recv(httpd_req_t*,char* buf,int n){n=std::min(317,n);memset(buf,1,n);return n;}
+void vTaskDelay(int){}
+int64_t esp_timer_get_time(){return 0;}
+uint8_t sector[4096];
+void* heap_caps_malloc(size_t n,int){assert(n==4096 && !allocated++);return sector;}
+void heap_caps_free(void*){--allocated;}
+struct esp_partition_t{int address=0x920000,size=0x6e0000;bool encrypted=false;} part;
+esp_partition_t* esp_partition_find_first(int,int,const char*){return &part;}
+namespace f=aura::strip_flash;
+std::vector<uint8_t> data(f::Spare-f::A,255);
+int esp_partition_read(const esp_partition_t*,int a,void* dst,int n){
+    ++operations;assert(f::Allowed(a,n));memcpy(dst,&data[a-f::A],n);return 0;
+}
+int esp_partition_write(const esp_partition_t*,int a,const void* src,int n){
+    assert(f::Allowed(a,n));memcpy(&data[a-f::A],src,n);return 0;
+}
+int esp_partition_erase_range(const esp_partition_t*,int a,int n){
+    assert(f::Allowed(a,n));memset(&data[a-f::A],255,n);
+    if(interrupt==1)music::active=true;
+    if(interrupt==2)state=1;
+    if(interrupt==3)aura::timer::timer.state=aura::timer::Phase::Completed;
+    return 0;
+}
+// ROUTE
+int main(){
+    httpd_req_t r;
+    using image_store::Handle;
+    assert(!operations && !allocated);
+    r.home=false;assert(Handle(&r,"inspect")==ESP_FAIL);
+    r.home=true;r.headers["Origin"]="http://other";assert(Handle(&r,"delete")==ESP_FAIL);
+    r.headers["Origin"]="http://project-aura.local";
+    r.headers["X-Aura-Generation"]="0000000000000000";
+    assert(Handle(&r,"delete")==ESP_FAIL);
+    assert(Handle(&r,"upload")==ESP_FAIL && !operations);
+    assert(Handle(&r,"inspect")==0 && r.response=="0000000000000000");
+    r.content_len=f::Payload;
+    std::vector<uint8_t> pixels(f::Payload,1);
+    char crc[9];snprintf(crc,9,"%08x",f::Crc(0,pixels.data(),pixels.size()));
+    r.headers["X-Aura-CRC32"]=crc;
+    assert(Handle(&r,"upload")==0 && r.response=="0000000000000001");
+    r.headers["X-Aura-Generation"]=r.response;
+    for(interrupt=1;interrupt<=3;++interrupt){
+        r.content_len=f::Payload;
+        assert(Handle(&r,"upload")==ESP_FAIL && !allocated);
+        state=0;music::active=false;aura::timer::timer={};
+        r.content_len=0;
+        assert(Handle(&r,"inspect")==0 && r.response=="0000000000000001");
+    }
+    r.headers["X-Aura-Confirm"]="delete";
+    assert(Handle(&r,"delete")==0 && !allocated);
+    assert(Handle(&r,"inspect")==0 && r.response=="0000000000000000");
+}

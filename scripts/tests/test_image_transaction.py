@@ -22,4 +22,10 @@ class TransactionTests(unittest.TestCase):
                             str(pathlib.Path(__file__).with_name('image_transaction_test.cc')),
                             '-o',str(exe)],check=True)
             subprocess.run([str(exe)], check=True)
-
+            cc = (BOARD / 'aura_http.cc').read_text()
+            route = cc[cc.index('namespace image_store {'):cc.index('esp_err_t Api(')]
+            harness = pathlib.Path(__file__).with_name('image_route.cc.in').read_text()
+            source = pathlib.Path(tmp) / 'route.cc'
+            source.write_text(harness.replace('// ROUTE', route))
+            subprocess.run(['g++','-std=c++17','-O2','-I',str(BOARD),str(source),'-o',str(exe)],check=True)
+            subprocess.run([str(exe)], check=True)

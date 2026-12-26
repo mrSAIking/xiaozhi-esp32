@@ -710,7 +710,7 @@ void AvatarDisplay::ProbeTick() {
             const auto result = probe_reader_.Verify(scratch,fetch);
             probe::verify_us += int(esp_timer_get_time()-begin)-(probe::read_us-read_before);
             if (result==flash::Result::Io) return fail("Flash read failed");
-            if (result==flash::Result::Invalid) return fail("No valid stored test image");
+            if (result==flash::Result::Invalid) return fail("No valid stored image");
             continue;
         }
         if (probe::stored) {
