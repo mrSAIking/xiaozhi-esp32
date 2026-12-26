@@ -152,10 +152,12 @@ struct TestBoard {
     uint32_t handled_press_ms_=0;
     void EnterWifiConfigMode(){assert(false);}
     struct {
-        std::function<void()> down,click;
+        std::function<void()> down,up,click;
+        void OnPressUp(std::function<void()> f){up=f;}
         void OnPressDown(std::function<void()> f){down=f;}
         void OnClick(std::function<void()> f){click=f;}
     } boot_;
+""" + method("main/boards/anime-companion-s3/anime_companion.cc", "    bool InterruptImage() {", "\n    }") + r"""
     TestBoard(){
 """ + buttons + r"""
     }
@@ -163,7 +165,7 @@ struct TestBoard {
 int main(){
     using namespace aura::timer;
     for (int visual=0;visual<3;++visual){
-        for (int rows : {5,480}) for (bool boot : {false,true}) {
+        for (int rows : {5,480}) for (int boot : {0,1,2,3}) {
             timer={}; Application idle; Application::current=&idle; idle.Idle();
             Board::GetInstance().visual=visual;
             TestBoard buttons;
@@ -171,7 +173,13 @@ int main(){
             assert(idle.audio_service_.wake && p::Start());
             p::owned=true; p::rows=rows;
             if (boot) {
-                buttons.boot_.down();
+                if (boot==1) buttons.boot_.down();
+                if (boot==2) buttons.boot_.up(); // missed down
+                if (boot==3) {
+                    buttons.InterruptImage(); // debounced GPIO0 before library callback
+                    buttons.boot_.down();
+                }
+                buttons.boot_.up();
                 assert(idle.state==kDeviceStateListening);
                 buttons.boot_.click();
             } else {
@@ -206,7 +214,6 @@ int main(){
 
         Application::current=&app;
         TestBoard board;
-        assert(aura::strip_probe::Start());
         board.boot_.down();
         assert(!aura::strip_probe::requested);
         assert(timer.Read(now).state==Phase::Cancelled && app.state==kDeviceStateListening);

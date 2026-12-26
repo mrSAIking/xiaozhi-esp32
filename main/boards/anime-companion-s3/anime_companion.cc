@@ -93,11 +93,10 @@ public:
         ESP_LOGI("AnimeBoard", "Restored visual %s, mode %s, %s background", orb::VisualName(visual_),
                  half_body_ ? "half_body" : "full_body", white_ ? "white" : "black");
         boot_.OnPressDown([this]{
-            const bool interrupt_probe = aura::strip_probe::Cancel();
+            if (InterruptImage()) return;
             const uint32_t now=esp_timer_get_time()/1000;
             auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateIdle &&
-                (aura::timer::CancelRunning() || (interrupt_probe && !music::active))) {
+            if (app.GetDeviceState() == kDeviceStateIdle && aura::timer::CancelRunning()) {
                 handled_press_ = true;
                 handled_press_ms_ = now;
                 music::Stop();
@@ -105,7 +104,9 @@ public:
             } else if(aura::timer::Dismiss() || music::Stop()){handled_press_=true;handled_press_ms_=now;}
             else if(now-handled_press_ms_>750) handled_press_=false;
         });
+        boot_.OnPressUp([this]() { InterruptImage(); });
         boot_.OnClick([this]() {
+            InterruptImage();
             if(handled_press_.exchange(false)||aura::timer::Dismiss()||music::Stop())return;
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
@@ -474,13 +475,26 @@ private:
         display_.SetTextMode(value);
     }
     std::atomic<bool> handled_press_{false};
-    uint32_t handled_press_ms_=0; // Only used by the button event task.
+    std::atomic<uint32_t> handled_press_ms_{0};
+    // Exactly one input source claims a live image. Release/click may arrive
+    // after LVGL has already returned to the character.
+    bool InterruptImage() {
+        if (!aura::strip_probe::requested || !aura::strip_probe::Cancel()) return false;
+        handled_press_ms_ = esp_timer_get_time()/1000;
+        handled_press_ = true;
+        auto& app = Application::GetInstance();
+        if (app.GetDeviceState()==kDeviceStateIdle && !music::active)
+            app.ToggleChatState();
+        return true;
+    }
     void PollButtons() {
-        aura::ControlButton keys[3];
+        aura::ControlButton keys[3], boot_key;
         const gpio_num_t pins_used[] = {pins::volume_up, pins::volume_down, pins::settings};
         bool dirty = false;
         for (;;) {
             auto ms = esp_timer_get_time() / 1000;
+            if (boot_key.Sample(!gpio_get_level(pins::boot), ms, false) == aura::Edge::Press)
+                InterruptImage();
             for (int i = 0; i < 3; ++i) {
                 auto edge = keys[i].Sample(!gpio_get_level(pins_used[i]), ms, i < 2);
                 if (edge == aura::Edge::None)
