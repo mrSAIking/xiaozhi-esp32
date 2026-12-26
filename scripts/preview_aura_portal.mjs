@@ -62,15 +62,18 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST") {
       assert.equal(req.headers["x-aura-request"], "1");
       if(req.headers["x-aura-image"]) {
-        assert.ok(home);
+        assert.equal(req.headers.origin,"http://"+req.headers.host);
+        assert.equal(req.headers.host,home?"project-aura.local":"192.168.4.1");
+        assert.equal(req.headers["content-type"],"application/octet-stream");
         const parts=[];
         for await(const part of req) parts.push(part);
         const op=req.headers["x-aura-image"];
         if(op==="upload"){
           assert.equal(Buffer.concat(parts).length,307200);
           assert.equal(req.headers["x-aura-crc32"],"82ecc096");
-          if(imageVersion) {res.writeHead(400);res.end("Simulated read-back error");return;}
-          imageVersion=1;
+          assert.equal(req.headers["x-aura-generation"],String(imageVersion).padStart(16,"0"));
+          if(imageVersion===2 && home) {res.writeHead(400);res.end("Simulated read-back error");return;}
+          ++imageVersion;
         }else if(op==="delete"){
           assert.equal(req.headers["x-aura-confirm"],"delete");
           imageVersion=0;
@@ -95,6 +98,7 @@ const server = createServer(async (req, res) => {
       if(p.action==="saver"){
         assert.deepEqual(Object.keys(p).sort(),["action","custom","enabled"]);
         snapshot.custom=p.custom;
+        snapshot.saver.selection=p.custom?"image":"calendar";
         assert.equal(typeof p.enabled,"boolean");
         snapshot.saver.enabled=p.enabled;
         if(!p.enabled)snapshot.saver.active="ai";
@@ -596,10 +600,28 @@ try {
   delayed=false;
   await evaluate("refresh()");
   await until("$('connection').textContent==='Connected' && $('feedback').textContent===''");
+  // Offline AP, then reopen the same saved preference over the station.
+  home=false;
+  snapshot.station_connected=false;
+  await openDashboard("192.168.4.1");
+  await evaluate("page('calendar'); $('saverKind').value='image'; $('saverKind').onchange()");
+  await until("!state.home && !state.station_connected && imageVersion==='0000000000000000' && !imageBusy");
+  assert.equal(await evaluate("$('saverApply').disabled && !$('imageFile').disabled && !$('imageHint').hidden"),true);
+  await evaluate("(()=>{const d=new DataTransfer();d.items.add(new File([new Uint8Array(307200)],'hotspot.bin'));$('imageFile').files=d.files;$('imageFile').onchange();})()");
+  for(const generation of [1,2]){
+    await click("imageUpload");
+    await until("!imageBusy && imageVersion==='"+String(generation).padStart(16,"0")+"' && $('imageStatus').textContent.includes('verified')");
+  }
+  await click("imageCheck");
+  await until("!imageBusy && imageVersion==='0000000000000002'");
+  await click("saverSave");
+  await until("state.custom && !writing");
+  await confirmClear("imageDelete",true);
+  await until("!imageBusy && imageVersion==='0000000000000000'");
   home=true;
   snapshot.ip="192.168.1.42";
   await openDashboard("project-aura.local");
-  await until("state.home && state.zone==='Asia/Kolkata'");
+  await until("state.home && state.zone==='Asia/Kolkata' && $('saverKind').value==='image'");
   await evaluate("page('calendar'); $('saverKind').value='image'; $('saverKind').onchange()");
   await until("imageVersion==='0000000000000000' && !imageBusy");
   for(const n of [307199,307200]){
@@ -609,9 +631,11 @@ try {
   await click("imageUpload");
   await until("$('imageProgress').value===307200 && !imageBusy && imageVersion==='0000000000000001'");
   await click("imageUpload");
+  await until("!imageBusy && imageVersion==='0000000000000002'");
+  await click("imageUpload");
   await until("$('imageStatus').textContent.includes('read-back error')");
   await click("imageCheck");
-  await until("!imageBusy && imageVersion==='0000000000000001'");
+  await until("!imageBusy && imageVersion==='0000000000000002'");
   await click("saverApply");
   await until("state.saver.active==='image' && $('saverActive').textContent.includes('Custom Image')");
   snapshot.saver.active="ai";
@@ -619,9 +643,9 @@ try {
   await evaluate("page('calendar')");
   await until("state.saver.active==='ai' && $('saverKind').value==='image'");
   await click("imageCheck");
-  await until("!imageBusy && imageVersion==='0000000000000001'");
+  await until("!imageBusy && imageVersion==='0000000000000002'");
   await confirmClear("imageDelete",false);
-  assert.equal(imageVersion,1);
+  assert.equal(imageVersion,2);
   await confirmClear("imageDelete",true);
   await until("!imageBusy && imageVersion==='0000000000000000'");
   await evaluate("$('saverKind').value='calendar';$('saverKind').onchange()");

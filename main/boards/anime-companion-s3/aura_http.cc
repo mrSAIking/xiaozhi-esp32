@@ -36,7 +36,7 @@ std::mutex server_mu;
 httpd_handle_t lan = nullptr;
 bool advertise = false;
 std::atomic<bool> desired{false};
-int home_marker;
+int home_marker, ap_marker;
 bool Home(httpd_req_t* r) { return r->user_ctx == &home_marker; }
 std::string Header(httpd_req_t* r, const char* key) {
     size_t n = httpd_req_get_hdr_value_len(r, key);
@@ -127,18 +127,22 @@ bool PortalHost(httpd_req_t* r) {
         host.resize(host.size() - 3);
     return !host.empty() && (host == Address(false) || host == Address(true) || host == "project-aura.local");
 }
-// Only called by a deliberate same-origin POST on the home LAN server.
+// Explicit same-origin POSTs on the station or Settings AP server only.
 namespace image_store {
 using namespace aura::strip_flash;
-bool Idle() {
+bool Idle(bool home=true) {
     auto& app=Application::GetInstance();
     auto& audio=app.GetAudioService();
-    if (!desired.load() || music::active || app.GetDeviceState()!=kDeviceStateIdle ||
-        app.IsListeningStartPending() || audio.IsAudioProcessorRunning() ||
-        (voice::Wake() && !audio.IsWakeWordRunning()) ||
+    // Settings stops the station and WakeNet. Recheck the originating mode
+    // before every receive, erase, read and write, including the commit.
+    const auto state=app.GetDeviceState();
+    if (home ? (!desired.load() || state!=kDeviceStateIdle ||
+                (voice::Wake() && !audio.IsWakeWordRunning()))
+             : state!=kDeviceStateWifiConfiguring) return false;
+    if (music::active || app.IsListeningStartPending() || audio.IsAudioProcessorRunning() ||
         !audio.IsPlaybackIdle() || !audio.SpeakerDrained()) return false;
     auto timer=aura::timer::Status();
-    return timer.view==aura::timer::View::Ai && timer.state!=aura::timer::Phase::Completed &&
+    return (!home || timer.view==aura::timer::View::Ai) && timer.state!=aura::timer::Phase::Completed &&
            !(timer.state==aura::timer::Phase::Running && timer.remaining<=10);
 }
 
@@ -146,7 +150,7 @@ struct Device {
     httpd_req_t* request;
     const esp_partition_t* part;
     int64_t deadline;
-    bool Ready() const { return esp_timer_get_time()<deadline && Idle(); }
+    bool Ready() const { return esp_timer_get_time()<deadline && Idle(Home(request)); }
     bool Read(uint32_t offset,uint32_t n,uint8_t* buf) {
         return n<=Sector && Allowed(offset,n) && Ready() &&
                esp_partition_read(part,offset,buf,n)==ESP_OK;
@@ -190,11 +194,16 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
         return ESP_FAIL; // don't consume a rejected or incomplete body as a second request
     };
     const auto origin=Header(r,"Origin");
-    if(!Home(r) || Header(r,"X-Aura-Request")!="1" ||
-       origin!="http://"+Header(r,"Host") || origin=="http://" ||
+    const bool home=Home(r);
+    auto host=Header(r,"Host");
+    if(host.ends_with(":80")) host.resize(host.size()-3);
+    const bool local=home ? (host=="project-aura.local" || host==Address(true))
+                          : (r->user_ctx==&ap_marker && host==Address(false));
+    if(!local || host.empty() || Header(r,"X-Aura-Request")!="1" ||
+       origin!="http://"+host ||
        httpd_req_get_hdr_value_len(r,"Transfer-Encoding") ||
        Header(r,"Content-Type")!="application/octet-stream")
-        return reject("Use the local dashboard on home Wi-Fi");
+        return reject("Use the local dashboard on the connected interface");
     Action action;
     if(op=="inspect") action=Action::Inspect;
     else if(op=="upload") action=Action::Upload;
@@ -214,7 +223,7 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
     }
     aura::strip_probe::StorageLease lease;
     if(!lease.acquired) return reject("Close the displayed image or wait for the pending operation");
-    if(!Idle()) return reject("Wait for idle standby without music or an imminent alarm");
+    if(!Idle(home)) return reject("Wait for quiet Settings Mode or standby without music or an imminent alarm");
     struct Busy {
         Busy(){ aura::strip_probe::storage_busy=true; }
         ~Busy(){ aura::strip_probe::storage_busy=false; }
@@ -384,7 +393,7 @@ esp_err_t Routes(httpd_handle_t s, bool home) {
     u.uri = "/api/aura";
     u.method = HTTP_POST;
     u.handler = Api;
-    u.user_ctx = home ? &home_marker : nullptr;
+    u.user_ctx = home ? &home_marker : &ap_marker;
     return httpd_register_uri_handler(s, &u);
 }
 bool ipv4(const sockaddr_storage& s, uint32_t& addr){

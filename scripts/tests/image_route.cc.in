@@ -10,6 +10,7 @@
 using esp_err_t=int;
 constexpr int ESP_OK=0,ESP_FAIL=-1,ESP_PARTITION_TYPE_DATA=1,ESP_PARTITION_SUBTYPE_DATA_SPIFFS=130;
 constexpr int MALLOC_CAP_INTERNAL=1,MALLOC_CAP_8BIT=2,kDeviceStateIdle=0;
+constexpr int kDeviceStateWifiConfiguring=2, HTTP_POST=1, HTTP_GET=0;
 int state=0, allocated=0, operations=0, interrupt=0;
 std::atomic<bool> desired{true};
 namespace music { bool active=false; }
@@ -21,25 +22,44 @@ struct Application {
     int GetDeviceState(){return state;}
     bool IsListeningStartPending(){return false;}
     bool IsAudioProcessorRunning(){return false;}
-    bool IsWakeWordRunning(){return true;}
+    bool IsWakeWordRunning(){return state==0;}
     bool IsPlaybackIdle(){return true;}
     bool SpeakerDrained(){return true;}
 };
 struct httpd_req_t {
-    bool home=true;
+    void* user_ctx=nullptr; int method=HTTP_POST;
     std::map<std::string,std::string> headers={{"Host","project-aura.local"},{"Origin","http://project-aura.local"},
         {"Content-Type","application/octet-stream"},{"X-Aura-Request","1"}};
     size_t content_len=0;
     std::string response;
 };
 std::string Header(httpd_req_t* r,const char* name){return r->headers[name];}
-bool Home(httpd_req_t* r){return r->home;}
+std::string Address(bool home){return home?"192.168.1.42":"192.168.4.1";}
+struct cJSON {};
+struct httpd_uri_t {
+    const char* uri; int method; int (*handler)(httpd_req_t*); void* user_ctx;
+};
+using httpd_handle_t=httpd_uri_t*;
+int httpd_register_uri_handler(httpd_handle_t out,httpd_uri_t* uri){
+    if(uri->method==HTTP_POST && !strcmp(uri->uri,"/api/aura")) *out=*uri;
+    return ESP_OK;
+}
+struct StaticFile {const char* url;};
+const StaticFile images[]={{"/example"}};
+int Page(httpd_req_t*){return 0;}
+int Preview(httpd_req_t*){return 0;}
+int Zones(httpd_req_t*){return 0;}
 size_t httpd_req_get_hdr_value_len(httpd_req_t* r,const char* name){return Header(r,name).size();}
 void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}
 void httpd_resp_set_type(httpd_req_t*,const char*){}
 int httpd_resp_sendstr(httpd_req_t* r,const char* s){r->response=s;return 0;}
-void Deny(httpd_req_t* r,const char*,const char* s){r->response=s;}
-int httpd_req_recv(httpd_req_t*,char* buf,int n){n=std::min(317,n);memset(buf,1,n);return n;}
+int Deny(httpd_req_t* r,const char*,const char* s){r->response=s;return ESP_FAIL;}
+int receivesLeft=-1;
+int httpd_req_recv(httpd_req_t*,char* buf,int n){
+    if(receivesLeft==0)return -1;
+    if(receivesLeft>0)--receivesLeft;
+    n=std::min(317,n);memset(buf,1,n);return n;
+}
 void vTaskDelay(int){}
 int64_t esp_timer_get_time(){return 0;}
 uint8_t sector[4096];
@@ -66,10 +86,19 @@ namespace aura::saver {void Availability(const char*){}}
 // ROUTE
 int main(){
     httpd_req_t r;
-    using image_store::Handle;
+    httpd_uri_t lan{},ap{};
+    assert(!Routes(&lan,true) && !Routes(&ap,false) && lan.handler && ap.handler);
+    auto post=[&](httpd_uri_t& route,const char* op){
+        r.user_ctx=route.user_ctx;
+        r.headers["X-Aura-Image"]=op;
+        int result=route.handler(&r);
+        assert(!allocated && !aura::strip_probe::storage_busy);
+        return result==ESP_OK && r.response.size()==16;
+    };
+    auto Handle=[&](httpd_req_t*,const char* op){return post(lan,op)?ESP_OK:ESP_FAIL;};
     assert(!operations && !allocated);
-    r.home=false;assert(Handle(&r,"inspect")==ESP_FAIL);
-    r.home=true;r.headers["Origin"]="http://other";assert(Handle(&r,"delete")==ESP_FAIL);
+    assert(!post(ap,"inspect"));
+    r.headers["Origin"]="http://other";assert(Handle(&r,"delete")==ESP_FAIL);
     r.headers["Origin"]="http://project-aura.local";
     r.headers["X-Aura-Generation"]="0000000000000000";
     assert(Handle(&r,"delete")==ESP_FAIL);
@@ -88,7 +117,35 @@ int main(){
         r.content_len=0;
         assert(Handle(&r,"inspect")==0 && r.response=="0000000000000001");
     }
+    r.content_len=f::Payload;
+    assert(post(lan,"upload") && r.response=="0000000000000002");
+    r.headers["X-Aura-Generation"]=r.response;
+    r.content_len=0;
     r.headers["X-Aura-Confirm"]="delete";
     assert(Handle(&r,"delete")==0 && !allocated);
     assert(Handle(&r,"inspect")==0 && r.response=="0000000000000000");
+    desired=false;state=kDeviceStateWifiConfiguring;
+    assert(!post(ap,"inspect")); // wrong interface host
+    r.headers["Host"]="192.168.4.1";
+    assert(!post(ap,"inspect")); // wrong origin
+    r.headers["Origin"]="http://192.168.4.1";
+    assert(!post(lan,"inspect"));
+    r.headers["X-Aura-Request"]="";
+    assert(!post(ap,"inspect"));
+    r.headers["X-Aura-Request"]="1";
+    assert(post(ap,"inspect") && r.response=="0000000000000000");
+    r.headers["X-Aura-Generation"]=r.response;
+    r.content_len=f::Payload-1;assert(!post(ap,"upload"));
+    r.content_len=f::Payload;assert(post(ap,"upload") && r.response=="0000000000000001");
+    assert(!post(ap,"upload")); // stale version
+    r.headers["X-Aura-Generation"]="0000000000000001";
+    receivesLeft=24;assert(!post(ap,"upload")); // disconnect after one sector
+    receivesLeft=-1;
+    interrupt=2;assert(!post(ap,"upload")); // left Settings Mode
+    state=kDeviceStateWifiConfiguring;interrupt=0;r.content_len=0;
+    assert(post(ap,"inspect") && r.response=="0000000000000001");
+    r.content_len=f::Payload;assert(post(ap,"upload") && r.response=="0000000000000002");
+    r.content_len=0;r.headers["X-Aura-Generation"]=r.response;
+    assert(post(ap,"delete") && r.response=="0000000000000000");
+    assert(post(ap,"inspect") && r.response=="0000000000000000");
 }

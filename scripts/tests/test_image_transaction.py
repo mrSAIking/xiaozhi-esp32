@@ -30,8 +30,15 @@ class TransactionTests(unittest.TestCase):
             subprocess.run([str(exe)], check=True)
             cc = (BOARD / 'aura_http.cc').read_text()
             route = cc[cc.index('namespace image_store {'):cc.index('esp_err_t Api(')]
+            # Use the actual URI table, Host gate and binary POST dispatch. Stub only
+            # unrelated JSON handlers and the ESP-IDF network/flash interfaces.
+            route = (cc[cc.index('int home_marker'):cc.index('std::string Header(')] +
+                     cc[cc.index('bool PortalHost('):cc.index('namespace image_store {')] +
+                     route + cc[cc.index('esp_err_t Api('):cc.index('        if (Header(r, "X-Aura-Request")')] +
+                     '    } return ESP_FAIL; }\n' +
+                     cc[cc.index('esp_err_t Routes('):cc.index('bool ipv4(')])
             harness = pathlib.Path(__file__).with_name('image_route.cc.in').read_text()
             source = pathlib.Path(tmp) / 'route.cc'
             source.write_text(harness.replace('// ROUTE', route))
-            subprocess.run(['g++','-std=c++17','-O2','-I',str(BOARD),str(source),'-o',str(exe)],check=True)
+            subprocess.run(['g++','-std=c++20','-O2','-I',str(BOARD),str(source),'-o',str(exe)],check=True)
             subprocess.run([str(exe)], check=True)
