@@ -59,6 +59,7 @@ private:
     bool Lock(int) override;
     void Tick();
     void ProbeTick();
+    lv_obj_t* probe_screen_ = nullptr;
     aura::strip_probe::Cursor probe_;
     int64_t probe_start_ = 0;
     aura::calendar::Screen calendar_;

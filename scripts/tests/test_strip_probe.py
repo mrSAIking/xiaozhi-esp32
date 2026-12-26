@@ -19,8 +19,10 @@ class StripProbe(unittest.TestCase):
         for guard in ('!music::active', '!app.IsListeningStartPending()', 'Phase::Completed',
                       'View::Ai', 'state == kDeviceStateIdle'):
             self.assertIn(guard, tick[:tick.index('ProbeTick();')])
-        self.assertIn('lv_obj_invalidate(lv_screen_active())', tick)
-        self.assertIn('if (aura::strip_probe::owned)', cc)
+        self.assertTrue('lv_screen_load(avatar_screen_)' in tick[:tick.index('probe::owned = false')])
+        self.assertTrue('lv_screen_active() == avatar->probe_screen_' in cc)
+        event = (ROOT / 'main/application.cc').read_text().split('callbacks.on_wake_word_detected =')[1]
+        self.assertTrue('strip_probe::Cancel()' in event.split('xEventGroupSetBits')[0])
         self.assertIn('strip_probe::Cancel()', (BOARD / 'anime_companion.cc').read_text())
         self.assertIn('strip_probe::Cancel()', (ROOT / 'main/application.cc').read_text())
         self.assertIn('xSemaphoreTake(complete_', (BOARD / 'ili9488.cc').read_text())

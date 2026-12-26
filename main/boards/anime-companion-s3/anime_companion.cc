@@ -93,10 +93,11 @@ public:
         ESP_LOGI("AnimeBoard", "Restored visual %s, mode %s, %s background", orb::VisualName(visual_),
                  half_body_ ? "half_body" : "full_body", white_ ? "white" : "black");
         boot_.OnPressDown([this]{
-            aura::strip_probe::Cancel();
+            const bool interrupt_probe = aura::strip_probe::Cancel();
             const uint32_t now=esp_timer_get_time()/1000;
             auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateIdle && aura::timer::CancelRunning()) {
+            if (app.GetDeviceState() == kDeviceStateIdle &&
+                (aura::timer::CancelRunning() || (interrupt_probe && !music::active))) {
                 handled_press_ = true;
                 handled_press_ms_ = now;
                 music::Stop();

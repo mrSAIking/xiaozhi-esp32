@@ -103,6 +103,9 @@ void Application::Initialize() {
         xEventGroupSetBits(event_group_, MAIN_EVENT_SEND_AUDIO);
     };
     callbacks.on_wake_word_detected = [this](const std::string& wake_word) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        aura::strip_probe::Cancel();  // Atomic only, never take the display lock here.
+#endif
         xEventGroupSetBits(event_group_, MAIN_EVENT_WAKE_WORD_DETECTED);
     };
     callbacks.on_vad_change = [this](bool speaking) {
@@ -329,9 +332,6 @@ void Application::Run() {
         }
 
         if (bits & MAIN_EVENT_WAKE_WORD_DETECTED) {
-#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-            aura::strip_probe::Cancel();
-#endif
             HandleWakeWordDetectedEvent();
         }
 
@@ -1190,6 +1190,7 @@ void Application::HandleWakeWordDetectedEvent() {
 
 void Application::BeginWakeWordInvoke(const std::string& wake_word) {
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    aura::strip_probe::Cancel();
     ResetAuraDisplayAction();
     aura::timer::OnWake();
 #endif

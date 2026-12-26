@@ -68,9 +68,9 @@ AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
             auto* avatar = static_cast<AvatarDisplay*>(lv_display_get_user_data(display));
             const auto* buffer = lv_display_get_buf_active(display);
             ESP_ERROR_CHECK(buffer && buffer->data == pixels ? ESP_OK : ESP_ERR_INVALID_STATE);
-            // LVGL can invalidate overlays while the probe owns panel GRAM.
-            // A full invalidation on release restores even untouched pixels.
-            if (aura::strip_probe::owned) {
+            // Only the temporary screen uses direct GRAM transfers. Never
+            // suppress a flush belonging to the character or another owner.
+            if (avatar->probe_screen_ && lv_screen_active() == avatar->probe_screen_) {
                 lv_display_flush_ready(display);
                 return;
             }
@@ -659,7 +659,13 @@ void AvatarDisplay::ProbeTick() {
         return;
     }
     if (!probe::owned) {
+        probe_screen_ = lv_obj_create(nullptr);
+        if (!probe_screen_) {
+            probe::Cancel();
+            return;
+        }
         probe::owned = true;
+        lv_screen_load(probe_screen_);
         probe::rows = probe::elapsed = probe::spi = probe::prepare = 0;
         for (auto& s : probe::samples) s.free = s.largest = s.psram = 0;
         ProbeMemory(0);
@@ -740,7 +746,9 @@ void AvatarDisplay::Tick() {
         const auto status = aura::timer::Status();
         if (probe::requested && screen == avatar::Screen::Visual && state == kDeviceStateIdle &&
             !app.IsListeningStartPending() && !music::active && !after_refresh_ &&
-            !recovery_ && !activation_prompt_ && lv_screen_active() == avatar_screen_ &&
+            !recovery_ && !activation_prompt_ &&
+            (!voice::Wake() || app.GetAudioService().IsWakeWordRunning()) &&
+            lv_screen_active() == (probe_screen_ ? probe_screen_ : avatar_screen_) &&
             status.view == aura::timer::View::Ai && status.state != aura::timer::Phase::Completed) {
             ProbeTick();
             return;
@@ -748,7 +756,9 @@ void AvatarDisplay::Tick() {
         probe::Cancel();
         if (probe::owned) {
             probe_.y = 0;
-            lv_obj_invalidate(lv_screen_active());
+            if (lv_screen_active() == probe_screen_) lv_screen_load(avatar_screen_);
+            lv_obj_delete(probe_screen_);
+            probe_screen_ = nullptr;
             ProbeMemory(2);
             probe::owned = false;
         }

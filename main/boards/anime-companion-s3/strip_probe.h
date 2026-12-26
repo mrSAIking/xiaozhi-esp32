@@ -11,7 +11,7 @@ static_assert(Height % Rows == 0 && Bytes + DmaBytes == 8000);
 // Only the LVGL task owns the cursor and touches panel memory.
 inline std::atomic<bool> requested{false}, owned{false};
 inline bool Start() { return !owned.load() && !requested.exchange(true); }
-inline void Cancel() { requested.store(false); }
+inline bool Cancel() { return requested.exchange(false); }
 
 inline uint16_t Pixel(int x, int y) {
     if (x == 0 || x == Width-1 || y == 0 || y == Height-1) return 0xffff;

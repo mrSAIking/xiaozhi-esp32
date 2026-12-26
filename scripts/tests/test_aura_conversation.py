@@ -163,6 +163,31 @@ struct TestBoard {
 int main(){
     using namespace aura::timer;
     for (int visual=0;visual<3;++visual){
+        for (int rows : {5,480}) for (bool boot : {false,true}) {
+            timer={}; Application idle; Application::current=&idle; idle.Idle();
+            Board::GetInstance().visual=visual;
+            TestBoard buttons;
+            namespace p = aura::strip_probe;
+            assert(idle.audio_service_.wake && p::Start());
+            p::owned=true; p::rows=rows;
+            if (boot) {
+                buttons.boot_.down();
+                assert(idle.state==kDeviceStateListening);
+                buttons.boot_.click();
+            } else {
+                idle.audio_service_.wake=false;
+                idle.BeginWakeWordInvoke("Hey Kira");
+                assert(!p::requested);
+                idle.audio_service_.idle=idle.audio_service_.drained=true;
+                idle.PollAuraReply();
+            }
+            assert(!p::requested && idle.audio_service_.processor);
+            assert(idle.state==kDeviceStateListening && Board::GetInstance().visual==visual);
+            assert(!p::Start());
+            p::owned=false;
+            idle.EndAuraConversation();
+            assert(idle.state==kDeviceStateIdle && idle.audio_service_.wake && !p::requested);
+        }
         timer={};Application app;app.Idle(); Board::GetInstance().visual=visual;
         assert(Visible(timer.Read(now),true,true)==View::Ai && app.audio_service_.wake);
         assert(Select(View::Calendar));
