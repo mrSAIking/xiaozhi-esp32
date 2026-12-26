@@ -2,6 +2,7 @@
 
 #include "application.h"
 #include "display_intent.h"
+#include "saver_tool.h"
 #include "calendar_settings.h"
 #include "saver_settings.h"
 #include "aura_music.h"
@@ -9,6 +10,7 @@
 #include <atomic>
 #include <cJSON.h>
 #include <esp_timer.h>
+#include <esp_log.h>
 #include <mutex>
 #include <nvs.h>
 
@@ -227,6 +229,24 @@ const char* Command(const cJSON* input) {
 
 void RegisterTools() {
     auto& mcp = McpServer::GetInstance();
+    saver::RegisterDisplayTool(mcp, [](voice::DisplayAction action) -> ToolResult {
+        using A=voice::DisplayAction;
+        auto& app=Application::GetInstance();
+        ESP_LOGI("AuraSaver","MCP display request action=%d",int(action));
+        if (app.AuraConfirmationPending() || app.AuraDisplayActionAcknowledged(action))
+            return std::unexpected("Request already handled for this turn. Do not repeat.");
+        if (action==A::Show) {
+            if (!Select(View::Timer)) return std::unexpected("Start a timer first");
+            app.ConfirmAuraDisplayAction(action);
+            return Report();
+        }
+        const auto state=app.GetDeviceState();
+        if (state!=kDeviceStateListening && state!=kDeviceStateSpeaking)
+            return std::unexpected("No active conversation. Ask again after waking Aura.");
+        if (auto error=saver::Request(action,true)) return std::unexpected(error);
+        app.ConfirmAuraDisplayAction(action);
+        return std::string("Request accepted. Aura will switch after the local confirmation.");
+    });
     mcp.AddTool("self.timer.start",
         "Start or replace Aura's local countdown and show Timer Mode. Call for set a timer or "
         "start a countdown. Ask how many minutes if missing. Accept 1 to 60 whole minutes only. "
@@ -263,34 +283,6 @@ void RegisterTools() {
     mcp.AddTool("self.timer.get_status",
         "Read the local countdown. Call for how much time is left and use the actual remaining seconds.",
         PropertyList{}, [](const PropertyList&) -> ToolResult { return Report(); });
-    mcp.AddTool("self.display.set_mode",
-        "Switch Aura's screen. Modes: ai (selected character or Orb), calendar (clock), "
-        "screensaver (Calendar Showcase), timer (existing countdown). "
-        "Call this tool for requests to show or turn on the screen saver. "
-        "Aura confirms Calendar Showcase locally and returns to standby.",
-        PropertyList({Property("mode", kPropertyTypeString).SetMaxLength(11)}),
-        [](const PropertyList& props) -> ToolResult {
-            const auto mode = props["mode"].value<std::string>();
-            View view = View::Ai;
-            if (mode == "calendar" || mode == "screensaver") view = View::Calendar;
-            else if (mode == "timer") view = View::Timer;
-            else if (mode != "ai")
-                return std::unexpected("Choose ai, calendar, screensaver or timer");
-            auto& app = Application::GetInstance();
-            if (view == View::Calendar && app.AuraDisplayActionAcknowledged(voice::DisplayAction::Saver))
-                return Report();
-            if (!Select(view)) {
-                if (view == View::Calendar && !saver::Enabled())
-                    return std::unexpected("Screen Saver is disabled in the dashboard");
-                if (view == View::Calendar)
-                    return std::unexpected("Calendar Showcase is unavailable");
-                return std::unexpected("Start a countdown before opening Timer Mode");
-            }
-            if (view == View::Calendar)
-                app.ConfirmAuraDisplayAction(voice::DisplayAction::Saver);
-            else if (view == View::Timer)
-                app.ConfirmAuraDisplayAction(voice::DisplayAction::Show);
-            return Report();
-        });
+
 }
 }  // namespace aura::timer

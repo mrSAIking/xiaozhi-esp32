@@ -10,7 +10,8 @@ static_assert(Height % Rows == 0 && Bytes + DmaBytes == 8000);
 
 // Only the LVGL task owns the cursor and touches panel memory.
 inline std::atomic<bool> requested{false}, owned{false};
-inline std::atomic<bool> stored{false}, custom{false}; // selection lasts for this boot only
+inline std::atomic<bool> stored{false};
+inline std::atomic<bool> reserved{false}, storage_busy{false};
 inline std::atomic<int> read_us{0}, verify_us{0};
 inline std::atomic<const char*> issue{nullptr};
 // Exclude both portal servers and the LVGL reader without waiting on either task.
@@ -19,7 +20,7 @@ struct StorageLease {
     bool acquired = false;
     StorageLease() {
         if (gate.test_and_set()) return;
-        if (requested || owned) gate.clear();
+        if (requested || owned || reserved) gate.clear();
         else acquired = true;
     }
     StorageLease(const StorageLease&) = delete;
@@ -34,7 +35,7 @@ inline bool Start(bool flash=false) {
     requested = true;
     return true;
 }
-inline bool Cancel() { return requested.exchange(false); }
+inline bool Cancel() { reserved=false; return requested.exchange(false); }
 
 inline uint16_t Pixel(int x, int y) {
     if (x == 0 || x == Width-1 || y == 0 || y == Height-1) return 0xffff;

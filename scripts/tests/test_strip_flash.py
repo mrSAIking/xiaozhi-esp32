@@ -33,7 +33,20 @@ class FlashProbe(unittest.TestCase):
             self.assertNotIn(name, cc[:start]+cc[end:])
         for name in ('esp_partition_write', 'esp_partition_erase', 'heap_caps_malloc', 'xTaskCreate'):
             self.assertNotIn(name, cc[start:end])
-        self.assertIn('strip_flash', (BOARD/'web/portal.html').read_text(encoding='utf-8'))
+        self.assertIn('saver_show', (BOARD/'web/portal.html').read_text(encoding='utf-8'))
+
+    @unittest.skipUnless(shutil.which('g++'), 'host compiler required')
+    def test_saver_controller(self):
+        tests = pathlib.Path(__file__).parent
+        impl = (BOARD/'saver_settings.cc').read_text()
+        impl = impl[impl.index('namespace aura::saver {'):]
+        harness = (tests/'saver_session.cc.in').read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp)/'saver.cc'
+            source.write_text(harness.replace('// CONTROLLER', impl))
+            exe = pathlib.Path(tmp)/'controller'
+            subprocess.run(['g++','-O2','-std=c++20','-I',str(BOARD),str(source),'-o',str(exe)],check=True)
+            subprocess.run([str(exe)], input=b''.join(fixture()), check=True)
 
     @unittest.skipUnless(shutil.which('g++'), 'host compiler required')
     def test_flash(self):

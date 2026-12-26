@@ -9,6 +9,12 @@ BOARD = ROOT / 'main/boards/anime-companion-s3'
 
 
 class TransactionTests(unittest.TestCase):
+    def test_single_display_router(self):
+        for file in ['aura_http.cc','anime_companion.cc','../../application.cc']:
+            self.assertTrue('saver::Request(' in (BOARD/file).read_text(encoding='utf8'), file)
+        self.assertFalse('strip_probe::custom' in (BOARD/'aura_http.cc').read_text())
+        self.assertTrue('selection_v3' in (BOARD/'saver_settings.cc').read_text())
+
     def test_bounded_backend(self):
         source = (BOARD / 'image_transaction.h').read_text()
         self.assertIn('Reader', source)

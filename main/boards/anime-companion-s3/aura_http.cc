@@ -12,6 +12,7 @@
 #include "calendar_settings.h"
 #include "aura_timer.h"
 #include "image_transaction.h"
+#include "display_intent.h"
 #include <esp_heap_caps.h>
 #include <esp_partition.h>
 #include <esp_timer.h>
@@ -212,7 +213,12 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
         if(token.size()!=8 || !Hex(token,crc)) return reject("Missing RGB565 checksum");
     }
     aura::strip_probe::StorageLease lease;
-    if(!lease.acquired || !Idle()) return reject("Return to an idle character and retry");
+    if(!lease.acquired) return reject("Close the displayed image or wait for the pending operation");
+    if(!Idle()) return reject("Wait for idle standby without music or an imminent alarm");
+    struct Busy {
+        Busy(){ aura::strip_probe::storage_busy=true; }
+        ~Busy(){ aura::strip_probe::storage_busy=false; }
+    } busy;
     auto* part=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_SPIFFS,"assets");
     if(!part || !ValidLayout(part->address,part->size,part->encrypted))
         return reject("Unexpected storage layout");
@@ -221,8 +227,12 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
     Device device{r,part,esp_timer_get_time()+60000000};
     const char* error=Execute(device,buf,action,r->content_len,crc,expected,generation);
     heap_caps_free(buf);
-    if(error) return reject(error);
-    if(action==Action::Delete) aura::strip_probe::custom=false;
+    if(error) {
+        aura::saver::Availability("unknown");
+        return reject(error);
+    }
+    aura::saver::Availability(generation ? "verified" : "unavailable");
+    aura::strip_probe::issue=nullptr;
     char reply[17];
     snprintf(reply,sizeof reply,"%016llx",static_cast<unsigned long long>(generation));
     httpd_resp_set_type(r,"text/plain");
@@ -256,22 +266,13 @@ esp_err_t Api(httpd_req_t* r) {
             return Deny(r, "400 Bad Request", "Invalid JSON");
         auto action = cJSON_GetObjectItemCaseSensitive(j, "action");
         const char* error = nullptr;
-        if (cJSON_IsString(action) && (!strcmp(action->valuestring, "strip_start") ||
-                                       !strcmp(action->valuestring, "strip_flash"))) {
-            auto& app = Application::GetInstance();
-            if (!strcmp(action->valuestring, "strip_flash") && !aura::saver::Enabled())
-                error = "Enable Screen Saver first";
-            else if (app.GetDeviceState() != kDeviceStateIdle || app.IsListeningStartPending() ||
-                music::active || aura::timer::Status().view != aura::timer::View::Ai)
-                error = "Return to an idle character first";
-            else if (voice::Wake() && !app.GetAudioService().IsWakeWordRunning())
-                error = "Wait for Hey Kira standby";
-            else if (!aura::strip_probe::Start(!strcmp(action->valuestring, "strip_flash")))
-                error = "Exit the current display test first";
+        if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_start")) {
+            if (!image_store::Idle() || !aura::strip_probe::Start())
+                error="Return to an idle character and retry";
+        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_flash")) {
+            error=aura::saver::Request(voice::DisplayAction::Image);
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_exit")) {
-            aura::strip_probe::Cancel();
-            if (aura::timer::Status().view == aura::timer::View::Calendar)
-                aura::timer::Select(aura::timer::View::Ai);
+            error=aura::saver::Request(voice::DisplayAction::Home);
         } else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
             auto s=cJSON_GetObjectItem(j,"query"),n=cJSON_GetObjectItem(j,"offset");
             page=music::List(cJSON_IsString(s)?s->valuestring:"",cJSON_IsNumber(n)?n->valueint:0,6);
@@ -299,19 +300,12 @@ esp_err_t Api(httpd_req_t* r) {
             error = aura::calendar::Configure(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver")) {
             error = aura::saver::Configure(j);
-            const auto* custom = cJSON_GetObjectItemCaseSensitive(j,"custom");
-            if (!error && cJSON_IsBool(custom)) aura::strip_probe::custom = cJSON_IsTrue(custom);
             if (!error && !aura::saver::Enabled()) aura::strip_probe::Cancel();
             if (!error && !aura::saver::Enabled() &&
                 aura::timer::Status().view == aura::timer::View::Calendar)
                 aura::timer::Select(aura::timer::View::Ai);
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver_show")) {
-            if (!aura::saver::Enabled())
-                error = "Enable Screen Saver before opening it";
-            else if (!aura::timer::Select(aura::timer::View::Calendar))
-                error = "Calendar Showcase is unavailable";
-            else
-                Application::GetInstance().ShowAuraDisplayFromDashboard();
+            error=aura::saver::Request(voice::DisplayAction::Saver);
         } else if (cJSON_IsString(action) && !strncmp(action->valuestring, "timer_", 6))
             error = aura::timer::Command(j);
         else
@@ -329,7 +323,7 @@ esp_err_t Api(httpd_req_t* r) {
     aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
     aura::timer::AddStatus(state);
     aura::saver::Snapshot(state);
-    cJSON_AddBoolToObject(state,"custom",aura::strip_probe::custom.load());
+    cJSON_AddBoolToObject(state,"custom",aura::saver::Custom());
     namespace probe = aura::strip_probe;
     if (probe::requested || probe::owned || probe::issue.load() || probe::samples[0].free) {
         int stats[17] = {probe::requested.load(), probe::rows.load(), probe::elapsed.load(),

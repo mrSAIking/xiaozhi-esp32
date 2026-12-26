@@ -20,6 +20,12 @@ int main(){
         assert(MatchDisplayIntent(text).action==DisplayAction::Invalid);
     for(auto text:{"Show screen saver","Switch to screen saver","Open screensaver","Turn on screen saver","Open the screen saver, please"})
         assert(MatchDisplayIntent(text).action==DisplayAction::Saver);
+    for(auto text:{"Open the custom image","Show my wallpaper","Hey Kira, open the custom image."})
+        assert(MatchDisplayIntent(text).action==DisplayAction::Image);
+    for(auto text:{"Open the calendar","Show the calendar"})
+        assert(MatchDisplayIntent(text).action==DisplayAction::Calendar);
+    for(auto text:{"Close the screen saver","Return to home"})
+        assert(MatchDisplayIntent(text).action==DisplayAction::Home);
     assert(MatchDisplayIntent("show my timer").action==DisplayAction::Show);
     assert(MatchDisplayIntent("pause the timer").action==DisplayAction::Pause);
     assert(MatchDisplayIntent("resume timer").action==DisplayAction::Resume);

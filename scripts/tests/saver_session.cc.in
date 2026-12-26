@@ -1,0 +1,110 @@
+// Test the production controller and flash reader with volatile device doubles.
+#include "strip_flash.h"
+#include "timer_model.h"
+#include "display_intent.h"
+#include "saver_settings.h"
+#include <cstdio>
+#include <cassert>
+#include <cstring>
+#include <mutex>
+#include <vector>
+namespace p=aura::strip_probe;
+namespace f=aura::strip_flash;
+namespace s=aura::saver;
+namespace t=aura::timer;
+using A=voice::DisplayAction;
+constexpr int ESP_OK=0, ESP_PARTITION_TYPE_DATA=1, ESP_PARTITION_SUBTYPE_DATA_SPIFFS=130;
+constexpr int kDeviceStateIdle=0,kDeviceStateListening=1,kDeviceStateSpeaking=2;
+constexpr int NVS_READONLY=0,NVS_READWRITE=1,MALLOC_CAP_8BIT=1,MALLOC_CAP_INTERNAL=2;
+using nvs_handle_t=int;
+using esp_err_t=int;
+int reads=0,writes=0,state=0,live=0;
+uint8_t saved=0,staged=0;
+bool failed=false,oom=false,wake=true,io=false;
+int64_t now=1;
+int64_t esp_timer_get_time(){return now;}
+int nvs_open(const char*,int,int*){staged=saved;return 0;}
+int nvs_get_u32(int,const char*,uint32_t*){return 1;}
+int nvs_get_u8(int,const char*,uint8_t* v){*v=saved;return saved==255;}
+int nvs_set_u32(int,const char*,uint32_t){++writes;return 0;}
+int nvs_set_u8(int,const char*,uint8_t v){staged=v;++writes;return 0;}
+int nvs_commit(int){if(failed)return 1;saved=staged;return 0;}
+void nvs_close(int){}
+struct cJSON{bool value;};
+cJSON master{true},image{true};
+const cJSON* cJSON_GetObjectItemCaseSensitive(const cJSON*,const char* key){
+    return !strcmp(key,"enabled")?&master:&image;
+}
+bool cJSON_IsBool(const cJSON* v){return v;}
+bool cJSON_IsTrue(const cJSON* v){return v->value;}
+cJSON* cJSON_AddObjectToObject(cJSON* v,const char*){return v;}
+void cJSON_AddBoolToObject(cJSON*,const char*,bool){}
+void cJSON_AddStringToObject(cJSON*,const char*,const char*){}
+namespace music{bool active=false,speaker_claimed=false;}
+namespace voice{bool Wake(){return true;}}
+namespace aura::calendar{bool Available(){return true;}}
+namespace aura::timer{
+    Snapshot status;
+    Snapshot Status(){return status;}
+    bool Select(View view){status.view=view;return true;}
+}
+struct Application {
+    static Application& GetInstance(){static Application app;return app;}
+    int GetDeviceState(){return state;}
+    bool IsListeningStartPending(){return false;}
+    Application& GetAudioService(){return *this;}
+    bool IsWakeWordRunning(){return wake;}
+    bool IsPlaybackIdle(){return true;}
+    bool SpeakerDrained(){return true;}
+    bool IsAudioProcessorRunning(){return false;}
+};
+struct Partition{uint32_t address=0x920000,size=0x6e0000;bool encrypted=false;} part;
+std::vector<uint8_t> flash(f::Spare-f::A,255);
+Partition* esp_partition_find_first(int,int,const char*){++reads;return &part;}
+int esp_partition_read(const Partition*,uint32_t off,void* dst,uint32_t n){
+    ++reads;assert(f::Allowed(off,n)); memcpy(dst,&flash.at(off-f::A),n);return io;
+}
+uint8_t scratch[f::Sector];
+void* heap_caps_malloc(size_t n,int){assert(n<=sizeof scratch && !live);if(oom)return nullptr;++live;return scratch;}
+void heap_caps_free(void* v){assert(v==scratch && live==1);--live;}
+// CONTROLLER
+int main(){
+    for(int boot=0;boot<100;++boot){
+        saved=boot%4==3?255:boot%4;
+        flash.at(boot)=boot;
+        s::InitSettings(true); s::Pump(true);
+        assert(s::Custom()==(saved==1) && !reads && !writes && !live && !p::reserved && !p::requested);
+    }
+    failed=true;assert(s::Configure(&master) && !s::Custom());
+    failed=false;assert(!s::Configure(&master)); s::InitSettings(true);
+    assert(s::Custom() && writes==2 && !s::Configure(&master) && writes==2);
+    assert(s::Request(A::Saver) && !live && !p::reserved);
+    assert(fread(flash.data(),1,f::B-f::A,stdin)==f::B-f::A);
+    oom=true;assert(s::Request(A::Image));oom=false;
+    io=true;assert(s::Request(A::Image) && !live);io=false;
+    p::storage_busy=true;assert(s::Request(A::Image));p::storage_busy=false;
+    assert(!s::Request(A::Calendar));s::Pump(true);
+    assert(t::status.view==t::View::Calendar && s::Custom());
+    assert(!s::Request(A::Home));assert(t::status.view==t::View::Ai);
+    state=kDeviceStateListening;
+    assert(!s::Request(A::Saver,true) && s::Request(A::Image,true));
+    assert(s::Configure(&master) && s::Request(A::Calendar));
+    s::Pump(true);assert(!p::requested);
+    s::Finish(true);state=0;wake=false;s::Pump(true);assert(!p::requested);
+    wake=true;s::Pump(true);assert(p::requested && p::stored && !live);
+    assert(!s::Request(A::Home) && !p::requested);
+    image.value=false;assert(!s::Configure(&master) && !s::Custom());
+    assert(!s::Request(A::Image));s::Pump(true);assert(p::requested && !s::Custom());
+    p::Cancel();
+    for(int reason=0;reason<5;++reason){
+        assert(!s::Request(A::Image));
+        if(reason==0)music::active=true;
+        if(reason==1)t::status.state=t::Phase::Completed;
+        if(reason==2)p::Cancel();
+        if(reason==3)s::Finish(false);
+        if(reason==4)now+=13000000;
+        s::Pump(true);assert(!p::reserved && !p::requested && !live);
+        t::status={};music::active=false;
+    }
+    master.value=false;assert(!s::Configure(&master) && s::Request(A::Saver));
+}

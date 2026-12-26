@@ -34,6 +34,7 @@ namespace Lang::Strings {const char* STANDBY="Standby";}
 struct Board {
     int visual=0, statuses=0, finished=0;
     static Board& GetInstance(){static Board board;return board;}
+    void ShowNotification(const char*,int){}
     Board* GetDisplay(){return this;}
     void SetPowerSaveLevel(PowerSaveLevel){}
     void SetConversationState(DeviceState){++statuses;}
@@ -78,6 +79,12 @@ namespace aura::timer {
         timer.Wake();
         return true;
     }
+}
+namespace aura::saver {
+    bool queued=false;
+    const char* Request(voice::DisplayAction,bool){queued=true;return nullptr;}
+    void CancelPending(){queued=false;}
+    void Finish(bool drained){if(queued&&drained)timer::Select(timer::View::Calendar);queued=false;}
 }
 struct Application {
     static inline Application* current=nullptr;
@@ -223,6 +230,7 @@ int main(){
         assert(!app.AuraDisplayActionAcknowledged(voice::DisplayAction::Timer));
         assert(timer.Read(now).state==Phase::Cancelled && !timer.Read(now).remaining);
         assert(app.HandleAuraDisplayTranscript("Open screen saver"));
+        assert(aura::saver::queued && timer.Read(now).view==View::Ai);
         app.audio_service_.idle=app.audio_service_.drained=true;app.PollAuraReply();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
         assert(Visible(timer.Read(now),true,true)==View::Calendar && timer.Read(now).original==0);

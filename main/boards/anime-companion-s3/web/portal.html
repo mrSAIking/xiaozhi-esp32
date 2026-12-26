@@ -247,7 +247,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <h2>Screen Saver</h2>
     <label for="saverKind">Show on Aura</label>
     <select id="saverKind"><option value="calendar">Calendar Showcase</option><option value="image">Custom Image</option></select>
-    <small>Saved images survive restart. The screen saver defaults to Calendar after restart.</small>
+    <small>Your image and selection survive restart. Aura starts on your character.</small>
     <div id="imagePanel" hidden>
       <p id="imageStatus" role="status">Check availability while Aura is idle.</p>
       <label for="imageFile">320 × 480 · RGB565 little-endian</label>
@@ -461,7 +461,7 @@ async function act(btn,payload,fill=false) {
     render(saved);
     const detail={
       strip_start:"Display test requested.",
-      strip_flash:"Checking stored image…",
+      saver_show:"Opening screen saver…",
       strip_exit:"Display test dismissed.",
       search:"City lookup requested.",
       sync:"Time synchronization requested.",
@@ -1053,9 +1053,13 @@ function stripStats(data) {
 function updateSaver(options=state?.saver) {
   if (options&&!edited.has("saver")) $("saverEnabled").checked=options.enabled;
   $("saverActive").textContent="Active on Aura: "+
-    ({calendar:"Calendar Showcase",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
+    ({image:"Custom Image",test:"Test pattern",calendar:"Calendar Showcase",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
   if (state && !edited.has("saver")) $("saverKind").value=state.custom?"image":"calendar";
-  if (state?.strip?.[0] && state.strip[16]) $("saverActive").textContent="Active on Aura: Custom Image";
+  if (options) {
+    const status=options.error || (options.busy?"Storage busy":options.pending?"Opening…":
+      options.rendering?"Rendering…":({verified:"Image verified",unavailable:"No valid image"})[options.availability]);
+    if(status) $("saverActive").textContent+=" · "+status;
+  }
   updateImageControls();
 }
 function saverOptions() {
@@ -1069,9 +1073,8 @@ $("saverApply").onclick=async()=>{
     const result=await api(saverOptions());
     edited.delete("saver");
     render(result);
-    const custom=$("saverKind").value==="image";
-    render(await api({action:custom?"strip_flash":"saver_show"}));
-    message(custom?"Checking stored image…":"Calendar Showcase selected.");
+    render(await api({action:"saver_show"}));
+    message("Display request sent.");
   }catch(error){message(error.message,true);}
 };
 

@@ -7,6 +7,7 @@
 #include "saver_settings.h"
 #include "aura_timer.h"
 #include "strip_probe.h"
+#include "display_intent.h"
 #include "avatar_display.h"
 #include <algorithm>
 #include <iterator>
@@ -479,7 +480,8 @@ private:
     // Exactly one input source claims a live image. Release/click may arrive
     // after LVGL has already returned to the character.
     bool InterruptImage() {
-        if (!aura::strip_probe::requested || !aura::strip_probe::Cancel()) return false;
+        if (!aura::strip_probe::requested && !aura::strip_probe::reserved) return false;
+        if (!aura::strip_probe::Cancel()) return false;
         handled_press_ms_ = esp_timer_get_time()/1000;
         handled_press_ = true;
         auto& app = Application::GetInstance();
@@ -504,7 +506,7 @@ private:
                         Application::GetInstance().Schedule([this] {
                             const auto state = Application::GetInstance().GetDeviceState();
                             const bool standby = state == kDeviceStateIdle && !music::active;
-                            const bool allow_calendar = aura::saver::Enabled() && aura::calendar::Available() &&
+                            const bool allow_calendar = aura::saver::Enabled() && (aura::saver::Custom() || aura::calendar::Available()) &&
                                 state != kDeviceStateStarting && state != kDeviceStateActivating &&
                                 !display_.CalendarBlocked();
                             using aura::calendar::Press;
@@ -516,10 +518,8 @@ private:
                                                               calendar_view, IsInWifiConfigMode(),
                                                               standby)) {
                                 case Press::ShowCalendar:
-                                    if (aura::strip_probe::custom && timer.view == View::Ai)
-                                        aura::strip_probe::Start(true);
-                                    else
-                                        aura::timer::Select(View::Calendar);
+                                    if (auto error=aura::saver::Request(voice::DisplayAction::Saver))
+                                        display_.ShowNotification(error,3000);
                                     break;
                                 case Press::OpenSettings:
                                     aura::strip_probe::Cancel();

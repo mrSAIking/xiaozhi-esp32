@@ -5,6 +5,7 @@
 #include "aura_service.h"
 #include "aura_voice.h"
 #include "aura_timer.h"
+#include "saver_settings.h"
 #include "strip_probe.h"
 #include "caption_clock.h"
 #include "voice_policy.h"
@@ -1748,6 +1749,7 @@ void Application::PlaySound(const std::string_view& sound) { audio_service_.Play
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 void Application::ResetAuraDisplayAction() {
+    aura::saver::CancelPending();
     aura_display_action_ = voice::DisplayAction::None;
     aura_display_action_expires_ = 0;
 }
@@ -1764,7 +1766,13 @@ bool Application::HandleAuraDisplayTranscript(std::string_view text) {
     switch (intent.action) {
         case Action::None: return false;
         case Action::Saver:
-            if (!aura::timer::Select(aura::timer::View::Calendar)) return false;
+        case Action::Calendar:
+        case Action::Image:
+        case Action::Home:
+            if (auto error=aura::saver::Request(intent.action,true)) {
+                Board::GetInstance().GetDisplay()->ShowNotification(error,3000);
+                return false; // allow the server to request the precise MCP error
+            }
             break;
         case Action::Timer: applied = aura::timer::Start(intent.seconds); break;
         case Action::Show: applied = aura::timer::Select(aura::timer::View::Timer); break;
@@ -1844,8 +1852,8 @@ void Application::PlayAuraLocalReply() {
         extern const char timer_none[] asm("_binary_timer_none_ogg_start");
         extern const char timer_none_end[] asm("_binary_timer_none_ogg_end");
         start = timer_none; end = timer_none_end; text = "There is no active timer.";
-    } else if (aura_display_action_ == voice::DisplayAction::Saver) {
-        start = saver; end = saver_end; text = "Screen saver opened.";
+    } else if (voice::IsScreen(aura_display_action_) && aura_display_action_!=voice::DisplayAction::Home) {
+        start = saver; end = saver_end; text = "Opening screen saver…";
     }
     audio_service_.EnableWakeWordDetection(false);
     audio_service_.EnableVoiceProcessing(false);
@@ -1890,7 +1898,8 @@ void Application::PollAuraReply() {
         return;
     }
     const bool action = local_ack_ && aura_display_action_ != voice::DisplayAction::None;
-    if (!audio_service_.IsPlaybackIdle() || !audio_service_.SpeakerDrained()) {
+    const bool drained = audio_service_.IsPlaybackIdle() && audio_service_.SpeakerDrained();
+    if (!drained) {
         if (!action || esp_timer_get_time() < aura_display_action_expires_) return;
         ESP_LOGW(TAG, "Display action confirmation did not drain; returning to standby");
     }
@@ -1901,6 +1910,7 @@ void Application::PollAuraReply() {
         SetListeningMode(GetDefaultListeningMode());
     } else if (action) {
         Board::GetInstance().GetDisplay()->FinishConversationText();
+        if (voice::IsScreen(aura_display_action_)) aura::saver::Finish(drained);
         EndAuraConversation();
     } else if (local || !voice::SingleTurn()) {
         SetListeningMode(GetDefaultListeningMode());
@@ -1910,6 +1920,7 @@ void Application::PollAuraReply() {
 }
 
 void Application::EndAuraConversation() {
+    if (local_ack_) aura::saver::CancelPending();
     finish_voice_turn_ = false;
     local_ack_ = false;
     pending_listening_start_ = false;

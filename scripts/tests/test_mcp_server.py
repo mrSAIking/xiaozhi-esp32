@@ -220,6 +220,7 @@ class McpServerTest(unittest.TestCase):
         driver.write_text(textwrap.dedent(r'''
             #include "mcp_server.h"
             #include "mcp_tools.h"
+            #include "boards/anime-companion-s3/saver_tool.h"
             #include "press_to_talk_mcp_tool.h"
             #include "board.h"
             #include "nvs.h"
@@ -264,6 +265,10 @@ class McpServerTest(unittest.TestCase):
                     server.AddUserOnlyTool("test.user", "User-only", PropertyList(),
                         [](const PropertyList&) -> ToolResult { return true; });
                 }
+                if (mode == "saver")
+                    aura::saver::RegisterDisplayTool(server, [](voice::DisplayAction action)->ToolResult{
+                        return int(action);
+                    });
                 if (mode == "pages") {
                     for (int i = 0; i < 40; ++i) {
                         server.AddTool("page." + std::to_string(i), std::string(700, 'x'), PropertyList(),
@@ -352,6 +357,25 @@ class McpServerTest(unittest.TestCase):
     def assert_error(self, response, request_id, code, message):
         self.assertEqual(response, {"jsonrpc": "2.0", "id": request_id,
                                     "error": {"code": code, "message": message}})
+
+    def test_saver_discovery_and_calls(self):
+        name = "self.display.set_mode"
+        cases = dict(screensaver=2, screen_saver=2, calendar=3, custom_image=4,
+                     wallpaper=4, home=5, ai=5, timer=9)
+        requests = [self.legacy_init(), {"jsonrpc":"2.0","id":3,"method":"tools/list"},
+                    self.legacy_init(), self.modern(4)]
+        requests.extend(self.call(i, name, {"mode":key}) for i,key in enumerate(cases,10))
+        requests.extend([self.call(21,name,{}), self.call(22,name,{"mode":"bad"})])
+        replies = self.responses(requests, mode="saver")
+        for reply in (replies[1],replies[3]):
+            tool, = [t for t in reply["result"]["tools"] if t["name"]==name]
+            schema = tool["inputSchema"]
+            self.assertEqual(schema["required"],["mode"])
+            self.assertEqual(schema["properties"]["mode"]["type"],"string")
+        for reply,expected in zip(replies[4:], cases.values()):
+            self.assertEqual(reply["result"]["content"][0]["text"],str(expected))
+        for reply in replies[-2:]:
+            self.assertTrue("error" in reply or reply["result"].get("isError"))
 
     def test_tool_error_message_round_trips(self):
         for message in ['plain error', 'Invalid mode: "press"', r'path C:\new\file',

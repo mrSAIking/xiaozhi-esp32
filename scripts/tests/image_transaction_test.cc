@@ -6,13 +6,14 @@ using namespace aura::strip_flash;
 namespace p = aura::strip_probe;
 struct Device {
     std::vector<uint8_t> data = std::vector<uint8_t>(Spare-A,255);
+    int reads=0, failRead=0;
     int cut=0, ops=0, left=Payload;
     bool damaged=false, io=false;
     uint8_t color=1;
     bool Read(uint32_t addr,uint32_t n,uint8_t* buf){
         assert(Allowed(addr,n) && n<=Sector);
         memcpy(buf,data.data()+addr-A,n);
-        return !io;
+        return !io && ++reads!=failRead;
     }
     bool Receive(uint8_t* buf,uint32_t n){
         if(left<int(n))return false;
@@ -69,6 +70,15 @@ int main(){
     d.io=true;
     assert(run(Action::Upload,1,second) && !d.ops);
     d.io=false;
+    for(int i=1;;++i){
+        d.data=old; d.reads=0; d.failRead=i; d.left=Payload;
+        if(!run(Action::Upload,1,second)) break;
+        d.failRead=0;
+        auto surviving=reboot(d);
+        assert((surviving==1 || surviving==2) && i<250);
+        assert(!memcmp(old.data(),d.data.data(),B-A));
+    }
+    d.failRead=0; d.data=old;
     d.left=Payload-1;
     assert(run(Action::Upload,1,second) && reboot(d)==1);
     d.left=Payload;
@@ -95,7 +105,7 @@ int main(){
     assert(!reboot(d));
     for(auto v:d.data)assert(v==255);
     d.cut=0;
-    for(int i=0;i<12;++i){
+    for(int i=0;i<55;++i){
         d.left=Payload;
         assert(!run(Action::Upload,i,second) && reboot(d)==uint64_t(i+1));
     }

@@ -62,6 +62,7 @@ int esp_partition_erase_range(const esp_partition_t*,int a,int n){
     if(interrupt==3)aura::timer::timer.state=aura::timer::Phase::Completed;
     return 0;
 }
+namespace aura::saver {void Availability(const char*){}}
 // ROUTE
 int main(){
     httpd_req_t r;

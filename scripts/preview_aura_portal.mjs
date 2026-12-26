@@ -101,8 +101,8 @@ const server = createServer(async (req, res) => {
       }
       if(p.action==="saver_show"){
         assert.equal(snapshot.saver.enabled,true);
-        snapshot.saver.active="calendar";
-        snapshot.calendar.showing=true;
+        snapshot.saver.active=snapshot.custom?"image":"calendar";
+        snapshot.calendar.showing=!snapshot.custom;
       }
       if (p.action === "calendar") {
         const {enabled,sync,night,h24}=p;
@@ -610,6 +610,14 @@ try {
   await until("$('imageProgress').value===307200 && !imageBusy && imageVersion==='0000000000000001'");
   await click("imageUpload");
   await until("$('imageStatus').textContent.includes('read-back error')");
+  await click("imageCheck");
+  await until("!imageBusy && imageVersion==='0000000000000001'");
+  await click("saverApply");
+  await until("state.saver.active==='image' && $('saverActive').textContent.includes('Custom Image')");
+  snapshot.saver.active="ai";
+  await openDashboard("project-aura.local");
+  await evaluate("page('calendar')");
+  await until("state.saver.active==='ai' && $('saverKind').value==='image'");
   await click("imageCheck");
   await until("!imageBusy && imageVersion==='0000000000000001'");
   await confirmClear("imageDelete",false);

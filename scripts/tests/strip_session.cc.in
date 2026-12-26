@@ -13,6 +13,7 @@ namespace p = aura::strip_probe;
 namespace f = aura::strip_flash;
 int reads=0, sends=0, objects=0, state=0;
 bool dma=false, wake=true, cancel_in_dma=false;
+namespace aura::saver { void Pump(bool){} void Availability(const char*){} void SetActive(const char*){} }
 namespace music { bool active=false; }
 namespace voice { bool Wake(){return true;} }
 namespace aura::timer {Snapshot status; Snapshot Status(){return status;}}
@@ -85,7 +86,7 @@ int main(){
     for(int t=0;t<5;++t)display.Tick();
     assert(!p::requested && p::issue.load() && !objects && !sends && active==&avatar_id);
     assert(fread(flash.data(),1,f::B-f::A,stdin)==f::B-f::A);
-    for(bool stored:{true,false}) for(int reason=0;reason<5;++reason) for(int target:{1,96}) {
+    for(int repeat=0;repeat<5;++repeat) for(bool stored:{true,false}) for(int reason=0;reason<5;++reason) for(int target:{1,96}) {
         reads=sends=0;
         cancel_in_dma=reason==0 && target==1;
         assert(p::Start(stored));

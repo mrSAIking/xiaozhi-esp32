@@ -147,6 +147,7 @@ public:
     void PrepareMusic(bool interrupted = false);
     bool PrepareForWifiSettings();  // application task only
     void ShowAuraDisplayFromDashboard();
+    bool AuraConfirmationPending() const { return local_ack_.load(); }
     bool AuraDisplayActionAcknowledged(voice::DisplayAction action) const;
     void ConfirmAuraDisplayAction(voice::DisplayAction action);
 #endif

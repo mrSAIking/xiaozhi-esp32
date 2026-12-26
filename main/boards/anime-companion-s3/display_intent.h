@@ -5,7 +5,11 @@
 #include <span>
 #include <string_view>
 namespace voice {
-enum class DisplayAction : uint8_t { None, Timer, Saver, Ask, Limit, Invalid, Show, Pause, Resume, Cancel, Unavailable };
+enum class DisplayAction : uint8_t { None, Timer, Saver, Calendar, Image, Home, Ask, Limit, Invalid, Show, Pause, Resume, Cancel, Unavailable };
+inline bool IsScreen(DisplayAction action) {
+    return action==DisplayAction::Saver || action==DisplayAction::Calendar ||
+           action==DisplayAction::Image || action==DisplayAction::Home;
+}
 struct DisplayIntent {
     DisplayAction action = DisplayAction::None;
     int seconds = 0;
@@ -75,11 +79,22 @@ inline DisplayIntent MatchDisplayIntent(std::string_view text, bool answering = 
         words = words.subspan(1);
         return true;
     };
+    if (take("hey") && !take("kira")) return {};
     take("please");
     if (!words.empty() && words.back() == "please") words = words.first(words.size() - 1);
     if (take("can") || take("could") || take("would")) {
         if (!take("you")) return {};
         take("please");
+    }
+    if (take("return") || take("go")) {
+        take("to");
+        return take("home") && words.empty() ? DisplayIntent{DisplayAction::Home} : DisplayIntent{};
+    }
+    if (take("close")) {
+        take("the");
+        if ((take("screensaver") || (take("screen") && take("saver"))) && words.empty())
+            return {DisplayAction::Home};
+        return {};
     }
     DisplayAction command = DisplayAction::None;
     if (take("show") || take("open") || (take("switch") && take("to")) || (take("turn") && take("on")))
@@ -91,6 +106,15 @@ inline DisplayIntent MatchDisplayIntent(std::string_view text, bool answering = 
         take("me");
         if (!take("the")) take("my");
         if ((take("timer") || take("countdown")) && words.empty()) return {command};
+        if (command == DisplayAction::Show) {
+            if (take("calendar")) {
+                take("showcase");
+                if (words.empty()) return {DisplayAction::Calendar};
+                return {};
+            }
+            if ((take("wallpaper") || (take("custom") && take("image"))) && words.empty())
+                return {DisplayAction::Image};
+        }
         if (command == DisplayAction::Show &&
             (take("screensaver") || (take("screen") && take("saver"))) && words.empty())
             return {DisplayAction::Saver};

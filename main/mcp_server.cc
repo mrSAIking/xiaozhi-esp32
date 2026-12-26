@@ -400,6 +400,11 @@ void McpServer::GetToolsList(const McpRequestContext& context, const std::string
         json += next_cursor;
     }
     json += "}";
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    ESP_LOGI(TAG, "Discovery page: display=%s more=%d",
+             json.find("self.display.set_mode") == std::string::npos ? "absent" : "included",
+             !next_cursor.empty());
+#endif
     ReplyResult(context, json, response_sender);
 }
 

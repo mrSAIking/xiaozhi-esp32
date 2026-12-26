@@ -655,6 +655,7 @@ void AvatarDisplay::ProbeTick() {
     namespace flash = aura::strip_flash;
     auto fail = [](const char* message) {
         probe::issue = message;
+        if (probe::stored) aura::saver::Availability("unknown");
         probe::Cancel();
         ESP_LOGW("StripProbe", "%s", message);
     };
@@ -727,6 +728,7 @@ void AvatarDisplay::ProbeTick() {
     probe::elapsed = int(esp_timer_get_time()-probe_start_);
     if (probe_.y == kHeight) {
         ProbeMemory(1);
+        aura::saver::SetActive(probe::stored ? "image" : "test");
         ESP_LOGI("StripProbe", "480 rows wall=%d us prepare=%d us SPI incl DMA=%d us",
                  probe::elapsed.load(), probe::prepare.load(), probe::spi.load());
     }
@@ -786,6 +788,8 @@ void AvatarDisplay::Tick() {
     const auto screen = avatar::StartupScreen(state, can_preview && ms < preview_until_,
                                               recovery_, activation_prompt_, wait_expired);
     namespace probe = aura::strip_probe;
+    if (probe::reserved)
+        aura::saver::Pump(screen==avatar::Screen::Visual && !after_refresh_ && lv_screen_active()==avatar_screen_);
     if (probe::requested || probe::owned) {
         const auto status = aura::timer::Status();
         if (probe::requested && screen == avatar::Screen::Visual && state == kDeviceStateIdle &&
@@ -888,6 +892,7 @@ void AvatarDisplay::Tick() {
         aura::calendar::Failed();
         aura::timer::Select(View::Ai);
         calendar_.Close(setup_screen_);
+        probe::issue="Calendar unavailable";
         ShowNotification("Calendar unavailable", 3000);
     }
     aura::saver::SetActive("ai");
