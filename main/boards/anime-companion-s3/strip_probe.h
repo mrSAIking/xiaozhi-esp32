@@ -13,9 +13,22 @@ inline std::atomic<bool> requested{false}, owned{false};
 inline std::atomic<bool> stored{false};
 inline std::atomic<int> read_us{0}, verify_us{0};
 inline std::atomic<const char*> issue{nullptr};
-// Only the serialized portal POST handler starts a session.
+// Exclude both portal servers and the LVGL reader without waiting on either task.
+inline std::atomic_flag gate = ATOMIC_FLAG_INIT;
+struct StorageLease {
+    bool acquired = false;
+    StorageLease() {
+        if (gate.test_and_set()) return;
+        if (requested || owned) gate.clear();
+        else acquired = true;
+    }
+    StorageLease(const StorageLease&) = delete;
+    StorageLease& operator=(const StorageLease&) = delete;
+    ~StorageLease() { if (acquired) gate.clear(); }
+};
 inline bool Start(bool flash=false) {
-    if (requested || owned) return false;
+    StorageLease lease;
+    if (!lease.acquired) return false;
     stored = flash;
     issue = nullptr;
     requested = true;

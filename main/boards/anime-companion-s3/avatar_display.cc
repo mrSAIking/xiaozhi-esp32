@@ -664,6 +664,7 @@ void AvatarDisplay::ProbeTick() {
         return fail("Display buffer unavailable");
     if (!probe::owned) {
         probe::owned = true;
+        if (!probe::requested) { probe::owned = false; return; }
         probe::rows = probe::elapsed = probe::spi = probe::prepare = 0;
         probe::read_us = probe::verify_us = 0;
         for (auto& s : probe::samples) s.free = s.largest = s.psram = 0;
