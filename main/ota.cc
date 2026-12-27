@@ -366,7 +366,7 @@ void Ota::MarkCurrentVersionValid() {
 }
 
 bool Ota::Upgrade(const std::string& firmware_url, std::function<void(int progress, size_t speed)> callback) {
-    ESP_LOGI(TAG, "Upgrading firmware from %s", firmware_url.c_str());
+    ESP_LOGI(TAG, "Upgrading firmware");
     esp_ota_handle_t update_handle = 0;
     auto update_partition = esp_ota_get_next_update_partition(NULL);
     if (update_partition == NULL) {
@@ -581,7 +581,7 @@ std::string Ota::GetActivationPayload() {
     cJSON_AddStringToObject(payload, "challenge", activation_challenge_.c_str());
     cJSON_AddStringToObject(payload, "hmac", hmac_hex.c_str());
     auto json_str = cJSON_PrintUnformatted(payload);
-    std::string json(json_str);
+    std::string json(json_str ? json_str : "");
     cJSON_free(json_str);
     cJSON_Delete(payload);
 
@@ -609,6 +609,7 @@ esp_err_t Ota::Activate() {
     if (!http) return ESP_FAIL;
 
     std::string data = GetActivationPayload();
+    if (data.empty()) return ESP_ERR_NO_MEM;
     http->SetContent(std::move(data));
 
     if (auto opened = http->Open("POST", url); !opened) {

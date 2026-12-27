@@ -77,3 +77,26 @@ int main(){
 }
 """
         build_and_run(source)
+
+    def test_ap_interface_and_input_guards(self):
+        self.assertIn('config.if_name = &ap_interface', (ROOT/'components/78__esp-wifi-connect/wifi_configuration_ap.cc').read_text(encoding='utf8'))
+        for event in ('HandleStartListeningEvent','HandleToggleChatEvent','HandleWakeWordDetectedEvent'):
+            body=method("main/application.cc", "void Application::"+event+"()")
+            self.assertIn('#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3',body.split('state == kDeviceStateActivating')[1].split('}')[0])
+
+    @unittest.skipUnless(shutil.which('c++'), 'native frame checks in Actions')
+    def test_websocket_audio(self):
+        build_and_run(r"""
+#include "../../protocols/audio_frame.h"
+#include <cassert>
+int main(){
+    const char v2[18]={0,2,0,0,0,0,0,0,0,0,0,13,0,0,0,2,5,6};
+    const char v3[6]={0,0,0,2,5,6};
+    for(int i=0;i<18;i++) assert(!AudioFrame(2,v2,i).length);
+    for(int i=0;i<6;i++) assert(!AudioFrame(3,v3,i).length);
+    auto f=AudioFrame(2,v2,18);
+    assert(f.length==2 && f.stamp==13 && f.data[1]==6);
+    assert(AudioFrame(3,v3,6).length==2 && AudioFrame(1,v3,6).length==6);
+    assert(!AudioFrame(2,nullptr,9).length);
+}
+""")

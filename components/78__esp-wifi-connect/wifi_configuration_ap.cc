@@ -10,6 +10,7 @@
 #include <esp_mac.h>
 #include <esp_netif.h>
 #include <lwip/ip_addr.h>
+#include <lwip/sockets.h>
 #include <nvs.h>
 #include <nvs_flash.h>
 #include <cJSON.h>
@@ -216,6 +217,13 @@ void WifiConfigurationAp::StartWebServer()
     // Start the web server
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    // HTTPD retains the config pointer. Only one AP server exists at a time.
+    static struct ifreq ap_interface{};
+    if (!ap_netif_ || esp_netif_get_netif_impl_name(ap_netif_, ap_interface.ifr_name) != ESP_OK) {
+        ESP_LOGE(TAG, "Settings listener unavailable without AP interface");
+        return;
+    }
+    config.if_name = &ap_interface;
     config.open_fn = aura_ap_socket;
     config.stack_size = 7168;
 #endif

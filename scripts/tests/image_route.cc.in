@@ -137,8 +137,7 @@ int main(){
     auto foreign=ap;foreign.user_ctx=nullptr;
     assert(!post(foreign,"inspect"));
     r.headers["X-Aura-Request"]="";
-    auto foreign=ap;foreign.user_ctx=nullptr;
-    assert(!post(foreign,"inspect"));
+    assert(!post(ap,"inspect"));
     r.headers["X-Aura-Request"]="1";
     assert(post(ap,"inspect") && r.response=="0000000000000000");
     r.headers["X-Aura-Generation"]=r.response;

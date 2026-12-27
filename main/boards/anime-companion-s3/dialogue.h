@@ -8,7 +8,7 @@ namespace aura {
 // See docs/unicode-license.txt. No UTF-8 byte-pattern deletion.
 inline bool Emoji(uint32_t cp) {
     if(cp<0xa9) return false;
-    constexpr uint32_t ranges[][2]={
+    static constexpr uint32_t ranges[][2]={
         {0xa9,0xa9},
         {0xae,0xae},
         {0x203c,0x203c},

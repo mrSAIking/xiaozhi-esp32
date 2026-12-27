@@ -1072,7 +1072,9 @@ void Application::HandleToggleChatEvent() {
     }
 
     if (state == kDeviceStateActivating) {
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         SetDeviceState(kDeviceStateIdle);
+#endif
         return;
     } else if (state == kDeviceStateWifiConfiguring) {
         audio_service_.EnableAudioTesting(true);
@@ -1146,7 +1148,9 @@ void Application::HandleStartListeningEvent() {
     }
 
     if (state == kDeviceStateActivating) {
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         SetDeviceState(kDeviceStateIdle);
+#endif
         return;
     } else if (state == kDeviceStateWifiConfiguring) {
         audio_service_.EnableAudioTesting(true);
@@ -1236,8 +1240,9 @@ void Application::HandleWakeWordDetectedEvent() {
             SetListeningMode(GetDefaultListeningMode());
         }
     } else if (state == kDeviceStateActivating) {
-        // Restart the activation check if the wake word is detected during activation
+#if !CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
         SetDeviceState(kDeviceStateIdle);
+#endif
     }
 }
 
@@ -1661,7 +1666,7 @@ bool Application::UpgradeFirmware(const std::string& url, const std::string& ver
         ESP_LOGI(TAG, "Closing audio channel before firmware upgrade");
         protocol_->CloseAudioChannel();
     }
-    ESP_LOGI(TAG, "Starting firmware upgrade from URL: %s", upgrade_url.c_str());
+    ESP_LOGI(TAG, "Starting firmware upgrade");
 
     Alert(Lang::Strings::OTA_UPGRADE, Lang::Strings::UPGRADING, "download",
           Lang::Sounds::OGG_UPGRADE);

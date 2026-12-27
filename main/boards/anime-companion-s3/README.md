@@ -49,7 +49,7 @@ Enter an OpenWeather key, choose an optional country, and search for a city. Sav
 
 Clock defaults are Asia/Kolkata, 12-hour display and automatic SNTP. Until SNTP confirms an update the control panel reports pending sync. Voice tools are `self.time.get_current` and `self.weather.get_current`.
 
-The vendored 78/esp-wifi-connect 4.0.0 base is upstream revision 2b7f8926f3e357a5a52ad5cc95f39669710d63c7. Board-specific routes share the upstream provisioning server. Home mode runs its own server and mDNS registration. The original supplied Project Aura PNG was scaled proportionally and encoded for the embedded logo and 320 x 480 RGB565 boot screen.
+The vendored 78/esp-wifi-connect 4.0.0 base is upstream revision 2b7f8926f3e357a5a52ad5cc95f39669710d63c7. Board-specific routes share the upstream provisioning server. There is no dashboard listener or mDNS registration in station mode. The original supplied Project Aura PNG was scaled proportionally and encoded for the embedded logo and 320 x 480 RGB565 boot screen.
 
 For desktop visual verification, run `node scripts/preview_aura_portal.mjs` with the `BROWSER` environment variable pointing at Chromium or Edge. The preview server binds to loopback and uses fixture data. The Actions service tests exercise the production parser, cache and settings logic against simulated HTTPS, NVS and SNTP adapters.
 

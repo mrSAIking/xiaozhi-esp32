@@ -29,9 +29,13 @@ jobs:
       - name: Validate character banks and host behavior
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends libcjson-dev libmbedtls-dev libssl-dev pkg-config
+          apt-get install -y --no-install-recommends cppcheck libcjson-dev libmbedtls-dev libssl-dev pkg-config
           source "$IDF_PATH/export.sh"
           python -m pip install Pillow numpy
+          cppcheck --quiet --template=gcc --std=c++20 -DCONFIG_BOARD_TYPE_ANIME_COMPANION_S3=1 \
+            -DCONFIG_IDF_TARGET_ESP32S3=1 --enable=warning,performance --suppress=missingIncludeSystem \
+            main/boards/anime-companion-s3 main/application.cc main/ota.cc main/audio main/protocols \
+            main/boards/common/wifi_board.cc components/78__esp-wifi-connect
           python character/scripts/validate_assets.py
           python character/scripts/aura_assets.py --check
           python scripts/aura_calendar_art.py --check
