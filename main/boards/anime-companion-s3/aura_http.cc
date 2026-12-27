@@ -13,6 +13,7 @@
 #include "aura_timer.h"
 #include "image_transaction.h"
 #include "display_intent.h"
+#include "living_avatar.h"
 #include <esp_heap_caps.h>
 #include <esp_partition.h>
 #include <esp_timer.h>
@@ -275,7 +276,11 @@ esp_err_t Api(httpd_req_t* r) {
             return Deny(r, "400 Bad Request", "Invalid JSON");
         auto action = cJSON_GetObjectItemCaseSensitive(j, "action");
         const char* error = nullptr;
-        if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_start")) {
+        if (cJSON_IsString(action) && !strcmp(action->valuestring,"living")) {
+            auto* enabled=cJSON_GetObjectItemCaseSensitive(j,"enabled");
+            if (!cJSON_IsBool(enabled)) error="Invalid Living Avatar switch";
+            else living::enabled=cJSON_IsTrue(enabled);
+        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_start")) {
             if (!image_store::Idle() || !aura::strip_probe::Start())
                 error="Return to an idle character and retry";
         } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_flash")) {
@@ -332,6 +337,7 @@ esp_err_t Api(httpd_req_t* r) {
     aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
     aura::timer::AddStatus(state);
     aura::saver::Snapshot(state);
+    cJSON_AddBoolToObject(state,"living",living::enabled.load());
     cJSON_AddBoolToObject(state,"custom",aura::saver::Custom());
     namespace probe = aura::strip_probe;
     if (probe::requested || probe::owned || probe::issue.load() || probe::samples[0].free) {

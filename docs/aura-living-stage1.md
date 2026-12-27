@@ -1,0 +1,24 @@
+# Living Avatar, Stage 1
+
+Baseline f392b9b689b9a627fed874b3766225dee05e3981. Select Aura and half-body. Switch **Living Avatar** off under Animation to compare the original motion path. The experiment defaults on again at reboot. Full-body, Orb and Auron retain their normal renderers. Hand and dress motion are outside this upper-body prototype. Use the original renderer for those controls.
+
+## Source review
+
+- [Mesh Avatar Studio](https://github.com/shinshin86/mesh-avatar-studio/tree/cbe7020f559a0fd05b83f51eaf45122c0cfad858/native/crates/mesh-avatar-core/src/engine) uses grid refinement, expression targets and anchor-driven strand dynamics in grid.rs, expression.rs and physics.rs. MIT. Its Rust core uses anyhow, serde, serde_json, png and zip. Here the grid is implicit and the two locks have independent damped springs.
+- [a3d](https://github.com/0015/a3d/tree/c007e425c5d11988c163e188466821d7106d9894/src) uses nlerp and skinning in a3d_anim.h, bins triangles by tile and fences tile reuse in the esp_lcd backend. Apache-2.0. The portable software backend is separate from the IDF tutorial's Waveshare JD9365, GT911, touch and I2C dependencies. Here only dirty row bands travel to the panel.
+- [esp-mmd](https://github.com/xingxingRealzyx/esp-mmd/tree/5d7102ae9c4c4d4e711fab32fc10b2cab35ed522/components) uses quaternion interpolation, skeleton transforms, perspective-correct scanline UV stepping and asynchronous completion in display.cpp. Its main component uses pipeline, loader, OSAL, display, storage and shell components. The inspected renderer, animation and display files carry MIT notices. No project-wide license assumed. This 2D implementation uses a neck pivot and linear inverse UV increments with no depth buffer.
+- No reference engine source, assets or dependencies were imported.
+
+## Diagnosis and constraints
+
+The original half-body compositor samples subpixels already. It processes 41 eight-row bands over a 320 by 328 work area, spreads preparation over successive timer callbacks, builds damage, then waits for the previous LVGL refresh. It deliberately ignores changes below 1/32 pixel. The panel path converts to RGB666 and blocks on each strip's completion. This makes uneven intervals and progressive presentation plausible. Neither per-frame image decoding nor an explicit clear is present on this path. No TE input is configured. Actual tearing, panel scan phase and the relative cost of each stage require physical evidence.
+
+Stage 1 samples the existing black/white half-body RGB565 base, open/half/closed eyes and PCM-selected mouth layers. No additional artwork or hidden-area painting is necessary for a continuous bounded inverse warp. One eight-pixel grid covers the neck-pivot tilt, lip and cheek weights, chest and hair. Each region tapers to fixed boundaries. Sampling never reads from the live output. The 16-second idle demonstration includes a smile and tilts with pauses, independent of randomized blinks. Speech and listening hold large motion and retain blink and speech updates.
+
+A face window is at most 112 by 72, a head 192 by 160. At 10 MHz RGB666 costs 2.4 microseconds per pixel before overhead. Upper bounds on pure payload time are 19.35 ms and 73.73 ms respectively, versus 368.64 ms for a full screen. 25 Hz is a facial scheduling target. Longer gestures have separate pacing and dropped deadlines are never replayed. Changed bounds tighten in 24-row bands. The 15,360-byte DMA strip is divided in two only for suitable large experimental flushes. RGB conversion of the next half can overlap DMA. Only one write is outstanding. The final callback semaphore is joined before flush_ready. No change to the partition layout or PSRAM scratch allocations.
+
+## Hardware verification
+
+Compare both settings with the same background and volume for at least 60 seconds. Look for neck seams, eyelid trails, missing strands, flashes, expression continuity, lip sync and scan lines. Repeat on white. Switch to Auron, Orb and full-body then back. Interrupt during a tilt with Hey Kira and BOOT. Check speech, timer, music, calendar, image, settings AP and repeated transitions.
+
+Use the existing UART if available with stable power. Avatar logs show completed LVGL refresh rate, interval range, average pose preparation (CPU label is elapsed time), transmitted pixels, flush, conversion and SPI microseconds. SPI includes window commands and DMA wait. Overlapping conversion and SPI times must not be added. Living logs show short consecutive face intervals under 200 ms, prep duty, largest internal block, wake state and stack margin. LVGL task CPU uses FreeRTOS task runtime deltas, as a percentage of one core, from the second sampling window. This is not total chip utilization. Contrast busy and idle windows. Count audible underruns and missed wakes separately. Refresh completion cannot establish scanout smoothness. Report these observations before any further rigging.

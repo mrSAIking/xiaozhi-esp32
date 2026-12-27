@@ -22,7 +22,7 @@ const snapshot = {
   music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
-  character:"aura", home: false, white:false, half:false, subtitles:false, volume:65,
+  character:"aura", living:true, home: false, white:false, half:false, subtitles:false, volume:65,
   enabled: false,
   city: "",
   country: "",
@@ -95,6 +95,7 @@ const server = createServer(async (req, res) => {
       }
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
 
+      if(p.action==="living") snapshot.living=p.enabled;
       if(p.action==="saver"){
         assert.deepEqual(Object.keys(p).sort(),["action","custom","enabled"]);
         snapshot.custom=p.custom;
@@ -484,6 +485,12 @@ try {
   await until("state.character==='auron' && state.animation.hair_ds===88");
   await evaluate("page('appearance');$('aura').click()");
   await until("state.character==='aura' && state.animation.hair_ds===60");
+  await evaluate("page('animation')");
+  await until("$('livingRig').checked");
+  await click("livingRig");
+  await until("!state.living && !writing");
+  await click("livingRig");
+  await until("state.living && !writing");
   saves=0;
   await evaluate("page('animation');$('breath_ds').value=24;$('hair_ds').value=80;$('dress_on').checked=false;$('hair_ds').oninput()");
   await until("state.animation.hair_ds===80 && !state.animation.dress_on && !state.animation_saved");

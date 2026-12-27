@@ -86,17 +86,25 @@ Ili9488::Ili9488() {
 }
 
 void Ili9488::WriteStrip(int x, int y, int width, int rows) {
+    QueueStrip(x,y,width,rows,dma_);
+    JoinStrip();
+}
+
+void Ili9488::QueueStrip(int x,int y,int width,int rows,uint8_t* buffer) {
     const int last_x = x + width - 1;
     const int last_y = y + rows - 1;
     const uint8_t cols[] = {uint8_t(x >> 8), uint8_t(x), uint8_t(last_x >> 8), uint8_t(last_x)};
     const uint8_t lines[] = {uint8_t(y >> 8), uint8_t(y), uint8_t(last_y >> 8), uint8_t(last_y)};
     ESP_ERROR_CHECK(esp_lcd_panel_io_tx_param(io_, 0x2a, cols, sizeof(cols)));
     ESP_ERROR_CHECK(esp_lcd_panel_io_tx_param(io_, 0x2b, lines, sizeof(lines)));
-    ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(io_, 0x2c, dma_, width * rows * 3));
+    ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(io_, 0x2c, buffer, width * rows * 3));
+}
+
+void Ili9488::JoinStrip() {
     // The SPI ISR signals after the final color transaction. Never reuse this
     // buffer after a timeout because the driver may still own it.
     if (xSemaphoreTake(complete_, pdMS_TO_TICKS(500)) != pdTRUE) {
-        ESP_LOGE(kTag, "DMA completion timed out at (%d,%d), %dx%d", x, y, width, rows);
+        ESP_LOGE(kTag, "DMA completion timed out");
         ESP_ERROR_CHECK(ESP_ERR_TIMEOUT);
     }
 }
@@ -119,7 +127,7 @@ void Ili9488::RunColorTest() {
     ESP_LOGI(kTag, "Color test transfers complete");
 }
 
-void Ili9488::Flush(const lv_area_t& area, const uint8_t* pixels, size_t stride, size_t capacity) {
+void Ili9488::Flush(const lv_area_t& area, const uint8_t* pixels, size_t stride, size_t capacity, bool pipeline) {
     const int width = lv_area_get_width(&area);
     const int height = lv_area_get_height(&area);
     if (area.x1 < 0 || area.y1 < 0 || area.x2 >= kWidth || area.y2 >= kHeight || !pixels ||
@@ -135,9 +143,9 @@ void Ili9488::Flush(const lv_area_t& area, const uint8_t* pixels, size_t stride,
                  int(area.x1), int(area.y1), stride, capacity);
     }
     convert_us_=spi_us_=0;
-    avatar::TransferRows(area.y1,width,height,[&](int first,int rows) {
+    auto convert=[&](int first,int rows,int offset) {
         const auto start=esp_timer_get_time();
-        auto* dst=dma_;
+        auto* dst=dma_+3*offset;
         auto* source=pixels+first*stride;
         for(int row=0;row<rows;++row,source+=stride) {
             const auto* src=reinterpret_cast<const uint16_t*>(source);
@@ -145,6 +153,20 @@ void Ili9488::Flush(const lv_area_t& area, const uint8_t* pixels, size_t stride,
                 avatar::Expand565(src[x],dst);
         }
         convert_us_+=esp_timer_get_time()-start;
+    };
+    if (pipeline && width*height>=4096 && height<=2*(avatar::kDmaPixels/2/width)) {
+        int64_t queued=0;
+        avatar::Pipeline(width,height,convert,[&](int first,int rows,int offset) {
+            queued=esp_timer_get_time();
+            QueueStrip(area.x1,area.y1+first,width,rows,dma_+3*offset);
+        },[&]() {
+            JoinStrip();
+            spi_us_+=esp_timer_get_time()-queued;
+        });
+        return;
+    }
+    avatar::TransferRows(area.y1,width,height,[&](int first,int rows) {
+        convert(first,rows,0);
     },[&](int y,int rows) {
         const auto start=esp_timer_get_time();
         WriteStrip(area.x1,y,width,rows);

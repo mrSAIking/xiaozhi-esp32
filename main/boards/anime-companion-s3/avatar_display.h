@@ -7,6 +7,7 @@
 #include "aura_orb.h"
 #include "avatar_pose.h"
 #include "purple_compositor.h"
+#include "living_avatar.h"
 #include "avatar_startup.h"
 #include "calendar_screen.h"
 #include "timer_screen.h"
@@ -100,6 +101,10 @@ private:
     bool Invalidate(const avatar::Rect& rect);
     void RefreshComplete();
     void ReleasePurpleBody();
+    living::Rig living_{};
+    uint32_t living_runtime_=0;
+    int64_t living_sample_us_=0;
+    void LivingTick(int64_t us, bool busy, int mouth);
     void PurpleTick(int64_t now,bool audio_busy);
     uint8_t* purple_body_=nullptr;
     uint16_t* purple_back_=nullptr;
@@ -109,6 +114,9 @@ private:
     int purple_transfer_us_=0;
     struct PurplePerf {
         int64_t start=0, last=0, cpu=0, flush=0, spi=0, convert=0;
+        int64_t face_last=0,face_us=0;
+        unsigned face_samples=0;
+        bool facial=false;
         unsigned poses=0, pixels=0, flushed=0, min_ms=0, max_ms=0;
     } purple_perf_;
     int64_t purple_published_=0;

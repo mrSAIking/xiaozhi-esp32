@@ -131,7 +131,9 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
   </dl></article>
 </section>
 <section id="appearance" hidden><div class="gallery"><button id="aura" class="look" aria-pressed="false"><span class="art "><img src="/aura-purple.webp" alt="" loading="lazy"></span><span class="lookName">Aura</span></button><button id="auron" class="look" aria-pressed="false"><span class="art "><img src="/aura-auron.webp" alt="" loading="lazy"></span><span class="lookName">Auron</span></button><button id="orb" class="look" aria-pressed="false"><span class="art orbArt"><img src="/aura-orb.webp" alt="" loading="lazy"></span><span class="lookName">Aura Orb</span></button></div></section>
-<section id="animation" hidden><div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Chest and shoulders</small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l4-3 4 4 2-4 2 2 3-1 2 2-5 6-6-1-4-4"/></svg><h2>Arm swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Arms, sleeves and hands</small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box">
+<section id="animation" hidden>
+  <label class="box" id="livingControl"><input type="checkbox" class="switch" id="livingRig"> Living Avatar · Aura half-body (this session)</label>
+  <div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Chest and shoulders</small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l4-3 4 4 2-4 2 2 3-1 2 2-5 6-6-1-4-4"/></svg><h2>Arm swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Arms, sleeves and hands</small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box">
           <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7c5-6 11 3 16-3M4 13c5-6 11 3 16-3M4 19c5-6 11 3 16-3"/></svg><h2>Hair sway</h2><input id="hair_on" type="checkbox" class="switch" aria-label="Enable hair swing"></header>
           <label for="hair_ds">Cycle duration <output id="hair_dsOut"></output></label><input type="range" min="20" max="120" id="hair_ds"><small>Long hair and tips</small>
           <label for="hair_pct">Intensity <output id="hair_pctOut"></output></label><input type="range" min="0" max="100" id="hair_pct">
@@ -1088,9 +1090,15 @@ function tickClock() {
   $("dateNow").textContent=dateFormat.format(date);
 }
 setInterval(tickClock,500);
+$("livingRig").onchange=async()=>{
+  await act($("livingRig"),{action:"living",enabled:$("livingRig").checked});
+  $("livingRig").checked=!!state?.living;
+};
 function render(s) {
   const visualChanged=state?.character!==s.character;
   state=s;
+  $("livingControl").hidden=s.character!=="aura";
+  $("livingRig").checked=!!s.living;
   const isOrb=s.character==="orb";
   const visual=Object.hasOwn(names,s.character)?s.character:"aura";
   const uri="/aura-"+(visual==="aura"?"purple":visual)+".webp";

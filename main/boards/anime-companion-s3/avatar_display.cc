@@ -75,7 +75,8 @@ AvatarDisplay::AvatarDisplay() : LcdDisplay(nullptr, nullptr, kWidth, kHeight) {
                 return;
             }
             const auto began=esp_timer_get_time();
-            avatar->panel_driver_.Flush(*area, pixels, buffer->header.stride, buffer->data_size);
+            avatar->panel_driver_.Flush(*area, pixels, buffer->header.stride, buffer->data_size,
+                                        avatar->living_.active && avatar->purple_published_);
             if (avatar->player_disc_pending_) {
                 avatar->player_spi_us_ += avatar->panel_driver_.LastSpiUs();
                 avatar->player_convert_us_ += avatar->panel_driver_.LastConvertUs();
@@ -420,6 +421,8 @@ bool AvatarDisplay::LoadMode(int selected, bool white, int64_t ms) {
     region_ = 0;
     purple_published_ = 0;
     purple_perf_ = {};
+    living_ = {};
+    living_sample_us_=0;
     purple_transfer_us_ = 0;
     pose_ = {};
     return true;
@@ -433,6 +436,15 @@ void AvatarDisplay::RefreshComplete() {
         purple_transfer_us_=purple_transfer_us_ ? (3*purple_transfer_us_+cost)/4 : cost;
         purple_published_=0;
         auto& stats=purple_perf_;
+        if (living_.active && stats.facial) {
+            if (stats.face_last && now-stats.face_last<200000) {
+                stats.face_us+=now-stats.face_last;
+                ++stats.face_samples;
+            }
+            stats.face_last=now;
+        } else {
+            stats.face_last=0;
+        }
         ++stats.poses;
         stats.pixels+=purple_pose_pixels_;
         if (stats.last) {
@@ -451,6 +463,24 @@ void AvatarDisplay::RefreshComplete() {
                      stats.convert/n,stats.spi/n,
                      unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
                      unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+            if (living_.active) {
+#if CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER
+                TaskStatus_t task{};
+                vTaskGetInfo(nullptr,&task,pdFALSE,eRunning);
+                const uint32_t runtime=task.ulRunTimeCounter;
+                if (living_sample_us_)
+                    ESP_LOGI("Living","LVGL task CPU %.1f%% of one core",
+                             (runtime-living_runtime_)*100.0/(now-living_sample_us_));
+                living_runtime_=runtime;
+                living_sample_us_=now;
+#endif
+                ESP_LOGI("Living","face burst %.1f fps (%u intervals), prep duty %.1f%%, largest internal %u, wake %d, stack HWM %u",
+                         stats.face_us ? stats.face_samples*1e6/stats.face_us : 0.,stats.face_samples,
+                         stats.cpu*100.0/(now-stats.start),
+                         unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                         int(Application::GetInstance().GetAudioService().IsWakeWordRunning()),
+                         unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+            }
             stats={};
             stats.start=stats.last=now;
         }
@@ -971,6 +1001,29 @@ void AvatarDisplay::Tick() {
         lv_screen_load(avatar_screen_);
         ESP_LOGI("Avatar", "Character screen active: mode %d", current_mode_);
     }
+    const bool experiment = current_mode_ == avatar::kAuraFull + 1 &&
+                            purple_back_ && living::enabled.load();
+    if (experiment != living_.active && !purple_published_) {
+        // Single reset on a manual renderer change. Neither engine inherits the
+        // other one's partially prepared pixels or animation deadlines.
+        if (living_.active || !purple_neutral_ || region_ || eye_ || mouth_) {
+            std::memcpy(frame_, Pixels(mode.base), kFrameBytes);
+            lv_obj_invalidate(image_);
+        }
+        region_=eye_=mouth_=0;
+        purple_neutral_=true;
+        purple_perf_={};
+        due_ms_=ms;
+        living_={};
+        living_.active=experiment;
+        living_sample_us_=0;
+    }
+    if (living_.active) {
+        UpdateOverlays(ms, home_dot, !audio.IsPlaybackIdle() || !audio.SpeakerDrained());
+        LivingTick(now_us, speaking || listening,
+                   speaking ? avatar::MouthFrame(audio.GetPlaybackRms(now_us), mode.thresholds) : 0);
+        return;
+    }
     int eye = 0;
     if (ms >= blink_at_) {
         const int64_t elapsed = ms - blink_at_;
@@ -997,6 +1050,39 @@ void AvatarDisplay::Tick() {
     }
     UpdateOverlays(ms, home_dot, !audio.IsPlaybackIdle() || !audio.SpeakerDrained());
     PurpleTick(now_us, speaking || listening);
+}
+
+void AvatarDisplay::LivingTick(int64_t us, bool busy, int mouth) {
+    const int64_t ms=us/1000;
+    if (purple_published_ || ms<living_.next) return;
+    const auto& mode=avatar::modes[current_mode_];
+    const int64_t started=esp_timer_get_time();
+    if (ms>=blink_at_+190) blink_at_=NextBlink(ms,mode);
+    int blink=ms<blink_at_ ? 0 : int(64*living::Blink(int(ms-blink_at_))+.5f);
+    avatar::PurpleSettings settings;
+    {
+        std::lock_guard lock(purple_motion_mutex_);
+        settings=purple_settings_[0];
+    }
+    const auto box=living_.Advance(ms,blink,mouth,busy,settings);
+    // 25 Hz deadlines for the face. Skip missed slots instead of replaying a backlog.
+    const int period=(box.y==living::Face.y || busy) ? 40 : 60;
+    living_.next=std::max(ms+10,living_.next+period);
+    if (!box.w) return;
+    static_assert(avatar::PurpleBackPixels(3)>=living::Head.w*living::Head.h);
+    const living::Layers layers{Pixels(mode.base),mode};
+    living::Draw(layers,living_.pose,box,purple_back_);
+    const int changed=living::Publish(box,purple_back_,frame_,
+        [this](avatar::Rect rect){Invalidate(rect);});
+    auto& perf=purple_perf_;
+    if (!perf.start) perf.start=started;
+    const auto done=esp_timer_get_time();
+    perf.cpu+=done-started;
+    if(changed) {
+        perf.facial=box.y==living::Face.y;
+        purple_pose_pixels_=changed;
+        purple_published_=done;
+    }
 }
 
 void AvatarDisplay::PurpleTick(int64_t now,bool audio_busy) {
