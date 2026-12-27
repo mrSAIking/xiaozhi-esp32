@@ -50,7 +50,7 @@ jobs:
           /tmp/test-avatar
           g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/anime_pose_test.cc -o /tmp/test-pose
           /tmp/test-pose
-          g++ -O2 -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_ui_test.cc -o /tmp/test-ui
+          g++ -O2 -std=c++17 -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -Imain/boards/anime-companion-s3 scripts/tests/aura_ui_test.cc -o /tmp/test-ui
           /tmp/test-ui
           g++ -std=c++17 -Imain/boards/anime-companion-s3 scripts/tests/aura_controls_test.cc -o /tmp/test-controls
           /tmp/test-controls
@@ -92,6 +92,7 @@ jobs:
           path: |
             previews/aura/
             previews/auron/
+            previews/living/
           if-no-files-found: error
       - name: Build ESP32-S3 N16R8 firmware
         run: |

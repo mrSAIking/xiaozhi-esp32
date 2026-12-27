@@ -43,7 +43,7 @@ For a provisioning audio comparison, boot into the setup AP with BOOT released a
 
 ## Local control
 
-During provisioning, open http://192.168.4.1 on the temporary setup hotspot. On the home LAN, open http://project-aura.local or the device’s station IP directly. Devices on that subnet can operate the controls. Saved credentials and API keys are masked.
+During provisioning, open http://192.168.4.1 on the temporary setup hotspot. GPIO18 opens Settings Mode. Only devices joined to the hotspot can access the dashboard. Exit Settings when done. Saved credentials and API keys are masked.
 
 Enter an OpenWeather key, choose an optional country, and search for a city. Save offline if necessary. On a connected device, select a matching locality to resolve ambiguous names and store its coordinates internally. Home observations refresh after about 12 minutes. Current minimum and maximum temperatures refer to the observation. No daily forecast is requested.
 
@@ -70,7 +70,7 @@ The settings screen displays the actual SSID and URL. Save a network before choo
 
 ## Live motion controls
 
-Open **Animation** on the setup hotspot or sign in on the home network. Moving a slider previews the change on the device. **Save and Apply** stores the current settings in NVS. **Restore defaults** previews the factory settings and can be saved the same way. An unsaved preview lasts until reboot or another edit.
+Open **Animation** on the setup hotspot. Moving a slider previews the change on the device. **Save and Apply** stores the current settings in NVS. **Restore defaults** previews the factory settings and can be saved the same way. An unsaved preview lasts until reboot or another edit.
 
 Breathing supports 2.0–8.0 seconds per cycle and defaults to 3.6 seconds. The hand control covers 2.0–10.0 seconds and shows the effective periods of both arms (4.0 and 4.5 seconds by default). Strength scales the board's safe displacement from zero to 100 percent. The renderer preserves phase on speed changes and eases disabled motion back to neutral.
 

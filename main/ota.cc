@@ -103,7 +103,9 @@ std::string Ota::GetCheckVersionUrl() {
 std::unique_ptr<Http> Ota::SetupHttp() {
     auto& board = Board::GetInstance();
     auto network = board.GetNetwork();
+    if (!network) return nullptr;
     auto http = network->CreateHttp(0);
+    if (!http) return nullptr;
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     http->SetTimeout(8000);
 #endif
@@ -113,7 +115,6 @@ std::unique_ptr<Http> Ota::SetupHttp() {
     http->SetHeader("Client-Id", board.GetUuid());
     if (has_serial_number_) {
         http->SetHeader("Serial-Number", serial_number_.c_str());
-        ESP_LOGI(TAG, "Setup HTTP, User-Agent: %s, Serial-Number: %s", user_agent.c_str(), serial_number_.c_str());
     }
     http->SetHeader("User-Agent", user_agent);
     http->SetHeader("Accept-Language", Lang::CODE);
@@ -138,6 +139,7 @@ NetworkResult<> Ota::CheckVersion() {
     }
 
     auto http = SetupHttp();
+    if (!http) return std::unexpected(NetworkError::InvalidArgument());
 
     std::string data = board.GetSystemInfoJson();
     const auto root_start = data.find_first_not_of(" \r\n\t");
@@ -189,6 +191,31 @@ NetworkResult<> Ota::CheckVersion() {
         return std::unexpected(NetworkError::ProtocolError());
     }
 
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    // Reject malformed responses before mutating credentials or entering standby.
+    auto pending = cJSON_GetObjectItem(root, "activation");
+    auto code_field = cJSON_GetObjectItem(pending, "code");
+    auto challenge_field = cJSON_GetObjectItem(pending, "challenge");
+    auto mqtt_section = cJSON_GetObjectItem(root, "mqtt");
+    auto ws_section = cJSON_GetObjectItem(root, "websocket");
+    auto present = [](const cJSON* item) {
+        return cJSON_IsString(item) && item->valuestring && *item->valuestring;
+    };
+    if (!cJSON_IsObject(root) ||
+        (pending && !cJSON_IsNull(pending) && (!cJSON_IsObject(pending) || (!code_field && !challenge_field))) ||
+        (code_field && (!present(code_field) || strlen(code_field->valuestring)>12 ||
+                        strspn(code_field->valuestring,"0123456789")!=strlen(code_field->valuestring))) ||
+        (challenge_field && !present(challenge_field)) ||
+        (!code_field && !challenge_field &&
+         !(cJSON_IsObject(mqtt_section) ? present(cJSON_GetObjectItem(mqtt_section,"endpoint"))
+                                        : present(cJSON_GetObjectItem(ws_section,"url"))))) {
+        cJSON_Delete(root);
+        return std::unexpected(NetworkError::ProtocolError());
+    }
+    activation_message_.clear();
+    activation_code_.clear();
+    activation_challenge_.clear();
+#endif
     has_activation_code_ = false;
     has_activation_challenge_ = false;
     cJSON *activation = cJSON_GetObjectItem(root, "activation");
@@ -558,7 +585,6 @@ std::string Ota::GetActivationPayload() {
     cJSON_free(json_str);
     cJSON_Delete(payload);
 
-    ESP_LOGI(TAG, "Activation payload: %s", json.c_str());
     return json;
 }
 
@@ -580,6 +606,7 @@ esp_err_t Ota::Activate() {
     }
 
     auto http = SetupHttp();
+    if (!http) return ESP_FAIL;
 
     std::string data = GetActivationPayload();
     http->SetContent(std::move(data));
@@ -598,7 +625,7 @@ esp_err_t Ota::Activate() {
         return ESP_ERR_TIMEOUT;
     }
     if (*status_code != 200) {
-        ESP_LOGE(TAG, "Failed to activate, code: %d, body: %s", *status_code, http->ReadAll().c_str());
+        ESP_LOGE(TAG, "Failed to activate, code: %d", *status_code);
         return ESP_FAIL;
     }
 

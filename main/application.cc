@@ -1,6 +1,7 @@
 #include "application.h"
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 #include "aura_boot_metrics.h"
+#include "living_emotion.h"
 #include "aura_music.h"
 #include "aura_service.h"
 #include "aura_voice.h"
@@ -73,7 +74,13 @@ Application::~Application() {
     vEventGroupDelete(event_group_);
 }
 
-bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }
+bool Application::SetDeviceState(DeviceState state) {
+    if (!state_machine_.TransitionTo(state)) return false;
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (state != kDeviceStateSpeaking) living::Reset();
+#endif
+    return true;
+}
 
 void Application::Initialize() {
     ESP_LOGI(TAG, "Boot: initializing board");
@@ -447,7 +454,7 @@ void Application::HandleNetworkDisconnectedEvent() {
     if (state == kDeviceStateConnecting || state == kDeviceStateListening ||
         state == kDeviceStateSpeaking) {
         ESP_LOGI(TAG, "Closing audio channel due to network disconnection");
-        protocol_->CloseAudioChannel();
+        if (protocol_) protocol_->CloseAudioChannel();
     }
 
     // Update the status bar immediately to show the network state
@@ -457,6 +464,15 @@ void Application::HandleNetworkDisconnectedEvent() {
 
 void Application::HandleActivationDoneEvent() {
     activation_task_handle_ = nullptr;  // The worker publishes completion after its last access to OTA state.
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    if (!ota_) {
+        activation_retry_tick_ = clock_ticks_ + 30;
+        auto display = Board::GetInstance().GetDisplay();
+        display->SetStatus(Lang::Strings::ERROR);
+        display->SetChatMessage("system", "Activation pending. Check Wi-Fi. Retrying when online.");
+        return;
+    }
+#endif
     ESP_LOGI(TAG, "Activation done");
 
     SystemInfo::PrintHeapStats();
@@ -503,7 +519,13 @@ void Application::ActivationTask() {
     CheckAssetsVersion();
 
     // Check for new firmware version
-    CheckNewVersion();
+    if (!CheckNewVersion()) {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        ota_.reset();
+        xEventGroupSetBits(event_group_, MAIN_EVENT_ACTIVATION_DONE);
+        return;
+#endif
+    }
 
     // Initialize the protocol
     InitializeProtocol();
@@ -587,7 +609,11 @@ void Application::CheckAssetsVersion() {
     }
 }
 
-void Application::CheckNewVersion() {
+bool Application::CheckNewVersion() {
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    // Bound this worker even when the server keeps returning a fresh challenge.
+    int attempts = 4;
+#endif
     const int MAX_RETRY = 10;
     int retry_count = 0;
     int retry_delay = 10;  // Initial retry delay in seconds
@@ -595,6 +621,9 @@ void Application::CheckNewVersion() {
     auto& board = Board::GetInstance();
     while (true) {
         auto display = board.GetDisplay();
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+        if (!aura::IsOnline() || attempts-- == 0) return false;
+#endif
         display->SetStatus(Lang::Strings::CHECKING_NEW_VERSION);
 
         auto check = ota_->CheckVersion();
@@ -602,7 +631,7 @@ void Application::CheckNewVersion() {
             retry_count++;
             if (retry_count >= MAX_RETRY) {
                 ESP_LOGE(TAG, "Too many retries, exit version check");
-                return;
+                return false;
             }
 
             const auto& err = check.error();
@@ -644,7 +673,7 @@ void Application::CheckNewVersion() {
 
         if (ota_->HasNewVersion()) {
             if (UpgradeFirmware(ota_->GetFirmwareUrl(), ota_->GetFirmwareVersion())) {
-                return;  // This line will never be reached after reboot
+                return false;  // This line will never be reached after reboot
             }
             // If upgrade failed, continue to normal operation
         }
@@ -665,6 +694,13 @@ void Application::CheckNewVersion() {
         // This will block the loop until the activation is done or timeout
         for (int i = 0; i < 10; ++i) {
             ESP_LOGI(TAG, "Activating... %d/%d", i + 1, 10);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            if (!aura::IsOnline()) return false;
+            if (!ota_->HasActivationChallenge()) {
+                vTaskDelay(pdMS_TO_TICKS(3000));
+                continue;
+            }
+#endif
             esp_err_t err = ota_->Activate();
             if (err == ESP_OK) {
                 break;
@@ -672,12 +708,16 @@ void Application::CheckNewVersion() {
                 vTaskDelay(pdMS_TO_TICKS(3000));
             } else {
                 vTaskDelay(pdMS_TO_TICKS(10000));
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+                break; // Refresh a rejected/expired challenge.
+#endif
             }
             if (GetDeviceState() == kDeviceStateIdle) {
                 break;
             }
         }
     }
+    return true;
 }
 
 void Application::InitializeProtocol() {
@@ -894,11 +934,24 @@ void Application::InitializeProtocol() {
             }
         } else if (strcmp(type->valuestring, "llm") == 0) {
             auto emotion = cJSON_GetObjectItem(root, "emotion");
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+            const auto ticket = living::expression.load();
+            const auto state = GetDeviceState();
+            const auto session = cJSON_GetObjectItem(root, "session_id");
+            if (!cJSON_IsString(emotion) || !emotion->valuestring || !protocol_ ||
+                local_ack_ || music::speaker_claimed ||
+                (state != kDeviceStateListening && state != kDeviceStateSpeaking) ||
+                (session && (!cJSON_IsString(session) || !session->valuestring ||
+                             !*session->valuestring || protocol_->session_id() != session->valuestring)))
+                return;
+            living::Apply(ticket, living::Lookup(emotion->valuestring));
+#else
             if (cJSON_IsString(emotion)) {
                 Schedule([display, emotion_str = std::string(emotion->valuestring)]() {
                     display->SetEmotion(emotion_str.c_str());
                 });
             }
+#endif
         } else if (strcmp(type->valuestring, "mcp") == 0) {
             auto payload = cJSON_GetObjectItem(root, "payload");
             if (cJSON_IsObject(payload)) {
@@ -963,8 +1016,7 @@ void Application::ShowActivationCode(const std::string& code, const std::string&
 
     // This sentence uses 9KB of SRAM, so we need to wait for it to finish
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    const auto instructions = !code.empty() && message.find(code) == std::string::npos
-                                  ? message + "\n\n" + code : message;
+    const auto instructions = code + "\n\nOpen the Xiaozhi console.\nAdd a device and enter this code.";
     Alert(Lang::Strings::ACTIVATION, instructions.c_str(), "link", Lang::Sounds::OGG_ACTIVATION);
 #else
     Alert(Lang::Strings::ACTIVATION, message.c_str(), "link", Lang::Sounds::OGG_ACTIVATION);
@@ -981,7 +1033,7 @@ void Application::ShowActivationCode(const std::string& code, const std::string&
 
 void Application::Alert(const char* status, const char* message, const char* emotion,
                         const std::string_view& sound) {
-    ESP_LOGW(TAG, "Alert [%s] %s: %s", emotion, status, message);
+    ESP_LOGW(TAG, "Alert [%s] %s", emotion, status);
     auto display = Board::GetInstance().GetDisplay();
     display->SetStatus(status);
     display->SetEmotion(emotion);

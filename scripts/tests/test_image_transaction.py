@@ -32,11 +32,11 @@ class TransactionTests(unittest.TestCase):
             route = cc[cc.index('namespace image_store {'):cc.index('esp_err_t Api(')]
             # Use the actual URI table, Host gate and binary POST dispatch. Stub only
             # unrelated JSON handlers and the ESP-IDF network/flash interfaces.
-            route = (cc[cc.index('int home_marker'):cc.index('std::string Header(')] +
+            route = (cc[cc.index('int ap_marker'):cc.index('std::string Header(')] +
                      cc[cc.index('bool PortalHost('):cc.index('namespace image_store {')] +
                      route + cc[cc.index('esp_err_t Api('):cc.index('        if (Header(r, "X-Aura-Request")')] +
                      '    } return ESP_FAIL; }\n' +
-                     cc[cc.index('esp_err_t Routes('):cc.index('bool ipv4(')])
+                     cc[cc.index('esp_err_t Routes('):cc.index('void Manage(')])
             harness = pathlib.Path(__file__).with_name('image_route.cc.in').read_text()
             source = pathlib.Path(tmp) / 'route.cc'
             source.write_text(harness.replace('// ROUTE', route))

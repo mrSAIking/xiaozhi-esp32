@@ -222,8 +222,7 @@ void WifiBoard::StartWifiConfigMode() {
     auto& wifi_manager = WifiManager::GetInstance();
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
-    aura::StopHome();
-    aura::Online(false);
+    aura::Network(false);
 #endif
     wifi_manager.StartConfigAp();
 
@@ -251,7 +250,7 @@ void WifiBoard::EnterWifiConfigMode() {
     if (!app.PrepareForWifiSettings()) return;
     GetDisplay()->ShowNotification("Opening Settings...", 900);
     esp_timer_stop(connect_timer_);
-    aura::StopHome();
+    aura::Network(false);
     WifiManager::GetInstance().StopStation();
     StartWifiConfigMode();
 #else

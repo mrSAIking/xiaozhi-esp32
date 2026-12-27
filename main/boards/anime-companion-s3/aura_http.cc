@@ -24,7 +24,7 @@
 #include "esp_wifi.h"
 #include "lwip/sockets.h"
 #include "mcp_tools.h"
-#include "mdns.h"
+
 #include "wifi_manager.h"
 #include "ssid_manager.h"
 
@@ -33,12 +33,7 @@ extern const uint8_t aura_html_end[] asm("_binary_aura_portal_html_gz_end");
 extern const uint8_t zones[] asm("_binary_aura_zones_json_gz_start");
 extern const uint8_t zones_end[] asm("_binary_aura_zones_json_gz_end");
 namespace {
-std::mutex server_mu;
-httpd_handle_t lan = nullptr;
-bool advertise = false;
-std::atomic<bool> desired{false};
-int home_marker, ap_marker;
-bool Home(httpd_req_t* r) { return r->user_ctx == &home_marker; }
+int ap_marker;
 std::string Header(httpd_req_t* r, const char* key) {
     size_t n = httpd_req_get_hdr_value_len(r, key);
     if (!n || n > 160)
@@ -49,9 +44,9 @@ std::string Header(httpd_req_t* r, const char* key) {
     v.resize(n);
     return v;
 }
-std::string Address(bool home) {
+std::string Address() {
     esp_netif_ip_info_t ip{};
-    auto net = esp_netif_get_handle_from_ifkey(home ? "WIFI_STA_DEF" : "WIFI_AP_DEF");
+    auto net = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
     char out[20]{};
     if (net && esp_netif_get_ip_info(net, &ip) == ESP_OK)
         esp_ip4addr_ntoa(&ip.ip, out, sizeof(out));
@@ -126,24 +121,22 @@ bool PortalHost(httpd_req_t* r) {
     auto host = Header(r, "Host");
     if (host.ends_with(":80"))
         host.resize(host.size() - 3);
-    return !host.empty() && (host == Address(false) || host == Address(true) || host == "project-aura.local");
+    return !host.empty() && host == Address();
 }
-// Explicit same-origin POSTs on the station or Settings AP server only.
+// Explicit same-origin POSTs on the Settings AP server only.
 namespace image_store {
 using namespace aura::strip_flash;
-bool Idle(bool home=true) {
+bool Idle() {
     auto& app=Application::GetInstance();
     auto& audio=app.GetAudioService();
     // Settings stops the station and WakeNet. Recheck the originating mode
     // before every receive, erase, read and write, including the commit.
     const auto state=app.GetDeviceState();
-    if (home ? (!desired.load() || state!=kDeviceStateIdle ||
-                (voice::Wake() && !audio.IsWakeWordRunning()))
-             : state!=kDeviceStateWifiConfiguring) return false;
+    if (state!=kDeviceStateWifiConfiguring) return false;
     if (music::active || app.IsListeningStartPending() || audio.IsAudioProcessorRunning() ||
         !audio.IsPlaybackIdle() || !audio.SpeakerDrained()) return false;
     auto timer=aura::timer::Status();
-    return (!home || timer.view==aura::timer::View::Ai) && timer.state!=aura::timer::Phase::Completed &&
+    return timer.state!=aura::timer::Phase::Completed &&
            !(timer.state==aura::timer::Phase::Running && timer.remaining<=10);
 }
 
@@ -151,7 +144,7 @@ struct Device {
     httpd_req_t* request;
     const esp_partition_t* part;
     int64_t deadline;
-    bool Ready() const { return esp_timer_get_time()<deadline && Idle(Home(request)); }
+    bool Ready() const { return esp_timer_get_time()<deadline && Idle(); }
     bool Read(uint32_t offset,uint32_t n,uint8_t* buf) {
         return n<=Sector && Allowed(offset,n) && Ready() &&
                esp_partition_read(part,offset,buf,n)==ESP_OK;
@@ -195,11 +188,9 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
         return ESP_FAIL; // don't consume a rejected or incomplete body as a second request
     };
     const auto origin=Header(r,"Origin");
-    const bool home=Home(r);
     auto host=Header(r,"Host");
     if(host.ends_with(":80")) host.resize(host.size()-3);
-    const bool local=home ? (host=="project-aura.local" || host==Address(true))
-                          : (r->user_ctx==&ap_marker && host==Address(false));
+    const bool local=r->user_ctx==&ap_marker && host==Address();
     if(!local || host.empty() || Header(r,"X-Aura-Request")!="1" ||
        origin!="http://"+host ||
        httpd_req_get_hdr_value_len(r,"Transfer-Encoding") ||
@@ -224,7 +215,7 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
     }
     aura::strip_probe::StorageLease lease;
     if(!lease.acquired) return reject("Close the displayed image or wait for the pending operation");
-    if(!Idle(home)) return reject("Wait for quiet Settings Mode or standby without music or an imminent alarm");
+    if(!Idle()) return reject("Wait for quiet Settings Mode without music or an imminent alarm");
     struct Busy {
         Busy(){ aura::strip_probe::storage_busy=true; }
         ~Busy(){ aura::strip_probe::storage_busy=false; }
@@ -251,9 +242,9 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
 } // namespace image_store
 
 esp_err_t Api(httpd_req_t* r) {
-    bool home = Home(r);
-    if (!PortalHost(r))
-        return Deny(r, "403 Forbidden", "Open the device IP or project-aura.local");
+    constexpr bool home=false;
+    if (r->user_ctx!=&ap_marker || !PortalHost(r))
+        return Deny(r, "403 Forbidden", "Open the Aura Settings hotspot dashboard");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     cJSON* page=nullptr;
     if (r->method == HTTP_POST) {
@@ -367,12 +358,12 @@ esp_err_t Api(httpd_req_t* r) {
     cJSON_free(raw);
     return e;
 }
-esp_err_t Routes(httpd_handle_t s, bool home) {
+esp_err_t Routes(httpd_handle_t s) {
     for (auto url : {"/", "/done.html", "/api/aura"}) {
         httpd_uri_t u{};
         u.uri = url;
         u.method = HTTP_GET;
-        u.user_ctx = home ? &home_marker : nullptr;
+        u.user_ctx = &ap_marker;
         u.handler = strcmp(url, "/api/aura") == 0 ? Api : Page;
         auto e = httpd_register_uri_handler(s, &u);
         if (e != ESP_OK)
@@ -399,28 +390,8 @@ esp_err_t Routes(httpd_handle_t s, bool home) {
     u.uri = "/api/aura";
     u.method = HTTP_POST;
     u.handler = Api;
-    u.user_ctx = home ? &home_marker : &ap_marker;
+    u.user_ctx = &ap_marker;
     return httpd_register_uri_handler(s, &u);
-}
-bool ipv4(const sockaddr_storage& s, uint32_t& addr){
-    if(s.ss_family==AF_INET){addr=reinterpret_cast<const sockaddr_in*>(&s)->sin_addr.s_addr;return true;}
-#if CONFIG_LWIP_IPV6
-    if(s.ss_family==AF_INET6){
-        auto& ip=reinterpret_cast<const sockaddr_in6*>(&s)->sin6_addr;
-        if(IN6_IS_ADDR_V4MAPPED(&ip)){memcpy(&addr,&ip.s6_addr[12],4);return true;}
-    }
-#endif
-    return false;
-}
-esp_err_t localSocket(httpd_handle_t,int fd){
-    sockaddr_storage peer{};socklen_t n=sizeof(peer);uint32_t remote;
-    if(getpeername(fd,reinterpret_cast<sockaddr*>(&peer),&n) || !ipv4(peer,remote))return ESP_FAIL;
-    for(auto key:{"WIFI_STA_DEF"}){
-        auto iface=esp_netif_get_handle_from_ifkey(key);esp_netif_ip_info_t ip{};
-        if(iface && esp_netif_get_ip_info(iface,&ip)==ESP_OK && ip.ip.addr && ip.netmask.addr &&
-           ((remote^ip.ip.addr)&ip.netmask.addr)==0)return ESP_OK;
-    }
-    return ESP_FAIL;
 }
 void Manage(void*) {
     for (;;) {
@@ -430,37 +401,6 @@ void Manage(void*) {
         // Reconcile missed events and retry downloads from this worker. APSTA
         // leases during setup are private to the provisioning connection test.
         music::Network(ready);
-        {
-            std::lock_guard lock(server_mu);
-            if (ready && desired.load() && !lan) {
-                httpd_config_t c = HTTPD_DEFAULT_CONFIG();
-                c.stack_size = 7168;
-                c.max_uri_handlers = 16;
-                c.open_fn=localSocket;
-                c.max_open_sockets = 3;
-                c.lru_purge_enable = true;
-                c.recv_wait_timeout = 4;
-                c.send_wait_timeout = 4;
-                if (httpd_start(&lan, &c) == ESP_OK) {
-                    if (Routes(lan, true) != ESP_OK) {
-                        httpd_stop(lan);
-                        lan = nullptr;
-                    } else if (mdns_init() == ESP_OK) {
-                        advertise = true;
-                        mdns_hostname_set("project-aura");
-                        mdns_instance_name_set("Project Aura");
-                        mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0);
-                    }
-                }
-            } else if ((!ready || !desired.load()) && lan) {
-                httpd_stop(lan);
-                lan = nullptr;
-                if (advertise) {
-                    mdns_free();
-                    advertise = false;
-                }
-            }
-        }
         vTaskDelay(pdMS_TO_TICKS(750));
     }
 }
@@ -468,12 +408,12 @@ void Manage(void*) {
 extern "C" bool aura_setup_host(httpd_req_t* r) {
     auto host = Header(r, "Host");
     if (host.ends_with(":80")) host.resize(host.size() - 3);
-    return !host.empty() && host == Address(false);
+    return !host.empty() && host == Address();
 }
 extern "C" bool aura_allow_portal_write(httpd_req_t* r) {
     return aura_setup_host(r) && Header(r,"X-Aura-Request")=="1";
 }
-extern "C" void aura_register_ap(httpd_handle_t s) { ESP_ERROR_CHECK(Routes(s, false)); }
+extern "C" void aura_register_ap(httpd_handle_t s) { ESP_ERROR_CHECK(Routes(s)); }
 extern "C" esp_err_t aura_ap_socket(httpd_handle_t, int fd) {
     sockaddr_storage ss{};
     socklen_t n = sizeof(ss);
@@ -498,23 +438,10 @@ extern "C" esp_err_t aura_ap_socket(httpd_handle_t, int fd) {
 namespace aura {
 void StartControl() {
     if (xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, nullptr) != pdPASS)
-        ESP_LOGE("AuraHTTP", "Boot: could not allocate local dashboard worker");
+        ESP_LOGE("AuraHTTP", "Boot: could not allocate music connectivity worker");
 }
 void Network(bool connected) {
-    desired = connected;
     Online(connected);
     if (!connected) music::Network(false);
-}
-void StopHome() {
-    desired = false;
-    std::lock_guard lock(server_mu);
-    if (lan) {
-        httpd_stop(lan);
-        lan = nullptr;
-    }
-    if (advertise) {
-        mdns_free();
-        advertise = false;
-    }
 }
 }  // namespace aura

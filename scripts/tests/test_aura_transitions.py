@@ -99,7 +99,7 @@ struct Application {
  void Schedule(std::function<void()> f){f();}
  bool PrepareForWifiSettings();
 };
-namespace aura {bool home=true;void StopHome(){home=false;}void Online(bool){}}
+namespace aura {bool home=true;void Network(bool connected){home=connected;}void Online(bool){}}
 struct SsidManager {std::vector<int> networks{1}; auto GetSsidList(){return networks;}
  static SsidManager& GetInstance(){static SsidManager m;return m;}};
 struct Settings {Settings(const char*){} std::string GetString(const char*){

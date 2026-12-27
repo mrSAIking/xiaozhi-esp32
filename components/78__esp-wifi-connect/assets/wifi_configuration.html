@@ -2002,7 +2002,7 @@ html.aura{--radius:16px;--radius-sm:9px;--accent:#9333ea;--accent-hover:#7850cc;
                 if(location.pathname==="/network"){
                     if (embedded) notify("saved",data.ip || "");
                     else document.getElementById("error").textContent =
-                        "Wi-Fi connected successfully. Aura is switching to your home network. Reconnect your phone or PC to your home Wi-Fi, then open project-aura.local." +
+                        "Wi-Fi connected successfully. Aura is switching to your home network. Reopen Settings Mode to manage Aura at 192.168.4.1." +
                         (data.ip ? " Router IP: "+data.ip : "");
                     return;
                 }
@@ -2017,7 +2017,7 @@ html.aura{--radius:16px;--radius-sm:9px;--accent:#9333ea;--accent-hover:#7850cc;
                 window.top.location.href = doneUrl.pathname + doneUrl.search;
             } catch (err) {
                 const detail = err.translationKey ? err.message :
-                    "Setup response unavailable. If the Aura hotspot disappeared, rejoin your home Wi-Fi and open project-aura.local. Otherwise retry here.";
+                    "Setup response unavailable. If the Aura hotspot disappeared, reopen Settings Mode at 192.168.4.1. Otherwise retry here.";
                 if (embedded) {
                     document.getElementById("error").textContent=detail;
                     notify("error",detail);

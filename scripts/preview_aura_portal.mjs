@@ -63,7 +63,7 @@ const server = createServer(async (req, res) => {
       assert.equal(req.headers["x-aura-request"], "1");
       if(req.headers["x-aura-image"]) {
         assert.equal(req.headers.origin,"http://"+req.headers.host);
-        assert.equal(req.headers.host,home?"project-aura.local":"192.168.4.1");
+        assert.equal(req.headers.host,"192.168.4.1");
         assert.equal(req.headers["content-type"],"application/octet-stream");
         const parts=[];
         for await(const part of req) parts.push(part);
@@ -167,7 +167,7 @@ const server = createServer(async (req, res) => {
     snapshot.tavily.key_saved=Boolean(tavilyToken);
     snapshot.weather_status=keyStatus(snapshot.enabled,weatherToken);
     snapshot.tavily.status=keyStatus(snapshot.tavily.enabled,tavilyToken);
-    res.end(JSON.stringify({ ...snapshot, home }));
+    res.end(JSON.stringify({ ...snapshot, home:false }));
     return;
   }
   if (route === "/submit") {
@@ -443,7 +443,7 @@ try {
   await dimensions(...modes[0]);
   await click("saverApply");
   await until("state.saver.active==='calendar' && $('saverActive').textContent.includes('Calendar Showcase')");
-  await openDashboard("project-aura.local");
+  await openDashboard("192.168.4.1");
   await evaluate("page('calendar')");
   await until("state.saver.active==='calendar' && $('calendarCaption').textContent.includes('Night Mode')");
   await evaluate("page('voice')");
@@ -532,7 +532,7 @@ try {
     if (joinResult==="success") {
       await until("$('feedback').textContent.includes('192.168.1.42')");
       await evaluate("refresh()");
-      assert.ok(await evaluate("$('feedback').textContent.includes('project-aura.local')"));
+      assert.ok(await evaluate("$('feedback').textContent.includes('192.168.4.1')"));
     } else {
       const expected=joinResult==="failure"?"Authentication failed":"response unavailable";
       await until("!$('legacy').contentDocument.querySelector('#button').disabled && $('feedback').textContent.includes("+JSON.stringify(expected)+")");
@@ -627,8 +627,8 @@ try {
   await until("!imageBusy && imageVersion==='0000000000000000'");
   home=true;
   snapshot.ip="192.168.1.42";
-  await openDashboard("project-aura.local");
-  await until("state.home && state.zone==='Asia/Kolkata' && $('saverKind').value==='image'");
+  await openDashboard("192.168.4.1");
+  await until("!state.home && state.zone==='Asia/Kolkata' && $('saverKind').value==='image'");
   await evaluate("page('calendar'); $('saverKind').value='image'; $('saverKind').onchange()");
   await until("imageVersion==='0000000000000000' && !imageBusy");
   for(const n of [307199,307200]){
@@ -643,10 +643,11 @@ try {
   await until("$('imageStatus').textContent.includes('read-back error')");
   await click("imageCheck");
   await until("!imageBusy && imageVersion==='0000000000000002'");
-  await click("saverApply");
-  await until("state.saver.active==='image' && $('saverActive').textContent.includes('Custom Image')");
+  assert.equal(await evaluate("$('saverApply').disabled"),true);
+  await click("saverSave");
+  await until("state.custom && !writing");
   snapshot.saver.active="ai";
-  await openDashboard("project-aura.local");
+  await openDashboard("192.168.4.1");
   await evaluate("page('calendar')");
   await until("state.saver.active==='ai' && $('saverKind').value==='image'");
   await click("imageCheck");
@@ -670,8 +671,9 @@ try {
     await dimensions(device,width,height);
     await screenshot(device+"-catalog-connected",width,height);
   }
-  for (const host of ["project-aura.local","192.168.4.1"]) {
-    home=host==="project-aura.local";
+  for (const online of [true,false]) {
+    const host="192.168.4.1";
+    home=online;
     snapshot.station_connected=home;
     await openDashboard(host);
     for (const config of [
@@ -736,12 +738,12 @@ try {
   }
   const promptsAfter=await passwordPromptEvents();
   assert.deepEqual(promptsAfter,promptsBefore,"Browser recorded a password manager UI event during API settings");
-  console.log("Native browser typing, eye controls, confirmed clearing, and password-manager UI event counters passed on both addresses.");
+  console.log("Native browser typing, eye controls, confirmed clearing, and password-manager UI event counters passed on the Settings AP.");
   home=true;
   snapshot.station_connected=true;
-  await openDashboard("project-aura.local");
+  await openDashboard("192.168.4.1");
   await evaluate("page('advanced')");
-  assert.equal(await evaluate("$('deviceSettingsFrame').hidden && $('settingsMode').hidden && !document.getElementById('pairBox')"),true);
+  assert.equal(await evaluate("!$('deviceSettingsFrame').hidden && !$('settingsMode').hidden && !document.getElementById('pairBox')"),true);
   const converter=await readFile("scripts/aura-image-converter.html","utf8");
   const exercise=async function(){
     const canvas=document.createElement("canvas");
@@ -769,7 +771,7 @@ try {
   for(let i=0;i<6;i++)assert.deepEqual(checks[i],[307200,0,i%2?248:0,0,248]);
   console.log("Custom Image storage controls, progress, failure handling and offline converter passed.");
   assert.deepEqual(uncaught,[]);
-  console.log("Desktop and mobile dashboard, both local addresses, provisioning transitions, service settings, and dropped/slow connection recovery passed.");
+  console.log("Desktop and mobile dashboard, Settings AP with simulated service states, provisioning transitions, service settings, and dropped/slow connection recovery passed.");
 
 } finally {
   child.kill();

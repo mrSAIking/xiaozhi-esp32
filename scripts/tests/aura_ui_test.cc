@@ -3,6 +3,10 @@
 #include "aura_ui.h"
 #include <cassert>
 int main() {
+    assert(aura::Dialogue(u8"Hi \U0001f469\U0001f3ff\u200d\U0001f680 world \u2764\ufe0f!")=="Hi world!");
+    assert(aura::Dialogue(u8"1\ufe0f\u20e3\U0001f1ee\U0001f1f3").empty());
+    assert(aura::Dialogue(u8"42 # * \u4e2d\U00020000 \u0915\u094d\u200d\u0937")==u8"42 # * \u4e2d\U00020000 \u0915\u094d\u200d\u0937");
+    assert(aura::Dialogue("a\xf0\x80")==u8"a\ufffd");
     aura::Captions c;
     auto width = [](const char*, size_t bytes) { return int(bytes * 9); };
     aura::Light light;

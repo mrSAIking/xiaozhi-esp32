@@ -1,4 +1,5 @@
 #pragma once
+#include "dialogue.h"
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -138,14 +139,16 @@ public:
     }
     void Sentence(uint32_t start, const char* value) {
         if (ended_ || local_) Clear();
+        if (!value) return;
         Seal(start);
         if (cues_.size() >= 32 || bytes_ >= 8192) return;
         size_t n = std::min(strlen(value), 8192 - bytes_);
         while (n && (uint8_t(value[n]) & 0xc0) == 0x80) --n;
-        std::string s(value,n);
+        auto s = Dialogue({value,n});
+        if (s.size() > 8192 - bytes_) return;
         unsigned units = Units(s);
         if (!units) return;
-        bytes_ += n;
+        bytes_ += s.size();
         cues_.push_back({start,0,std::move(s),units});
     }
     void Submit(bool answer, const char* value, int64_t now) {
@@ -153,7 +156,7 @@ public:
         if (!value || !*value) return;
         size_t n = std::min<size_t>(strlen(value),1024);
         while (n && (uint8_t(value[n]) & 0xc0)==0x80) --n;
-        text.assign(value,n);
+        text = Dialogue({value,n});
         shown_ = now;
         local_ = assistant = answer;
     }

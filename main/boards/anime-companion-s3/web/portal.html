@@ -132,7 +132,7 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 </section>
 <section id="appearance" hidden><div class="gallery"><button id="aura" class="look" aria-pressed="false"><span class="art "><img src="/aura-purple.webp" alt="" loading="lazy"></span><span class="lookName">Aura</span></button><button id="auron" class="look" aria-pressed="false"><span class="art "><img src="/aura-auron.webp" alt="" loading="lazy"></span><span class="lookName">Auron</span></button><button id="orb" class="look" aria-pressed="false"><span class="art orbArt"><img src="/aura-orb.webp" alt="" loading="lazy"></span><span class="lookName">Aura Orb</span></button></div></section>
 <section id="animation" hidden>
-  <label class="box" id="livingControl"><input type="checkbox" class="switch" id="livingRig"> Living Avatar · Aura half-body (this session)</label>
+  <label class="box" id="livingControl"><input type="checkbox" class="switch" id="livingRig"> Living Avatar · Aura / Auron (this session)</label>
   <div id="characterMotion"><div class="motionGrid"><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><h2>Breathing</h2><input type="checkbox" class="switch" id="breath_on" aria-label="Enable breathing"></header><label for="breath_ds">Cycle duration <output id="breath_dsOut"></output></label><input type="range" min="20" max="80" id="breath_ds"><small>Chest and shoulders</small><label for="breath_pct">Intensity <output id="breath_pctOut"></output></label><input type="range" min="0" max="100" id="breath_pct"></article><article class="box"><header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l4-3 4 4 2-4 2 2 3-1 2 2-5 6-6-1-4-4"/></svg><h2>Arm swing</h2><input type="checkbox" class="switch" id="hand_on" aria-label="Enable hand swing"></header><label for="hand_ds">Cycle duration <output id="hand_dsOut"></output></label><input type="range" min="20" max="100" id="hand_ds"><small>Arms, sleeves and hands</small><label for="hand_pct">Intensity <output id="hand_pctOut"></output></label><input type="range" min="0" max="100" id="hand_pct"></article><article class="box">
           <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7c5-6 11 3 16-3M4 13c5-6 11 3 16-3M4 19c5-6 11 3 16-3"/></svg><h2>Hair sway</h2><input id="hair_on" type="checkbox" class="switch" aria-label="Enable hair swing"></header>
           <label for="hair_ds">Cycle duration <output id="hair_dsOut"></output></label><input type="range" min="20" max="120" id="hair_ds"><small>Long hair and tips</small>
@@ -179,7 +179,6 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 
 <section id="wifi" hidden>
   <article class="box"><h2>Current Wi-Fi connection</h2><dl><div><dt>Home Wi-Fi</dt><dd id="wifiCurrent">—</dd></div><div><dt>Signal</dt><dd id="wifiSignal">—</dd></div><div><dt>Dashboard address</dt><dd id="wifiIP">—</dd></div></dl></article>
-  <div id="wifiHome" class="box" hidden><h2>Saved networks</h2><ul id="savedNetworks"></ul><p>Press the device’s Settings button and join its temporary hotspot to scan nearby networks or change Wi-Fi settings.</p></div>
 </section>
 
 <section id="webSearch" class="box" hidden><h2>Tavily</h2>
@@ -324,7 +323,6 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <div class="actions"><button class="btn primary" id="applyControls">Save display preferences</button></div></article>
   <article class="box" id="deviceSettings">
     <h2 class="sectionTitle">Device Settings</h2>
-    <p id="advancedHome" hidden>Press the Settings button and join Aura’s temporary hotspot to edit OTA, Sleep Mode, and language.</p>
     <iframe id="deviceSettingsFrame" title="Device settings" hidden></iframe>
   </article>
   <article class="box" id="settingsMode" hidden>
@@ -1097,7 +1095,7 @@ $("livingRig").onchange=async()=>{
 function render(s) {
   const visualChanged=state?.character!==s.character;
   state=s;
-  $("livingControl").hidden=s.character!=="aura";
+  $("livingControl").hidden=s.character==="orb";
   $("livingRig").checked=!!s.living;
   const isOrb=s.character==="orb";
   const visual=Object.hasOwn(names,s.character)?s.character:"aura";
@@ -1120,12 +1118,7 @@ function render(s) {
   $("wifiCurrent").textContent=s.station_connected?s.ssid||wifiState:wifiState;
   $("wifiSignal").textContent=s.station_connected&&Number.isFinite(s.rssi)&&s.rssi<0
     ?(s.rssi>=-60?"Strong":s.rssi>=-75?"Fair":"Weak")+" · "+s.rssi+" dBm":"—";
-  const saved=(s.saved_networks||[]).map(name=>{const li=document.createElement("li");li.textContent=name;return li;});
-  $("savedNetworks").replaceChildren(...saved);
-  if(!saved.length) $("savedNetworks").textContent="No saved networks reported";
-  $("wifiHome").hidden=s.home===false;
-  $("settingsMode").hidden=s.home || (!s.station_connected && !saved.length);
-  $("advancedHome").hidden=!s.home;
+  $("settingsMode").hidden=!s.station_connected && !s.saved_networks?.length;
   showFrame();
   if(s.voice) {
     $("voicePhrase").textContent=$("wakeCard").textContent=s.voice.phrase||"—";
@@ -1256,7 +1249,7 @@ async function leave() {
   try {
     await request("/exit",{method:"POST",headers:{"X-Aura-Request":"1"}});
     provisioning="saved";
-    message("Settings saved. Rejoin your home Wi-Fi and open project-aura.local.");
+    message("Settings saved. Rejoin your home Wi-Fi. For changes, reopen Settings Mode at 192.168.4.1.");
   } catch (error) {
     message(error.message,true);
   }
@@ -1271,7 +1264,7 @@ async function leave() {
         } else if(stage==="saved"){
           provisioning=stage;
 
-          message("Wi-Fi connected successfully. Aura is switching to your home network. Reconnect your phone or PC to your home Wi-Fi, then open project-aura.local." +
+          message("Wi-Fi connected successfully. Aura is switching to your home network. Reopen Settings Mode to manage Aura at 192.168.4.1." +
             (e.data.detail ? " Router IP: "+e.data.detail : ""));
         } else if(stage==="error"){
           provisioning="";

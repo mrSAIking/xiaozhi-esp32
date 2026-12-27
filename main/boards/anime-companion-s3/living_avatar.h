@@ -1,6 +1,7 @@
 #pragma once
 #include "avatar_math.h"
 #include "purple_motion.h"
+#include "living_emotion.h"
 #include <atomic>
 #include <cstring>
 
@@ -8,8 +9,17 @@ namespace living {
 using avatar::Rect;
 // Session-only switch. No NVS or partition changes.
 inline std::atomic<bool> enabled{true};
-constexpr Rect Head{48,0,192,160}, Face{104,80,112,72};
-constexpr Rect Locks{72,160,176,120};
+struct Layout {
+    Rect head,face,body;
+    int eyes,lip;
+    float scale;
+};
+constexpr Layout layouts[] = {
+    {{104,0,112,72},{128,24,64,48},{112,72,96,80},44,57,.46f},
+    {{48,0,192,160},{104,80,112,72},{72,160,176,120},100,130,1.f},
+    {{120,0,80,72},{128,24,64,48},{96,72,128,80},44,56,.50f},
+    {{88,0,144,136},{112,56,96,80},{64,136,192,120},84,112,.84f}
+};
 constexpr int Pitch=320;
 inline float Ease(float t) {
     t=std::clamp(t,0.f,1.f);
@@ -35,26 +45,44 @@ struct Spring {
     }
 };
 struct Pose {
-    float tilt=0,smile=0,lift=0,left=0,right=0;
+    int mode=3;
+    float tilt=0,lift=0,left=0,right=0,nod=0,sway=0;
+    float smile=0,sad=0,anger=0,surprise=0;
     int blink=0,mouth=0;
+    const Layout& Geometry() const { return layouts[mode-2]; }
 };
 struct Offset { int x,y; };
-// Inverse skinning. The neck and the borders of each region have zero weight.
+inline float Edge(Rect r,int x,int y) {
+    return Ease(std::min({x-r.x,r.x+r.w-x,y-r.y,r.y+r.h-y})/12.f);
+}
+// Inverse skinning. Every independently published mesh has fixed borders.
 inline Offset Vertex(const Pose& p,int x,int y) {
+    const auto& g=p.Geometry();
+    const float s=g.scale,side=std::abs(x-160),neck=g.body.y;
     float dx=0,dy=0;
-    if(y<160) {
-        const float w=Ease(y/10.f)*Ease((160-y)/28.f)*Ease((x-48)/16.f)*Ease((240-x)/16.f);
-        dx=(y-144)*p.tilt*w;
-        dy=(159-x)*p.tilt*w;
-        // Raise lip corners and cheeks without changing the speech viseme.
-        const float side=std::abs(x-160);
-        dy+=p.smile*(2.6f*Mask(side,8,8)*Mask(y,128,12)+
-                     .85f*Mask(side,24,18)*Mask(y,112,14));
-        dx-=p.smile*(x-160)*.08f*Mask(side,8,10)*Mask(y,128,14);
+    if(y<neck) {
+        const float w=Edge(g.head,x,y)*Ease((neck-y)/(24*s));
+        dx=(y-neck+16*s)*p.tilt*w;
+        dy=((159-x)*p.tilt+p.nod*s)*w;
+        if(p.mode>=4) { // Short fringe, anchored above the eyes.
+            dx+=w*Mask(y,g.eyes-26*s,24*s)*Mask(side,34*s,30*s)*(x<160?p.left:p.right)*.55f;
+        }
+        const float face=Edge(g.face,x,y)*s;
+        if(face>0) {
+            float corner=Mask(side,10*s,10*s+2)*Mask(y,g.lip,14*s+2);
+            float brow=Mask(y,g.eyes-12*s,12*s+2)*Mask(side,20*s,20*s);
+            float inner=std::clamp((22*s-side)/(10*s),-1.f,1.f);
+            dy+=face*((p.smile*2.6f-p.sad*2.2f)*corner+
+                      (p.sad*inner*2.3f-p.anger*inner*2.8f+2*p.surprise)*brow+
+                      p.smile*Mask(side,24*s,16*s)*Mask(y,g.eyes+12*s,14*s));
+            dy-=face*p.surprise*(y-g.eyes)*.28f*Mask(y,g.eyes,14*s)*Mask(side,21*s,18*s);
+            dx-=face*p.smile*(x-160)*.08f*corner;
+        }
     } else {
-        const float along=Ease((y-160)/80.f)*Ease((280-y)/40.f);
-        dx=along*(p.left*Mask(x,112,40)+p.right*Mask(x,208,40));
-        dy=p.lift*Mask(x,160,64)*Mask(y,216,56);
+        float w=Edge(g.body,x,y)*Mask(y,neck+g.body.h*.52f,g.body.h*.52f);
+        dx=w*p.sway;
+        if(p.mode<4) dx+=w*(p.left*Mask(x,160-48*s,40*s)+p.right*Mask(x,160+48*s,40*s));
+        dy=p.lift*w*Mask(x,160,g.body.w*.5f);
     }
     return {int(std::round(dx*256)),int(std::round(dy*256))};
 }
@@ -76,8 +104,12 @@ struct Layers {
                        base[(mode.eye_offsets[a+1]-mode.base)/2+i],p.blink-32*a);
         }
         const auto& m=mode.mouth;
-        if(p.mouth && unsigned(x-m.x)<unsigned(m.w) && unsigned(y-m.y)<unsigned(m.h))
-            return base[(mode.mouth_offsets[p.mouth]-mode.base)/2+(y-m.y)*m.w+x-m.x];
+        if(unsigned(x-m.x)<unsigned(m.w) && unsigned(y-m.y)<unsigned(m.h)) {
+            const auto index=(y-m.y)*m.w+x-m.x;
+            if(p.mouth) return base[(mode.mouth_offsets[p.mouth]-mode.base)/2+index];
+            if(p.surprise>0) return Mix(base[y*Pitch+x],
+                base[(mode.mouth_offsets[1]-mode.base)/2+index],int(p.surprise*32));
+        }
         return base[y*Pitch+x];
     }
     uint16_t Sample(int u,int v,const Pose& p) const {
@@ -138,10 +170,10 @@ struct Rig {
     Spring locks[2]{};
     int64_t last=0,next=0;
     float clock=0,hair_phase=0,breath_phase=0;
-    unsigned turn=0,body=0;
+    unsigned turn=0;
     bool active=false;
     // One region per presentation. Visemes and eyelids preempt idle motion.
-    Rect Advance(int64_t ms,int blink,int mouth,bool busy,const avatar::PurpleSettings& settings) {
+    Rect Advance(int64_t ms,int blink,int mouth,bool busy,const avatar::PurpleSettings& settings,Mood mood) {
         constexpr float tau=6.2831853f;
         float dt=last ? std::clamp((ms-last)*.001f,0.f,.12f) : 0;
         last=ms;
@@ -154,21 +186,35 @@ struct Rig {
         }
         const bool changed=blink!=pose.blink || mouth!=pose.mouth;
         pose.blink=blink;pose.mouth=mouth;
-        if(changed || blink || busy) return changed ? Face : Rect{};
-        // Hold between gestures so a blink or emotion does not require a head redraw.
-        float smile=Ease((clock-2)/1.2f)*Ease((6-clock)/1.4f);
-        if(smile!=pose.smile && turn++%4!=3) {pose.smile=smile;return Face;}
+        const auto& g=pose.Geometry();
+        bool moving=false;
+        auto blend=[&](float& value,Mood target) {
+            const float old=value,goal=mood==target ? 1.f : 0.f;
+            value+=(goal-value)*std::min(1.f,dt*8);
+            if(std::abs(goal-value)<.015f) value=goal;
+            moving|=old!=value;
+        };
+        blend(pose.smile,Mood::Happy);
+        blend(pose.sad,Mood::Sad);
+        blend(pose.anger,Mood::Angry);
+        blend(pose.surprise,Mood::Surprised);
+        if(changed || moving || blink) return changed || moving ? g.face : Rect{};
+        if(busy && mood==Mood::Neutral && pose.nod==0) return {};
         float tilt=.021f*(Ease((clock-7)/1.65f)*Ease((11-clock)/1.65f)
                           -Ease((clock-11)/1.8f)*Ease((15.8f-clock)/1.8f));
-        if(tilt!=pose.tilt && turn++%3!=2) {pose.tilt=tilt;return Head;}
-        // Alternate small bounded windows rather than moving all of the torso at once.
-        if(body++%2) {
-            pose.left=locks[0].x;pose.right=locks[1].x;
-            return Locks;
+        float nod=pose.sad*1.6f-pose.surprise*1.3f+pose.anger*.8f-pose.smile*.7f;
+        if(busy && nod==pose.nod && pose.sway==nod*.22f) return {};
+        if((tilt!=pose.tilt || nod!=pose.nod || pose.mode>=4) && turn++%2==0) {
+            pose.tilt=tilt;
+            pose.nod+=std::clamp(nod-pose.nod,-.35f,.35f);
+            if(pose.mode>=4) {pose.left=locks[0].x;pose.right=locks[1].x;}
+            return g.head;
         }
+        if(pose.mode<4) {pose.left=locks[0].x*g.scale;pose.right=locks[1].x*g.scale;}
         float phase=breath_phase<.42f ? breath_phase/.42f : (1-breath_phase)/.58f;
-        pose.lift=settings.breath.on ? Ease(phase)*settings.breath.intensity*.042f : 0;
-        return {96,160,128,112};
+        pose.lift=settings.breath.on ? Ease(phase)*settings.breath.intensity*.042f*g.scale : 0;
+        pose.sway=(busy ? 0.f : pose.lift*.24f*std::sin(tau*breath_phase))+pose.nod*.22f;
+        return g.body;
     }
 };
 } // namespace living

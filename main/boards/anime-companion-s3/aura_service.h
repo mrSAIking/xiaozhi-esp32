@@ -8,7 +8,7 @@ bool IsOnline();
 void Network(bool connected);
 void StartControl();
 void Online(bool connected);
-void StopHome();
+
 cJSON* Snapshot(bool home);
 cJSON* Clock();
 bool ReadCalendarTime(calendar::DateTime& date);

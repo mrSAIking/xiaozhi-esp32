@@ -163,7 +163,7 @@ void AvatarDisplay::SetTheme(Theme* theme) {
 
 void AvatarDisplay::SetStatus(const char* status) {
     DisplayLockGuard lock(this);
-    if (recovery_ && status && std::strcmp(status, Lang::Strings::CHECKING_NEW_VERSION) == 0)
+    if ((recovery_ || activation_prompt_) && status && std::strcmp(status, Lang::Strings::CHECKING_NEW_VERSION) == 0)
         return;  // Keep the previous server error visible while the retry is in progress.
     recovery_ = status && std::strcmp(status, Lang::Strings::ERROR) == 0;
     activation_prompt_ = status && std::strcmp(status, Lang::Strings::ACTIVATION) == 0;
@@ -872,7 +872,7 @@ void AvatarDisplay::Tick() {
             if (state == kDeviceStateStarting)
                 SystemMessage("Wi-Fi still connecting", "Aura is retrying. Press BOOT to open Settings.");
             else
-                SystemMessage("Xiaozhi still connecting", "Aura is retrying. The local dashboard is available.");
+                SystemMessage("Xiaozhi still connecting", "Aura is retrying. Use GPIO18 for Settings.");
         } else if (lv_screen_active() != setup_screen_) {
             lv_screen_load(setup_screen_);
         }
@@ -1001,7 +1001,7 @@ void AvatarDisplay::Tick() {
         lv_screen_load(avatar_screen_);
         ESP_LOGI("Avatar", "Character screen active: mode %d", current_mode_);
     }
-    const bool experiment = current_mode_ == avatar::kAuraFull + 1 &&
+    const bool experiment = current_mode_ >= avatar::kAuraFull && current_mode_ <= avatar::kAuronFull + 1 &&
                             purple_back_ && living::enabled.load();
     if (experiment != living_.active && !purple_published_) {
         // Single reset on a manual renderer change. Neither engine inherits the
@@ -1062,14 +1062,16 @@ void AvatarDisplay::LivingTick(int64_t us, bool busy, int mouth) {
     avatar::PurpleSettings settings;
     {
         std::lock_guard lock(purple_motion_mutex_);
-        settings=purple_settings_[0];
+        settings=purple_settings_[(current_mode_-avatar::kAuraFull)/2];
     }
-    const auto box=living_.Advance(ms,blink,mouth,busy,settings);
+    living_.pose.mode=current_mode_;
+    const auto& layout=living_.pose.Geometry();
+    const auto box=living_.Advance(ms,blink,mouth,busy,settings,living::Current());
     // 25 Hz deadlines for the face. Skip missed slots instead of replaying a backlog.
-    const int period=(box.y==living::Face.y || busy) ? 40 : 60;
+    const int period=(box.y==layout.face.y || busy) ? 40 : 60;
     living_.next=std::max(ms+10,living_.next+period);
     if (!box.w) return;
-    static_assert(avatar::PurpleBackPixels(3)>=living::Head.w*living::Head.h);
+    static_assert(avatar::PurpleBackPixels(3)>=192*160);
     const living::Layers layers{Pixels(mode.base),mode};
     living::Draw(layers,living_.pose,box,purple_back_);
     const int changed=living::Publish(box,purple_back_,frame_,
@@ -1079,7 +1081,7 @@ void AvatarDisplay::LivingTick(int64_t us, bool busy, int mouth) {
     const auto done=esp_timer_get_time();
     perf.cpu+=done-started;
     if(changed) {
-        perf.facial=box.y==living::Face.y;
+        perf.facial=box.y==layout.face.y;
         purple_pose_pixels_=changed;
         purple_published_=done;
     }

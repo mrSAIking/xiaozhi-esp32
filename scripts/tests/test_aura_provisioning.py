@@ -136,7 +136,7 @@ struct WifiStation {
  std::function<void(std::string)> on_connected_;
  static void IpEventHandler(void*,int,int32_t,void*);
 };
-namespace Lang::Strings {const char* VERSION="Version",*STANDBY="Standby";}
+namespace Lang::Strings {const char* ERROR="Error",*VERSION="Version",*STANDBY="Standby";}
 namespace Lang::Sounds {int OGG_SUCCESS=1;}
 namespace SystemInfo {void PrintHeapStats(){}}
 namespace aura {
@@ -195,6 +195,9 @@ int main(){
  fail_activation_task=false;aura::online=false;app.clock_ticks_=10;
  app.PollActivationRetry();assert(app.activations==0);
  aura::online=true;app.PollActivationRetry();
+ app.ota_.reset();app.state=kDeviceStateActivating;app.HandleActivationDoneEvent();
+ assert(app.activation_retry_tick_>app.clock_ticks_ && app.state==kDeviceStateActivating);
+ app.ota_=std::make_unique<Ota>();app.HandleActivationDoneEvent();
  assert(station.was_connected_ && app.activations==1 && app.state==kDeviceStateIdle);
  assert(app.audio_service_.wake && !app.audio_service_.mic && Board::GetInstance().status=="Standby");
 }
