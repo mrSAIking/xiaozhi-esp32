@@ -144,7 +144,7 @@ int main() {
     cJSON_AddStringToObject(settings,"url",url);
     assert(!music::Command(settings));
     cJSON_Delete(settings);
-    check(false,"Awaiting",0);
+    check(false,"Awaiting",1);  // Unchanged URL retains the first catalog offline.
     assert(!next_task);
     music::Network(true);
     runWorker();
@@ -198,5 +198,31 @@ int main() {
     runWorker();
     app.scheduled();
     assert(app.listens==49);
+    // A same-source refresh failure must preserve the verified catalog.
+    const auto before=requests;
+    assert(!music::configure(true,url) && !next_task);
+    check(true,"Verified",23);
+    fail_tls=true;
+    music::Network(false);
+    music::Network(true);
+    music::Network(true);
+    runWorker();
+    check(true,"Cannot connect to library",23);
+    assert(requests==before+1);
+    music::Network(true);
+    assert(!next_task);
+    fail_tls=false;
+    mock_us+=6000000;
+    music::Network(true);
+    runWorker();
+    check(true,"Verified",23);
+    music::Network(false);
+    assert(!music::configure(true,"https://raw.githubusercontent.com/example/music/main/list.json"));
+    check(false,"Awaiting",0);
+    assert(!next_task);
+    assert(!music::configure(true,url));
+    music::Network(true);
+    runWorker();
+    check(true,"Verified",23);
     std::puts("Verified 23 tracks by title and ID, Zoro stem, interrupted stream and reconnection");
 }

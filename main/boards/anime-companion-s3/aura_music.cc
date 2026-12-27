@@ -69,14 +69,17 @@ bool startRefreshLocked() {
 void queueRefreshLocked() {
     refresh = enabled && network;
     refresh_due = 0;
-    failures = 0;
-    if (refresh)
+    if (refresh) {
+        failures = 0;
         library = "Refresh queued";
+    }
 }
 const char* configure(bool on, const std::string& path) {
     if ((on || !path.empty()) && (root(path).empty() || !path.ends_with(".json")))
         return "Use a raw.githubusercontent.com JSON manifest URL";
     std::lock_guard lock(mu);
+    if (enabled == on && url == path)
+        return nullptr;  // Re-saving the same source must not discard its verified songs.
     nvs_handle_t h;
     if (nvs_open("aura_music", NVS_READWRITE, &h) != ESP_OK)
         return "Cannot open music settings";
@@ -92,6 +95,7 @@ const char* configure(bool on, const std::string& path) {
     ++catalog_revision;
     enabled = on;
     url = path;
+    failures = 0;
     songs.clear();
     synced = 0;
     cancel_manifest = true;
@@ -288,6 +292,7 @@ cJSON* Status() {
     cJSON_AddBoolToObject(j, "enabled", enabled);
     cJSON_AddBoolToObject(j, "station_ready", network);
     cJSON_AddBoolToObject(j, "fetching", fetching);
+    cJSON_AddBoolToObject(j, "refresh_failed", enabled && failures != 0);
     cJSON_AddBoolToObject(j, "verified", enabled && network && library == "Verified");
     cJSON_AddBoolToObject(j, "retry_pending", refresh && refresh_due != 0);
     cJSON_AddBoolToObject(j, "active", active.load());
@@ -324,7 +329,7 @@ const char* Command(const cJSON* j) {
     }
     if (a == "music_play")
         return play(stringField(j, "song"));
-    if (a == "music_refresh" || a == "music_test") {
+    if (a == "music_refresh") {
         std::lock_guard lock(mu);
         if (!enabled || !network)
             return "Enable music and connect to home Wi-Fi";

@@ -11,8 +11,14 @@ BOARD = ROOT / 'main/boards/anime-companion-s3'
 class StripProbe(unittest.TestCase):
     def test_ownership(self):
         html = (BOARD / 'web/portal.html').read_text(encoding='utf8')
-        for action in ('strip_start', 'strip_exit'):
-            self.assertTrue(action in html, action)
+        http = (BOARD / 'aura_http.cc').read_text()
+        for action in ('strip_start', 'strip_exit', 'strip_flash', 'saver_show'):
+            self.assertNotIn(action, html)
+            self.assertNotIn('"'+action+'"', http)
+        for control in ('saverApply','imageCheck','saverSave','imageUpload','musicRefresh','saverKind','stripStart'):
+            self.assertNotIn(f'"{control}"', html)
+        self.assertIn('id="modeCalendar"',html)
+        self.assertIn('id="modeImage"',html)
         cc = (BOARD / 'avatar_display.cc').read_text()
         tick = cc[cc.index('void AvatarDisplay::Tick()'):]
         self.assertIn('probe::requested', tick)

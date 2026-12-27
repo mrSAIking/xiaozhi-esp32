@@ -39,9 +39,9 @@ const snapshot = {
   tavily:{enabled:true,key_saved:false,status:"API key required",last_success:0},station_connected:false,
   weather_status: "Disabled",
 };
-let imageVersion=0;
+let imageVersion=0, uploads=0;
 let home = false, persisted={aura:{...auraDefaults},auron:{...auronDefaults}}, saves=0;
-let joinResult="failure", submissions=0, delayed=false, cityResponse=200, catalogOK=true;
+let joinResult="failure", submissions=0, delayed=false, cityResponse=200;
 let exitCalls=0, rejectAdvanced=true;
 const deviceSettings={group0:false,group1:false};
 let tavilyToken="", weatherToken="";
@@ -69,6 +69,7 @@ const server = createServer(async (req, res) => {
         for await(const part of req) parts.push(part);
         const op=req.headers["x-aura-image"];
         if(op==="upload"){
+          ++uploads;
           assert.equal(Buffer.concat(parts).length,307200);
           assert.equal(req.headers["x-aura-crc32"],"82ecc096");
           assert.equal(req.headers["x-aura-generation"],String(imageVersion).padStart(16,"0"));
@@ -84,14 +85,8 @@ const server = createServer(async (req, res) => {
       for await (const part of req) raw += part;
       const p = JSON.parse(raw);
       if(p.action.startsWith("music_")){
-        assert.ok(["music_save","music_refresh"].includes(p.action));
-        if(p.action==="music_save"){
-          Object.assign(snapshot.music,{enabled:p.enabled,url:p.url,verified:false,library:"Refresh queued"});
-        } else {
-          assert.equal(snapshot.music.station_ready,true);
-          snapshot.music.verified=catalogOK;
-          snapshot.music.library=catalogOK?"Verified":"Invalid catalog or song path";
-        }
+        assert.equal(p.action,"music_save");
+        Object.assign(snapshot.music,{enabled:p.enabled,url:p.url,verified:false,library:"Refresh queued"});
       }
       if (p.action === "appearance" || p.action==="volume") Object.assign(snapshot,p);
 
@@ -103,11 +98,6 @@ const server = createServer(async (req, res) => {
         assert.equal(typeof p.enabled,"boolean");
         snapshot.saver.enabled=p.enabled;
         if(!p.enabled)snapshot.saver.active="ai";
-      }
-      if(p.action==="saver_show"){
-        assert.equal(snapshot.saver.enabled,true);
-        snapshot.saver.active=snapshot.custom?"image":"calendar";
-        snapshot.calendar.showing=!snapshot.custom;
       }
       if (p.action === "calendar") {
         const {enabled,sync,night,h24}=p;
@@ -208,8 +198,8 @@ const server = createServer(async (req, res) => {
     return;
   }
   const files = {
-    "/": [web + "portal.html", "text/html"],
-    "/done.html": [web + "portal.html", "text/html"],
+    "/": [web + "aura_portal.html.gz", "text/html"],
+    "/done.html": [web + "aura_portal.html.gz", "text/html"],
     "/project-aura-logo.png": [web + "project-aura-logo.png", "image/png"],
     "/aura-auron.webp": [web + "aura_auron.webp", "image/webp"],
     "/aura-purple.webp": [web + "aura_purple.webp", "image/webp"],
@@ -222,7 +212,7 @@ const server = createServer(async (req, res) => {
   };
   if (files[route]) {
     res.setHeader("content-type", files[route][1]);
-    if (route==="/aura-zones.json") res.setHeader("content-encoding","gzip");
+    if (files[route][0].endsWith(".gz")) res.setHeader("content-encoding","gzip");
     res.end(await readFile(files[route][0]));
     return;
   }
@@ -426,11 +416,9 @@ try {
   await until("$('calendarFormat').value==='24' && $('calendarCaption').textContent.includes('Night Mode')");
   snapshot.saver.active="calendar";
   await click("saverEnabled");
-  await click("saverSave");
   await until("!state.saver.enabled && state.saver.active==='ai'");
   assert.equal(snapshot.calendar.enabled,true);
   await click("saverEnabled");
-  await click("saverSave");
   await until("state.saver.enabled");
   await dimensions(...modes[0]);
   assert.equal(await evaluate("$('calendar').querySelector('h2').textContent"),"Screen Saver");
@@ -441,11 +429,9 @@ try {
     await screenshot(device+"-saver-main",width,height);
   }
   await dimensions(...modes[0]);
-  await click("saverApply");
-  await until("state.saver.active==='calendar' && $('saverActive').textContent.includes('Calendar Showcase')");
   await openDashboard("192.168.4.1");
   await evaluate("page('calendar')");
-  await until("state.saver.active==='calendar' && $('calendarCaption').textContent.includes('Night Mode')");
+  await until("state.saver.enabled && $('calendarCaption').textContent.includes('Night Mode')");
   await evaluate("page('voice')");
   await until("$('voicePhrase').textContent==='Hey Kira' && $('voiceStatus').textContent==='Official WakeNet9' && $('nativeThreshold').value===''");
   snapshot.saver.active="ai";
@@ -544,7 +530,7 @@ try {
   snapshot.station_connected=true;
   snapshot.music.station_ready=true;
   await evaluate("refresh()");
-  await until("!state.home && !$('search').disabled && !$('musicRefresh').disabled");
+  await until("!state.home && !$('search').disabled");
   const promptsBefore=await passwordPromptEvents();
   await click("weatherKeyReplace");
   assert.equal(await evaluate("$('reveal').hidden && $('key').type==='text'"),true);
@@ -607,66 +593,70 @@ try {
   delayed=false;
   await evaluate("refresh()");
   await until("$('connection').textContent==='Connected' && $('feedback').textContent===''");
-  // Offline AP, then reopen the same saved preference over the station.
+  // Serve the actual gzipped portal through a simulated, offline Settings AP.
   home=false;
   snapshot.station_connected=false;
+  snapshot.music.station_ready=false;
   await openDashboard("192.168.4.1");
-  await evaluate("page('calendar'); $('saverKind').value='image'; $('saverKind').onchange()");
-  await until("!state.home && !state.station_connected && imageVersion==='0000000000000000' && !imageBusy");
-  assert.equal(await evaluate("$('saverApply').disabled && !$('imageFile').disabled && !$('imageHint').hidden"),true);
-  await evaluate("(()=>{const d=new DataTransfer();d.items.add(new File([new Uint8Array(307200)],'hotspot.bin'));$('imageFile').files=d.files;$('imageFile').onchange();})()");
-  for(const generation of [1,2]){
-    await click("imageUpload");
-    await until("!imageBusy && imageVersion==='"+String(generation).padStart(16,"0")+"' && $('imageStatus').textContent.includes('verified')");
-  }
-  await click("imageCheck");
-  await until("!imageBusy && imageVersion==='0000000000000002'");
-  await click("saverSave");
-  await until("state.custom && !writing");
-  await confirmClear("imageDelete",true);
-  await until("!imageBusy && imageVersion==='0000000000000000'");
-  home=true;
-  snapshot.ip="192.168.1.42";
-  await openDashboard("192.168.4.1");
-  await until("!state.home && state.zone==='Asia/Kolkata' && $('saverKind').value==='image'");
-  await evaluate("page('calendar'); $('saverKind').value='image'; $('saverKind').onchange()");
-  await until("imageVersion==='0000000000000000' && !imageBusy");
-  for(const n of [307199,307200]){
-    await evaluate(`(()=>{const d=new DataTransfer();d.items.add(new File([new Uint8Array(${n})],"test.bin"));$("imageFile").files=d.files;$("imageFile").onchange();})()`);
-    assert.equal(await evaluate("$('imageUpload').disabled"),n!==307200);
-  }
-  await click("imageUpload");
-  await until("$('imageProgress').value===307200 && !imageBusy && imageVersion==='0000000000000001'");
-  await click("imageUpload");
-  await until("!imageBusy && imageVersion==='0000000000000002'");
-  await click("imageUpload");
-  await until("$('imageStatus').textContent.includes('read-back error')");
-  await click("imageCheck");
-  await until("!imageBusy && imageVersion==='0000000000000002'");
-  assert.equal(await evaluate("$('saverApply').disabled"),true);
-  await click("saverSave");
-  await until("state.custom && !writing");
-  snapshot.saver.active="ai";
-  await openDashboard("192.168.4.1");
+  assert.equal(await evaluate("document.querySelector('#saverSave,#saverApply,#stripExit,#stripStart,#imageCheck,#imageUpload,#musicRefresh,#saverKind')"),null);
   await evaluate("page('calendar')");
-  await until("state.saver.active==='ai' && $('saverKind').value==='image'");
-  await click("imageCheck");
-  await until("!imageBusy && imageVersion==='0000000000000002'");
+  await click("modeImage");
+  await until("state.saver.selection==='image' && !imageBusy && imageVersion==='0000000000000000'");
+  assert.equal(await evaluate("$('imageDelete').hidden && !$('imageFile').disabled && $('saverCalendar').hidden"),true);
+  const choose=async(size=307200,name="photo.bin")=>evaluate(`(()=>{
+    const input=$('imageFile'),d=new DataTransfer();
+    d.items.add(new File([new Uint8Array(${size})],${JSON.stringify(name)}));
+    input.files=d.files;
+    input.dispatchEvent(new Event("change"));
+    return input.disabled;
+  })()`);
+  for(const [size,name] of [[307199,"short.bin"],[307201,"long.bin"],[307200,"bad.jpg"]]){
+    assert.equal(await choose(size,name),false);
+    assert.equal(await evaluate("$('imageStatus').textContent.includes('307,200')"),true);
+  }
+  assert.equal(uploads,0);
+  for(const version of [1,2]){
+    assert.equal(await choose(),true);
+    await until("!imageBusy && imageVersion==='"+String(version).padStart(16,"0")+"' && $('imageStatus').textContent.includes('verified')");
+    assert.equal(uploads,version);
+    assert.equal(snapshot.saver.active,"ai");
+  }
+  await openDashboard("192.168.4.1");
+  await until("!state.home && state.zone==='Asia/Kolkata' && state.saver.selection==='image'");
+  assert.equal(await evaluate("imageVersion"),null);
+  await evaluate("page('calendar');window.scrollTo(0,0)");
+  await until("imageVersion==='0000000000000002' && !imageBusy");
+  for(const [device,width,height] of modes){
+    await dimensions(device,width,height);
+    await screenshot(device+"-saver-custom",width,height);
+  }
+  await dimensions(...modes[0]);
+  home=true;
+  await choose();
+  await until("!imageBusy && $('imageStatus').textContent.includes('read-back error')");
+  assert.equal(await evaluate("imageVersion"),"0000000000000002");
   await confirmClear("imageDelete",false);
   assert.equal(imageVersion,2);
   await confirmClear("imageDelete",true);
-  await until("!imageBusy && imageVersion==='0000000000000000'");
-  await evaluate("$('saverKind').value='calendar';$('saverKind').onchange()");
-
+  await until("!imageBusy && imageVersion==='0000000000000000' && $('imageDelete').hidden");
+  await click("modeCalendar");
+  await until("state.saver.selection==='calendar' && !$('saverCalendar').hidden");
   await evaluate("page('music')");
-  assert.equal(await evaluate("$('catalogStatus').textContent"),"Not Connected");
-  catalogOK=false;
-  await evaluate("$('musicRefresh').click()");
-  await until("$('libraryNote').textContent.includes('Invalid catalog')");
-  assert.equal(await evaluate("$('catalogStatus').classList.contains('online')"),false);
-  catalogOK=true;
-  await evaluate("$('musicRefresh').click()");
-  await until("$('catalogStatus').textContent==='Connected' && $('catalogStatus').classList.contains('online')");
+  assert.equal(await evaluate("$('catalogStatus').textContent"),"Waiting for home Wi-Fi");
+  await click("musicSave");
+  await until("!writing");
+  Object.assign(snapshot.music,{count:23,refresh_failed:true});
+  await evaluate("refresh()");
+  await until("$('libraryNote').textContent.includes('23 songs cached') && $('libraryNote').textContent.includes('Last refresh failed')");
+  Object.assign(snapshot.music,{station_ready:true,fetching:true,refresh_failed:false});
+  await evaluate("refresh()");
+  await until("$('catalogStatus').textContent.includes('Refreshing')");
+  Object.assign(snapshot.music,{count:23,fetching:false,verified:false,library:'Invalid catalog or song path'});
+  await evaluate("refresh()");
+  await until("$('catalogStatus').textContent.includes('previous catalog retained')");
+  Object.assign(snapshot.music,{verified:true,library:'Verified'});
+  await evaluate("refresh()");
+  await until("$('catalogStatus').textContent.includes('23 songs') && $('catalogStatus').classList.contains('online')");
   for (const [device,width,height] of modes) {
     await dimensions(device,width,height);
     await screenshot(device+"-catalog-connected",width,height);

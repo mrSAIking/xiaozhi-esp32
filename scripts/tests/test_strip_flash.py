@@ -33,7 +33,7 @@ class FlashProbe(unittest.TestCase):
             self.assertNotIn(name, cc[:start]+cc[end:])
         for name in ('esp_partition_write', 'esp_partition_erase', 'heap_caps_malloc', 'xTaskCreate'):
             self.assertNotIn(name, cc[start:end])
-        self.assertIn('saver_show', (BOARD/'web/portal.html').read_text(encoding='utf-8'))
+        self.assertNotIn('saver_show', (BOARD/'web/portal.html').read_text(encoding='utf-8'))
 
     @unittest.skipUnless(shutil.which('g++'), 'host compiler required')
     def test_saver_controller(self):

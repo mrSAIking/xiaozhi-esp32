@@ -271,13 +271,6 @@ esp_err_t Api(httpd_req_t* r) {
             auto* enabled=cJSON_GetObjectItemCaseSensitive(j,"enabled");
             if (!cJSON_IsBool(enabled)) error="Invalid Living Avatar switch";
             else living::enabled=cJSON_IsTrue(enabled);
-        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_start")) {
-            if (!image_store::Idle() || !aura::strip_probe::Start())
-                error="Return to an idle character and retry";
-        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_flash")) {
-            error=aura::saver::Request(voice::DisplayAction::Image);
-        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "strip_exit")) {
-            error=aura::saver::Request(voice::DisplayAction::Home);
         } else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
             auto s=cJSON_GetObjectItem(j,"query"),n=cJSON_GetObjectItem(j,"offset");
             page=music::List(cJSON_IsString(s)?s->valuestring:"",cJSON_IsNumber(n)?n->valueint:0,6);
@@ -309,8 +302,6 @@ esp_err_t Api(httpd_req_t* r) {
             if (!error && !aura::saver::Enabled() &&
                 aura::timer::Status().view == aura::timer::View::Calendar)
                 aura::timer::Select(aura::timer::View::Ai);
-        } else if (cJSON_IsString(action) && !strcmp(action->valuestring, "saver_show")) {
-            error=aura::saver::Request(voice::DisplayAction::Saver);
         } else if (cJSON_IsString(action) && !strncmp(action->valuestring, "timer_", 6))
             error = aura::timer::Command(j);
         else

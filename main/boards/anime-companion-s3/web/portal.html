@@ -67,7 +67,30 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 .keyActions{margin-top:7px}.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* Screen Saver */
-.saverChooser{max-width:850px}
+.saverChooser,#music .box{max-width:850px}
+.saverHead,.imageRow,.saverHead label,.segments button{display:flex;align-items:center;gap:10px}
+.saverHead,.imageRow{justify-content:space-between;flex-wrap:wrap}
+.saverHead h2,.saverHead label{margin:0}
+#saverState,.imageRow{font-size:13px;color:var(--muted)}
+.segments{display:grid;grid-template-columns:1fr 1fr;padding:5px;gap:4px;background:#100d1c;border:1px solid var(--line);border-radius:16px;margin-top:20px}
+.segments button{justify-content:center;min-height:46px;background:transparent;border:1px solid transparent;border-radius:11px;font-weight:600;color:var(--muted);transition:background-color .18s,color .18s,box-shadow .18s}
+.segments button[aria-pressed=true]{background-color:#6637b3;color:white;border-color:#a174ee;box-shadow:inset 0 1px 10px #c8abff36,0 3px 9px #09021870}
+.segments button:enabled:hover{color:white}
+.segments .icon{width:19px;height:19px;flex:none}
+#imagePanel .pickImage{position:relative;display:grid;justify-items:center;gap:8px;text-align:center;cursor:pointer;margin:20px 0 12px;padding:25px 14px;border:1px dashed #9767da;border-radius:16px;background:#9d60ff0c}
+.pickImage .icon{width:30px;height:30px;color:var(--hi)}
+.pickImage:focus-within,.pickImage:hover{outline:2px solid var(--hi)}
+.pickImage:has(:disabled){opacity:.65;cursor:wait}
+.imageRow{padding:14px 0;margin:12px 0;border-block:1px solid var(--line)}
+#imageStatus{overflow-wrap:anywhere;color:var(--hi)}
+#imageDelete{background:none;color:#f2acc8;border:0;padding:8px 0;font-size:13px}
+#imageProgress{width:100%;accent-color:#ac7bff;height:8px;margin-top:14px}
+#imageStatus.error,#saverState.error{color:var(--error)}
+#catalogStatus:before{background:var(--hi);flex:none}
+#catalogStatus.online:before{background:var(--ok)}
+#catalogStatus.failed:before{background:var(--error)}
+@media(max-width:520px){.segments button{gap:6px;padding:5px 2px;font-size:13px}.segments .icon{width:16px;height:16px}}
+@media(prefers-reduced-motion:reduce){.segments button{transition:none}}
 
 /* Calendar Showcase */
 .calendarLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:20px;align-items:start;max-width:850px}
@@ -153,11 +176,11 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 <section id="music" hidden>
   <article class="box">
     <h2>GitHub Catalog</h2>
-    <p><span id="catalogStatus" class="serviceStatus" role="status">Not Connected</span></p>
+    <p><span id="catalogStatus" class="serviceStatus" role="status">Waiting for home Wi-Fi</span></p>
     <label><input type="checkbox" class="switch" id="musicOn"> GitHub Music</label>
     <label for="libraryURL">Manifest URL</label>
     <input id="libraryURL" name="music_catalog_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="550" placeholder="https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json">
-    <div class="actions"><button class="btn primary" id="musicSave">Save settings</button><button class="btn" id="musicRefresh">Refresh catalog</button></div>
+    <div class="actions"><button class="btn primary" id="musicSave">Save settings</button></div>
     <p id="libraryNote"></p>
   </article>
 </section>
@@ -244,40 +267,32 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 
 <section id="calendar" hidden>
   <div class="box saverChooser">
-    <label><input id="saverEnabled" class="switch" type="checkbox"> Enable Screen Saver</label>
-    <h2>Screen Saver</h2>
-    <label for="saverKind">Show on Aura</label>
-    <select id="saverKind"><option value="calendar">Calendar Showcase</option><option value="image">Custom Image</option></select>
-    <small>Your image and selection survive restart. Aura starts on your character.</small>
+    <div class="saverHead"><h2>Screen Saver</h2>
+      <label><span id="saverState" role="status"></span><input id="saverEnabled" class="switch" type="checkbox" aria-label="Enable Screen Saver"></label>
+    </div>
+    <div class="segments" role="group" aria-label="Screen saver type">
+      <button type="button" id="modeCalendar" aria-pressed="true" aria-controls="saverCalendar">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h2m4 0h2"/></svg>Calendar
+      </button>
+      <button type="button" id="modeImage" aria-pressed="false" aria-controls="imagePanel">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>Custom Image
+      </button>
+    </div>
     <div id="imagePanel" hidden>
-      <small id="imageHint" hidden>Manage images here without home Wi-Fi. Save Screen Saver to keep your choice. After leaving Settings, say “Hey Kira, open the screen saver” to display it.</small>
-      <p id="imageStatus" role="status">Check availability while Aura is idle.</p>
-      <label for="imageFile">320 × 480 · RGB565 little-endian</label>
-      <input type="file" id="imageFile" accept=".bin,.rgb565" style="width:100%;min-width:0">
-      <small id="imageValidation">Convert photos with the offline AURA converter first.</small>
-      <progress hidden id="imageProgress" aria-label="Image upload" max="307200" value="0" style="width:100%;accent-color:#8b5cf6"></progress>
-      <div class="actions">
-        <button type="button" class="btn" id="imageCheck">Check stored image</button>
-        <button type="button" class="btn primary" id="imageUpload" disabled>Upload image</button>
-        <button type="button" class="btn" id="imageDelete" disabled>Delete image</button>
+      <label class="pickImage" for="imageFile">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></svg>
+        <strong>Choose BIN file</strong>
+        <small>320 × 480 · RGB565 little-endian · 307,200 bytes</small>
+        <input class="visuallyHidden" type="file" id="imageFile" accept=".bin">
+      </label>
+      <small>Choosing a file automatically replaces the saved image after verification.</small>
+      <progress hidden id="imageProgress" aria-label="Upload progress" max="307200" value="0"></progress>
+      <div class="imageRow">
+        <span id="imageStatus" role="status"></span>
+        <button type="button" id="imageDelete" hidden>Delete image</button>
       </div>
+      <small>After leaving Settings, say “Hey Kira, open the screen saver.”</small>
     </div>
-    <p id="saverActive" role="status"></p>
-    <div class="actions">
-      <button type="button" class="btn primary" id="saverSave">Save Screen Saver</button>
-      <button type="button" class="btn" id="saverApply">Open on Aura</button>
-      <button type="button" class="btn" id="stripExit">Return to character</button>
-    </div>
-  </div>
-  <div class="box saverChooser">
-    <details><summary>Display diagnostics</summary>
-    <p>Start from an idle character. The pattern stays until you exit or Aura needs the display.</p>
-    <div class="actions">
-      <button type="button" class="btn" id="stripStart">Show test pattern</button>
-
-
-    </div>
-    <small id="stripStats" style="white-space:pre-line"></small></details>
   </div>
   <div id="saverCalendar" class="calendarLayout">
     <div class="box calendarControls">
@@ -425,7 +440,7 @@ function page(id) {
   $("mobileNav").setAttribute("aria-expanded","false");
   showFrame();
   if (id==="time" && connected) loadZones();
-  if (id==="calendar") { updateSaver(); tickCalendar(); }
+  if (id==="calendar") { if(!imageBusy) imageChecked=false; updateSaver(); tickCalendar(); }
 }
 $("mobileNav").onclick=()=> $("mobileNav").setAttribute("aria-expanded", $("nav").classList.toggle("open"));
 for (const button of document.querySelectorAll("[data-page],[data-go]")) {
@@ -461,12 +476,8 @@ async function act(btn,payload,fill=false) {
     if (fill && edited.get(payload.action)===initialEdit) edited.delete(payload.action);
     render(saved);
     const detail={
-      strip_start:"Display test requested.",
-      saver_show:"Opening screen saver…",
-      strip_exit:"Display test dismissed.",
       search:"City lookup requested.",
       sync:"Time synchronization requested.",
-      music_refresh:"Catalog refresh requested.",
     }[payload.action];
     message(detail || (payload.action==="weather" && saved.enabled && !saved.station_connected
       ?"Settings saved. Weather will update when Aura joins home Wi-Fi.":"Settings saved."));
@@ -593,7 +604,6 @@ document.addEventListener("visibilitychange",()=>{if (!document.hidden) schedule
       $("resetOrb").onclick=()=>act($("resetOrb"),{action:"orb",defaults:true},true);
 for (const id of ["musicOn","libraryURL"]) $(id).oninput=()=>mark("music_save");
 $("musicSave").onclick=()=>act($("musicSave"),{action:"music_save",enabled:$("musicOn").checked,url:$("libraryURL").value.trim()},true);
-$("musicRefresh").onclick=()=>act($("musicRefresh"),{action:"music_refresh"});
 function musicStatus(s) {
   const music=s.music;
   if (!music) return;
@@ -601,12 +611,22 @@ function musicStatus(s) {
     $("musicOn").checked=music.enabled;
     $("libraryURL").value=music.url;
   }
-  const verified=music.verified===true;
-  $("catalogStatus").textContent=verified?"Connected":"Not Connected";
-  $("catalogStatus").classList.toggle("online",verified);
-  $("libraryNote").textContent=!music.enabled?"GitHub Music is off.":
-    !music.station_ready?"Waiting for home Wi-Fi. The catalog refreshes when Aura connects.":
-    verified?"":music.library||"Waiting for a validated catalog.";
+  const ready=music.enabled && music.station_ready && music.verified;
+  const pending=music.fetching || music.library==="Refresh queued";
+  const failed=music.enabled && music.station_ready && !ready && !pending;
+  const status=$("catalogStatus");
+  status.textContent=!music.enabled?"Music disabled":
+    !music.station_ready?"Waiting for home Wi-Fi":
+    pending?"Refreshing music catalog…":
+    ready?"Catalog ready — "+music.count+(music.count===1?" song":" songs"):
+    music.count?"Unable to refresh — previous catalog retained":"Unable to refresh";
+  status.classList.toggle("online",!!ready);
+  status.classList.toggle("failed",!!failed);
+  $("libraryNote").textContent=!music.enabled?"":!music.station_ready?
+    (music.refresh_failed?(music.count?"Last refresh failed. Previous catalog retained. ":"Last refresh failed. "):"")+
+    (music.count?music.count+(music.count===1?" song cached. ":" songs cached. "):"")+
+    "Aura refreshes the catalog automatically after you leave Settings and reconnect.":
+    failed?(music.library||"Check the manifest URL.")+(music.retry_pending?" Retrying automatically.":""):"";
 }
       ["voiceWake","voiceSingle","voiceAck","voiceInterrupt","nativeThreshold"].forEach(id =>
         $(id).oninput = () => mark("voice"));
@@ -817,8 +837,7 @@ $("saveWeather").onclick=()=>act($("saveWeather"),{
 $("saveTime").onclick=()=>act($("saveTime"),{action:"time",zone,automatic:$("automatic").checked,h24:$("format").value==="24"},true);
 $("sync").onclick=()=>act($("sync"),{action:"sync"});
 function updateActionAvailability(s) {
-  for (const [id,ready] of [["search",s.station_connected],["sync",s.station_connected],
-      ["musicRefresh",s.music?.station_ready && s.music.enabled && !s.music.fetching]]) {
+  for (const [id,ready] of [["search",s.station_connected],["sync",s.station_connected]]) {
     $(id).disabled=!ready || $(id).classList.contains("busy");
   }
 }
@@ -922,7 +941,7 @@ function drawCalendar(canvas, night, date, h24) {
   calendarDrawn.set(canvas,key);
 }
 function tickCalendar() {
-  if (section!=="calendar" || document.hidden) return;
+  if (section!=="calendar" || !$("imagePanel").hidden || document.hidden) return;
   const date=clockAnchor?new Date((clockAnchor.epoch+clockAnchor.shift)*1000+performance.now()-clockAnchor.start):null;
   const draft=calendarOptions(), saved=state?.calendar||draft;
   const active=calendarNight(saved,date)?"Night Mode":"Day Mode";
@@ -947,9 +966,8 @@ $("calendarNight").onclick=()=>{manualNight=true;mark("calendar");tickCalendar()
 $("calendarSave").onclick=()=>act($("calendarSave"),calendarOptions(),true);
 setInterval(tickCalendar,500);
 
-$("stripStart").onclick=()=>act($("stripStart"),{action:"strip_start"});
 const imageBytes=307200;
-let imageVersion=null,imageBusy=false,lastStripIssue=null;
+let imageVersion=null,imageBusy=false;
 function imageCrc(bytes) {
   let crc=-1;
   for(const v of bytes){
@@ -975,110 +993,110 @@ function imageRequest(op,data) {
         $("imageStatus").textContent=e.loaded===imageBytes?"Verifying flash…":"Sending "+Math.floor(100*e.loaded/imageBytes)+"%";
       };
     }
-    x.onerror=x.ontimeout=x.onabort=()=>reject(Error("Connection interrupted. Check stored image again."));
+    x.onerror=x.ontimeout=x.onabort=()=>reject(Error("Connection interrupted. Reopen Custom Image to check the saved file."));
     x.onload=()=>x.status===200 && /^[0-9a-f]{16}$/.test(x.responseText)
       ? resolve(x.responseText) : reject(Error(x.responseText.slice(0,140)||"Image request failed"));
     x.send(data||null);
   });
 }
 const emptyVersion="0000000000000000";
+let saverSaving=false, imageChecked=false;
 function updateImageControls() {
-  const custom=$("saverKind").value==="image";
+  const custom=$("modeImage").getAttribute("aria-pressed")==="true";
   $("imagePanel").hidden=!custom;
   $("saverCalendar").hidden=custom;
-  $("saverKind").disabled=imageBusy;
-  $("imageHint").hidden=!!state?.home;
-  const locked=imageBusy||!state;
-  $("imageCheck").disabled=locked;
-  $("imageFile").disabled=locked;
-  $("imageUpload").disabled=locked || imageVersion===null || $("imageFile").files[0]?.size!==imageBytes;
-  $("imageDelete").disabled=locked || imageVersion===null;
-  $("imageUpload").textContent=imageVersion && imageVersion!==emptyVersion?"Replace image":"Upload image";
-  $("saverSave").disabled=imageBusy;
-  $("stripStart").disabled=imageBusy;
-  $("saverApply").disabled=imageBusy||!$("saverEnabled").checked||(custom&&!state?.home);
-  $("stripExit").disabled=imageBusy||(custom&&!state?.home);
+  const locked=imageBusy || saverSaving || !state || !connected || returning || !!writing;
+  for(const id of ["modeCalendar","modeImage","saverEnabled","imageFile","imageDelete"])
+    $(id).disabled=locked;
+  $("imageDelete").hidden=!imageVersion || imageVersion===emptyVersion;
+  if(custom && section==="calendar" && !locked && !imageChecked) manageImage("inspect");
 }
-async function manageImage(op){
-  if(imageBusy || !connected || !state || writing || returning) return;
-  if(op==="delete"&&!confirm("Permanently erase both stored image slots on Aura?")) return;
+function imageNotice(text,error=false) {
+  $("imageStatus").textContent=text;
+  $("imageStatus").classList.toggle("error",error);
+}
+async function manageImage(op,file) {
+  if(imageBusy || saverSaving || !connected || !state || writing || returning) return;
+  if(op==="delete" && (!imageVersion || imageVersion===emptyVersion ||
+      !confirm("Permanently erase both stored image slots on Aura?"))) return;
+  const progress=$("imageProgress");
+  progress.hidden=op!=="upload";
+  progress.value=0;
+  if(op==="upload" && (!file || !/\.bin$/i.test(file.name) || file.size!==imageBytes)) {
+    progress.hidden=true;
+    imageNotice("Choose a .bin file of exactly 307,200 bytes.",true);
+    return;
+  }
+  imageChecked=true;
   imageBusy=true; ++writing; ++writes;
   updateImageControls();
-  $("imageProgress").hidden=op!=="upload";
-  $("imageProgress").value=0;
-  $("imageStatus").textContent=op==="delete"?"Deleting…":op==="upload"?"Preparing upload…":"Checking stored image…";
+  imageNotice(op==="delete"?"Deleting…":op==="upload"?"Preparing upload…":"Checking saved image…");
   try {
     let bytes;
-    if(op==="upload"){
-      const file=$("imageFile").files[0];
-      if(file?.size!==imageBytes) throw Error("Choose a 307,200-byte RGB565 file.");
+    if(op==="upload") {
+      if(imageVersion===null) imageVersion=await imageRequest("inspect");
       bytes=new Uint8Array(await file.arrayBuffer());
+      if(bytes.length!==imageBytes) throw Error("Could not read the complete BIN file.");
     }
+    const prior=imageVersion;
     imageVersion=await imageRequest(op,bytes);
-    const available=imageVersion!==emptyVersion;
-    $("imageStatus").textContent=op==="delete"?"Stored image deleted.":op==="upload"?"Image saved and verified.":
-        available?"Stored image verified.":"No valid stored image.";
-    if(op==="upload") $("imageProgress").value=imageBytes;
-  }catch(e){
+    if(op==="upload" && (imageVersion===emptyVersion || imageVersion===prior))
+      throw Error("Image verification failed.");
+    if(op==="delete" && imageVersion!==emptyVersion) throw Error("Deletion failed.");
+    imageNotice(op==="delete"?"Image deleted.":op==="upload"?"Saved and verified.":
+      imageVersion===emptyVersion?"No image saved yet.":"Saved image verified.");
+    if(op==="upload") progress.value=imageBytes;
+  } catch(error) {
+    progress.hidden=true;
     imageVersion=null;
-    $("imageProgress").hidden=true;
-    $("imageStatus").textContent=e.message;
-  }finally{--writing;imageBusy=false;updateImageControls();}
+    if(op!=="inspect") {
+      try {imageVersion=await imageRequest("inspect");} catch {}
+    }
+    imageNotice(error.message+(imageVersion && imageVersion!==emptyVersion?" A verified image is available.":""),true);
+  } finally {
+    --writing;
+    imageBusy=false;
+    updateImageControls();
+  }
 }
-$("imageCheck").onclick=()=>manageImage("inspect");
-$("imageUpload").onclick=()=>manageImage("upload");
-$("imageDelete").onclick=()=>manageImage("delete");
 $("imageFile").onchange=()=>{
-  $("imageValidation").textContent=$("imageFile").files[0]?.size===imageBytes?
-    "Size verified. Raw files have no dimensions or color profile.":"Select exactly 307,200 bytes.";
-  $("imageProgress").hidden=true;
-  updateImageControls();
+  const file=$("imageFile").files[0];
+  $("imageFile").value="";
+  if(file) manageImage("upload",file);
 };
-$("saverKind").onchange=()=>{
-  mark("saver");updateImageControls();
-  if($("saverKind").value==="image") manageImage("inspect");
-};
-
-$("stripExit").onclick=()=>act($("stripExit"),{action:"strip_exit"});
-function stripStats(data) {
-  if (!data) return "";
-  const [active,rows,wall,spi,prep,...memory]=data;
-  const lines=[(memory[11] ? "Flash" : "Procedural")+" · "+(active ? "Active" : "Exited")+" · "+rows+"/480 rows",
-    "Read "+memory[9]+" µs · Validation "+memory[10]+" µs",
-    "Elapsed "+wall+" µs · SPI including DMA "+spi+" µs · Preparation "+prep+" µs",
-    "Bytes free · internal / largest block / PSRAM"];
-  ["Before","Rendered","Exit"].forEach((stage,i)=>{
-    if(memory[i*3]) lines.push(stage+" · "+memory.slice(i*3,i*3+3).join(" / "));
-  });
-  return lines.join("\n");
-}
+$("imageDelete").onclick=()=>manageImage("delete");
 function updateSaver(options=state?.saver) {
-  if (options&&!edited.has("saver")) $("saverEnabled").checked=options.enabled;
-  $("saverActive").textContent="Active on Aura: "+
-    ({image:"Custom Image",test:"Test pattern",calendar:"Calendar Showcase",timer:"Timer",ai:"AI Character"}[options?.active]||"AI Character");
-  if (state && !edited.has("saver")) $("saverKind").value=options?.selection || (state.custom?"image":"calendar");
-  if (options) {
-    const status=options.error || (options.busy?"Storage busy":options.pending?"Opening…":
-      options.rendering?"Rendering…":({verified:"Image verified",unavailable:"No valid image"})[options.availability]);
-    if(status) $("saverActive").textContent+=" · "+status;
+  if(options) {
+    const custom=options.selection ? options.selection==="image" : !!state.custom;
+    $("saverEnabled").checked=options.enabled;
+    $("modeCalendar").setAttribute("aria-pressed",String(!custom));
+    $("modeImage").setAttribute("aria-pressed",String(custom));
+    if(!custom) imageChecked=false;
+    if(!saverSaving) $("saverState").textContent=options.enabled?"Enabled":"Disabled";
   }
   updateImageControls();
 }
-function saverOptions() {
-  return {action:"saver",enabled:$("saverEnabled").checked,custom:$("saverKind").value==="image"};
-}
-$("saverEnabled").oninput=()=>{mark("saver");updateSaver();};
-$("saverSave").onclick=()=>act($("saverSave"),saverOptions(),true);
-$("saverApply").onclick=async()=>{
-  if(!connected || imageBusy || writing || returning) return;
+async function saveSaver(custom) {
+  if(!connected || writing || returning || imageBusy || saverSaving || !state) return updateSaver();
+  const enabled=$("saverEnabled").checked;
+  if(enabled===state.saver.enabled && custom===!$("imagePanel").hidden) return;
+  saverSaving=true;
+  $("saverState").textContent="Saving…";
+  updateImageControls();
   try {
-    const result=await api(saverOptions());
-    edited.delete("saver");
-    render(result);
-    render(await api({action:"saver_show"}));
-    message("Display request sent.");
-  }catch(error){message(error.message,true);}
-};
+    render(await api({action:"saver",enabled,custom}));
+    message();
+  } catch(error) {
+    message(error.message,true);
+  } finally {
+    saverSaving=false;
+    updateSaver();
+    tickCalendar();
+  }
+}
+$("modeCalendar").onclick=()=>saveSaver(false);
+$("modeImage").onclick=()=>saveSaver(true);
+$("saverEnabled").onchange=()=>saveSaver(!$("imagePanel").hidden);
 
 function tickClock() {
   if (!clockAnchor || document.hidden) return;
@@ -1105,7 +1123,7 @@ function render(s) {
   $("viewMode").textContent=names[visual];
   for (const id of visualChoices) $(id).setAttribute("aria-pressed",String(visual===id));
   $("deviceState").textContent=s.device_state||"Status unavailable";
-  const wifiState=s.station_connected?"Connected":"Not Connected";
+  const wifiState=s.station_connected?"Connected":"Settings Hotspot";
   $("networkCard").textContent=wifiState;
   $("topNetwork").dataset.connected=String(Boolean(s.station_connected));
   $("topNetwork").setAttribute("aria-label","Home Wi-Fi: "+wifiState);
@@ -1173,10 +1191,6 @@ function render(s) {
     manualNight=s.calendar.night;
   }
   updateSaver(s.saver);
-  if(s.strip_issue && s.strip?.[16] && !imageBusy && s.strip_issue!==lastStripIssue)
-    $("imageStatus").textContent=s.strip_issue;
-  lastStripIssue=s.strip_issue;
-  $("stripStats").textContent=(s.strip_issue ? s.strip_issue+"\n" : "")+stripStats(s.strip);
   tickCalendar();
   if(!edited.has("time")) {
     zone=s.zone;
