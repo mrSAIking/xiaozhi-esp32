@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "songs": [
+    {
+      "id": "001",
+      "title": "ZORA",
+      "artist": "WUYS & KIT",
+      "duration_seconds": 281,
+      "file": "zoro.mp3"
+    },
+    {
+      "id": "002",
+      "title": "Aasa Kooda",
+      "artist": "Sai Abhyankkar & Sai Smriti",
+      "duration_seconds": 229,
+      "file": "Aasa Kooda.mp3"
+    },
+    {
+      "id": "003",
+      "title": "LENTO",
+      "artist": "sma$her & MC DA$ILVA",
+      "duration_seconds": 216,
+      "file": "lento.mp3"
+    },
+    {
+      "id": "004",
+      "title": "YALA",
+      "artist": "QMIIR, DJ Zarek & Irokz",
+      "duration_seconds": 380,
+      "file": "yala.mp3"
+    },
+    {
+      "id": "005",
+      "title": "Violin",
+      "artist": "Dramatica",
+      "duration_seconds": 209,
+      "file": "Violin.mp3"
+    },
+    {
+      "id": "006",
+      "title": "Love Me Not",
+      "artist": "Ravyn Lenae",
+      "duration_seconds": 287,
+      "file": "love me not.mp3"
+    },
+    {
+      "id": "007",
+      "title": "Playdate",
+      "artist": "Melanie Martinez",
+      "duration_seconds": 299,
+      "file": "Playdate.mp3"
+    },
+    {
+      "id": "008",
+      "title": "I Wanna Be Yours",
+      "artist": "Arctic Monkeys",
+      "duration_seconds": 223,
+      "file": "i wanna be yours.mp3"
+    },
+    {
+      "id": "009",
+      "title": "Heat Waves",
+      "artist": "Glass Animals",
+      "duration_seconds": 262,
+      "file": "Heat Waves.mp3"
+    },
+    {
+      "id": "010",
+      "title": "CRIMINAL",
+      "artist": "ICEDMANE & DYSMANE",
+      "duration_seconds": 104,
+      "file": "criminal.mp3"
+    },
+    {
+      "id": "011",
+      "title": "Aura",
+      "artist": "NUEKI & QMIIR",
+      "duration_seconds": 158,
+      "file": "aura.mp3"
+    },
+    {
+      "id": "012",
+      "title": "FUNK POWER",
+      "artist": "yatashi, LLOYDS PH & odds",
+      "duration_seconds": 138,
+      "file": "power.mp3"
+    },
+    {
+      "id": "013",
+      "title": "Parano",
+      "artist": "frozy & DDB",
+      "duration_seconds": 137,
+      "file": "Parano.mp3"
+    },
+    {
+      "id": "014",
+      "title": "Mood",
+      "artist": "24kGoldn ft. iann dior",
+      "duration_seconds": 163,
+      "file": "Mood.mp3"
+    },
+    {
+      "id": "015",
+      "title": "One Sun One Moon",
+      "artist": "Anirudh Ravichander & M.S Krsna",
+      "duration_seconds": 216,
+      "file": "One Sun One Moon.mp3"
+    },
+    {
+      "id": "016",
+      "title": "Love",
+      "artist": "CKay",
+      "duration_seconds": 243,
+      "file": "love.mp3"
+    },
+    {
+      "id": "017",
+      "title": "slient edit",
+      "artist": "Akuran",
+      "duration_seconds": 147,
+      "file": "slient edit.mp3"
+    },
+    {
+      "id": "018",
+      "title": "RAYA",
+      "artist": "Zericxxn",
+      "duration_seconds": 327,
+      "file": "raya.mp3"
+    },
+    {
+      "id": "019",
+      "title": "Infinity",
+      "artist": "Jaymes Young",
+      "duration_seconds": 264,
+      "file": "Infinity.mp3"
+    },
+    {
+      "id": "020",
+      "title": "All the Stars",
+      "artist": "Kendrick Lamar & SZA",
+      "duration_seconds": 278,
+      "file": "all the stars.mp3"
+    },
+    {
+      "id": "021",
+      "title": "Love Story",
+      "artist": "Indila",
+      "duration_seconds": 326,
+      "file": "love story.mp3"
+    },
+    {
+      "id": "022",
+      "title": "Copines",
+      "artist": "Aya Nakamura",
+      "duration_seconds": 202,
+      "file": "Copys.mp3"
+    },
+    {
+      "id": "023",
+      "title": "I like me better",
+      "artist": "Lauv",
+      "duration_seconds": 205,
+      "file": "ilikemebetter.mp3"
+    }
+  ]
+}

@@ -93,7 +93,7 @@ def main():
         subprocess.run(['g++','-std=c++23','-pthread','-I'+str(shims),'-I'+str(ROOT/'scripts/tests'),
                         '-I'+str(board),'-I'+str(cjson.parent),ROOT/'scripts/tests/music_lifecycle_host.cc',
                         d/'json.o','-o',d/'music-lifecycle'],check=True)
-        subprocess.run([d/'music-lifecycle'],check=True,timeout=10)
+        subprocess.run([d/'music-lifecycle'],cwd=ROOT,check=True,timeout=10)
         print('Music playback, MCP tools, station recovery and GitHub retry tests passed')
 if __name__=='__main__':
     main()

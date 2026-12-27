@@ -116,13 +116,22 @@ const char* play(const std::string& name) {
             match = &s;
             break;
         }
-    if (!match)
-        for (auto& s : songs)
-            if (fold(s.title) == fold(name)) {
+    if (!match) {
+        const auto query = fold(name);
+        for (const auto& s : songs)
+            if (fold(s.title) == query) {
                 if (match)
                     return "Multiple matching titles. Use the song ID";
                 match = &s;
             }
+        if (!match)
+            for (const auto& s : songs)
+                if (matchesStem(s, query)) {
+                    if (match)
+                        return "Multiple matching files. Use the song ID";
+                    match = &s;
+                }
+    }
     if (!match)
         return "Song unavailable. Search the catalog for a title or ID";
     if (!kickLocked())

@@ -2,18 +2,36 @@
 #include "aura_music.cc"
 #include <cassert>
 #include <string_view>
+#include <fstream>
+#include <cstdio>
+#include <iterator>
 
 static constexpr const char* url = "https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
+// Manifest snapshot from aura-music f1db216f6. Exercise the real parser and MCP callbacks.
+std::string snapshot;
+std::string expected_url;
 unsigned requests = 0, streams = 0;
-bool fail_tls = true, fail_stream = false;
+bool fail_tls = true, fail_stream = false, disconnect_stream = false;
 const char* music::Manifest(const std::string& target, std::string& bytes, const std::atomic<bool>& cancel) {
     ++requests;
     assert(target == url && !cancel);
     if (fail_tls) return "Cannot connect to library";
+    if (!snapshot.empty()) { bytes = snapshot; return nullptr; }
     bytes = R"({"version":1,"songs":[{"id":"001","title":"Zoro","artist":"Unknown","duration_seconds":281,"file":"zoro.mp3"}]})";
     return nullptr;
 }
 const char* music::Stream(const std::string& target, AudioService&, const std::atomic<bool>& cancel, Update update) {
+    if (!snapshot.empty()) {
+        assert(target == expected_url && !cancel);
+        ++streams;
+        update("Playing");
+        if (disconnect_stream) {
+            music::Network(false);
+            assert(cancel && !music::speaker_claimed);
+            return "Stream interrupted";
+        }
+        return nullptr;
+    }
     assert(target.ends_with("/main/zoro.mp3") && !cancel);
     ++streams;
     if (fail_stream) return "Decode failed";
@@ -115,4 +133,70 @@ int main() {
         check(true,"Verified",1);
     }
     assert(requests == 4);
+
+    std::ifstream file("scripts/tests/music_catalog_f1db216f6.json");
+    assert(file);
+    snapshot.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    music::Network(false);
+    auto settings=cJSON_CreateObject();
+    cJSON_AddStringToObject(settings,"action","music_save");
+    cJSON_AddBoolToObject(settings,"enabled",true);
+    cJSON_AddStringToObject(settings,"url",url);
+    assert(!music::Command(settings));
+    cJSON_Delete(settings);
+    check(false,"Awaiting",0);
+    assert(!next_task);
+    music::Network(true);
+    runWorker();
+    check(true,"Verified",23);
+    auto manifest = cJSON_Parse(snapshot.c_str());
+    assert(manifest);
+    auto rows = cJSON_GetObjectItem(manifest,"songs");
+    int encoded = 0;
+    for (int i=0; i<23; ++i) {
+        auto entry = cJSON_GetArrayItem(rows,i);
+        std::string path = music::stringField(entry,"file");
+        encoded += path.find(' ') != path.npos;
+        expected_url = std::string(url, std::string(url).rfind('/')+1);
+        for (char c : path) {
+            if (c==' ') expected_url+="%20";
+            else expected_url+=c;
+        }
+        for (const char* field : {"title","id"}) {
+            std::string request=music::stringField(entry,field);
+            play.overrides.at("song").data=request;
+            assert(std::get<bool>(tools.at("self.music.play")(play)));
+            runWorker();
+            assert(!music::active && !music::speaker_claimed);
+            app.scheduled();
+        }
+    }
+    cJSON_Delete(manifest);
+    assert(encoded==8);
+    PropertyList query;
+    query.overrides.emplace("query",Property("query",0,std::string("Zoro")));
+    list=std::get<cJSON*>(tools.at("self.music.list_songs")(query));
+    assert(cJSON_GetNumberValue(cJSON_GetObjectItem(list,"total"))==1);
+    cJSON_Delete(list);
+    expected_url="https://raw.githubusercontent.com/mrSAIking/aura-music/main/zoro.mp3";
+    play.overrides.at("song").data=std::string("Zoro");
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    runWorker();
+    app.scheduled();
+    assert(app.listens==48);
+    disconnect_stream=true;
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    runWorker();
+    app.scheduled();
+    assert(app.listens==48 && !music::active && !music::speaker_claimed);
+    check(false,"Awaiting",23);
+    disconnect_stream=false;
+    music::Network(true);
+    runWorker();
+    check(true,"Verified",23);
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    runWorker();
+    app.scheduled();
+    assert(app.listens==49);
+    std::puts("Verified 23 tracks by title and ID, Zoro stem, interrupted stream and reconnection");
 }

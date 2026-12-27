@@ -73,6 +73,19 @@ inline bool catalog(const std::string& url, const cJSON* j, std::vector<Song>& o
         if (!clean(t.id, 64) || !clean(t.title, 128) || !clean(t.artist, 96) ||
             !t.url.ends_with(".mp3"))
             return false;
+        // GitHub manifests may contain literal filename spaces or existing %20.
+        // Encode only ASCII spaces, then apply the same path and origin checks.
+        if (t.url.find(' ') != std::string::npos) {
+            const size_t limit = 512 + std::string_view(raw).size();
+            if (t.url.size() > limit)
+                return false;
+            const size_t bytes = t.url.size() + 2 * std::count(t.url.begin(), t.url.end(), ' ');
+            if (bytes > limit)
+                return false;
+            t.url.reserve(bytes);
+            for (size_t pos = 0; (pos = t.url.find(' ', pos)) != std::string::npos; pos += 3)
+                t.url.replace(pos, 1, "%20");
+        }
         if (!t.url.starts_with(raw)) {
             if (!pathOK(t.url))
                 return false;
@@ -98,9 +111,30 @@ inline std::string fold(std::string s) {
             c += 32;
     return s;
 }
+// Exact filename fallback for spoken names that differ from display metadata.
+// The input URL is already validated. No per-song alias allocation.
+inline bool matchesStem(const Song& s, std::string_view folded) {
+    std::string_view name(s.url);
+    if (folded.empty() || !name.ends_with(".mp3"))
+        return false;
+    name.remove_prefix(name.rfind('/') + 1);
+    name.remove_suffix(4);
+    for (char c : folded) {
+        if (name.empty())
+            return false;
+        if (c == ' ' && name.starts_with("%20")) {
+            name.remove_prefix(3);
+        } else if (c == std::tolower(static_cast<unsigned char>(name.front()))) {
+            name.remove_prefix(1);
+        } else {
+            return false;
+        }
+    }
+    return name.empty();
+}
 inline bool matches(const Song& s, const std::string& folded) {
     return fold(s.title).find(folded) != std::string::npos ||
-           fold(s.artist).find(folded) != std::string::npos;
+           fold(s.artist).find(folded) != std::string::npos || matchesStem(s, folded);
 }
 inline cJSON* page(const std::vector<Song>& songs, const std::string& query, int offset,
                    int limit, bool titles_only = false) {
