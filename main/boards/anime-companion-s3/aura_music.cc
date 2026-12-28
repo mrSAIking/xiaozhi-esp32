@@ -15,11 +15,15 @@ namespace {
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 std::mutex mu;
 bool enabled = false, refresh = false, fetching = false, worker_running = false, network = false;
-int64_t refresh_due = 0;
+constexpr int64_t minute = 60000000LL;
+int64_t refresh_due = 0, earliest = 0, rate_until = 0;
+std::string etag, last_failure;
+int duration = 0;
+bool estimated = false;
 unsigned failures = 0;
-std::atomic<bool> cancel{false}, cancel_manifest{false};
+std::atomic<bool> cancel{false}, cancel_catalog{false};
 uint32_t generation = 0, catalog_revision = 0, play_id = 0;
-std::string url, library = "Unconfigured", state = "Idle", error;
+std::string url = defaultRepo, library = "Disabled", state = "Idle", error;
 std::vector<Song> songs;
 Song selected;
 bool pending = false, follow_up = false;
@@ -30,6 +34,13 @@ void update(const char* value) {
     std::lock_guard lock(mu);
     if (active && !cancel)
         state = value;
+}
+void setDuration(int ms, bool estimate) {
+    std::lock_guard lock(mu);
+    if (active && !cancel) {
+        duration=(ms+500)/1000;
+        estimated=estimate && ms>0;
+    }
 }
 void stopLocked() {
     follow_up = false;
@@ -50,17 +61,20 @@ bool kickLocked() {
     return worker_running;
 }
 void retryLocked(const char* reason) {
-    constexpr int kRetrySeconds[] = {5, 15, 45};
-    library = reason;
-    refresh = failures < std::size(kRetrySeconds);
-    ESP_LOGW("AuraMusic", "Catalog attempt failed: %s; retry %s", reason,
-             refresh ? "scheduled" : "limit reached");
-    if (refresh)
-        refresh_due = esp_timer_get_time() + 1000000LL * kRetrySeconds[failures++];
+    constexpr int delays[] = {65,130,260,900};
+    last_failure = library = reason;
+    refresh = true;
+    refresh_due = esp_timer_get_time() + 1000000LL * delays[failures];
+    if (failures < std::size(delays)-1) ++failures;
+    ESP_LOGW("AuraMusic", "Discovery failed: %s", reason);
+}
+bool dueLocked() {
+    auto now=esp_timer_get_time();
+    return enabled && network && refresh && !active && !pending && !fetching &&
+           now>=refresh_due && now>=earliest && now>=rate_until;
 }
 bool startRefreshLocked() {
-    if (!enabled || !network || !refresh || esp_timer_get_time() < refresh_due)
-        return true;
+    if (!dueLocked()) return true;
     if (kickLocked())
         return true;
     retryLocked("Music task allocation failed");
@@ -68,15 +82,15 @@ bool startRefreshLocked() {
 }
 void queueRefreshLocked() {
     refresh = enabled && network;
-    refresh_due = 0;
     if (refresh) {
-        failures = 0;
+        if (!failures) refresh_due=0;
         library = "Refresh queued";
     }
 }
-const char* configure(bool on, const std::string& path) {
-    if ((on || !path.empty()) && (root(path).empty() || !path.ends_with(".json")))
-        return "Use a raw.githubusercontent.com JSON manifest URL";
+const char* configure(bool on, const std::string& input) {
+    auto repo = repository(input);
+    if (repo.empty()) return "Invalid repository URL";
+    auto path = std::string(github) + repo;
     std::lock_guard lock(mu);
     if (enabled == on && url == path)
         return nullptr;  // Re-saving the same source must not discard its verified songs.
@@ -97,8 +111,13 @@ const char* configure(bool on, const std::string& path) {
     url = path;
     failures = 0;
     songs.clear();
+    selected = {};
+    duration = 0;
+    estimated = false;
+    etag.clear();
+    last_failure.clear();
     synced = 0;
-    cancel_manifest = true;
+    cancel_catalog = true;
     library = on ? "Awaiting home Wi-Fi" : "Disabled";
     queueRefreshLocked();
     startRefreshLocked();  // The NVS write succeeded even if the worker needs to retry.
@@ -121,20 +140,12 @@ const char* play(const std::string& name) {
             break;
         }
     if (!match) {
-        const auto query = fold(name);
+        const auto query = normalize(name);
         for (const auto& s : songs)
-            if (fold(s.title) == query) {
-                if (match)
-                    return "Multiple matching titles. Use the song ID";
+            if (s.title == name || (!query.empty() && normalize(s.title) == query)) {
+                if (match) return "Multiple matching titles. Use the song ID";
                 match = &s;
             }
-        if (!match)
-            for (const auto& s : songs)
-                if (matchesStem(s, query)) {
-                    if (match)
-                        return "Multiple matching files. Use the song ID";
-                    match = &s;
-                }
     }
     if (!match)
         return "Song unavailable. Search the catalog for a title or ID";
@@ -142,6 +153,9 @@ const char* play(const std::string& name) {
         return "Music task unavailable";
     follow_up = false;
     selected = *match;
+    duration = 0;
+    estimated = false;
+    if (fetching) cancel_catalog = true;
     error.clear();
     position = 0;
     pending = true;
@@ -181,7 +195,7 @@ void run(void*) {
                 });
             }
             lock.unlock();
-            auto err = cancel ? nullptr : Stream(track.url, audio(), cancel, update);
+            auto err = cancel ? nullptr : Stream(track.url, audio(), cancel, update, setDuration);
             if (!err && !cancel) {
                 // Wait for the output task and the final accepted I2S descriptor.
                 while (!cancel && (!audio().IsPlaybackIdle() || !audio().SpeakerDrained()))
@@ -209,34 +223,46 @@ void run(void*) {
                 if (listen) app.ListenAfterMusic();
                 else app.GetAudioService().EnableWakeWordDetection(true);
             });
-        } else if (enabled && network && refresh && esp_timer_get_time() >= refresh_due) {
+        } else if (dueLocked()) {
+            earliest=esp_timer_get_time()+65000000LL;
+            Listing reply{etag};
             auto target = url;
             auto version = generation;
             refresh = false;
             fetching = true;
-            cancel_manifest = false;
+            cancel_catalog = false;
             library = "Fetching library";
             lock.unlock();
             std::string bytes;
-            auto err = Manifest(target, bytes, cancel_manifest);
+            auto err = Discover(target, bytes, cancel_catalog, reply);
             std::vector<Song> found;
-            if (!err) {
+            if (!err && !reply.unchanged) {
                 Json j(cJSON_ParseWithLengthOpts(bytes.c_str(), bytes.size() + 1, nullptr, true),
                        cJSON_Delete);
-                if (bytes.find(char(0)) != std::string::npos || !j ||
+                if (bytes.find(char(0)) != std::string::npos || bytes.find("\\u0000") != std::string::npos || !j ||
                     !catalog(target, j.get(), found))
-                    err = "Invalid catalog or song path";
+                    err = "Incomplete, invalid or oversized GitHub tree";
             }
             lock.lock();
             fetching = false;
+            if (reply.wait_seconds)
+                rate_until=esp_timer_get_time()+1000000LL*reply.wait_seconds;
             if (generation == version && network) {
-                if (err) {
+                if (cancel_catalog) {
+                    queueRefreshLocked();
+                } else if (err) {
                     retryLocked(err);
                 } else {
                     library = "Verified";
                     failures = 0;
-                    songs.swap(found);
-                    ++catalog_revision;
+                    last_failure.clear();
+                    if (!reply.unchanged) {
+                        etag.swap(reply.etag);
+                        songs.swap(found);
+                        ++catalog_revision;
+                    }
+                    refresh = true;
+                    refresh_due = esp_timer_get_time()+15*minute;
                     auto t = time(nullptr);
                     synced = t > 1700000000 ? t : 0;
                     ESP_LOGI("AuraMusic", "GitHub catalog verified: %zu song(s)", songs.size());
@@ -271,7 +297,7 @@ void Network(bool on) {
     if (network != on) {
         network = on;
         ++generation;
-        cancel_manifest = true;
+        cancel_catalog = true;
         if (!on)
             stopLocked();
         if (enabled && !on)
@@ -283,7 +309,7 @@ void Network(bool on) {
 }
 View Player() {
     std::lock_guard lock(mu);
-    return {selected.title, selected.artist, state, selected.duration,
+    return {selected.title, state, duration,
             speaker_claimed ? audio().MusicTimeMs() : position, play_id};
 }
 cJSON* Status() {
@@ -294,15 +320,17 @@ cJSON* Status() {
     cJSON_AddBoolToObject(j, "fetching", fetching);
     cJSON_AddBoolToObject(j, "refresh_failed", enabled && failures != 0);
     cJSON_AddBoolToObject(j, "verified", enabled && network && library == "Verified");
-    cJSON_AddBoolToObject(j, "retry_pending", refresh && refresh_due != 0);
+    cJSON_AddBoolToObject(j, "retry_pending", refresh && failures != 0);
     cJSON_AddBoolToObject(j, "active", active.load());
     cJSON_AddStringToObject(j, "url", url.c_str());
     cJSON_AddStringToObject(j, "library", library.c_str());
     cJSON_AddStringToObject(j, "state", state.c_str());
     cJSON_AddStringToObject(j, "error", error.c_str());
     cJSON_AddStringToObject(j, "title", selected.title.c_str());
-    cJSON_AddStringToObject(j, "artist", selected.artist.c_str());
-    cJSON_AddNumberToObject(j, "duration", selected.duration);
+    cJSON_AddNumberToObject(j, "duration", duration);
+    cJSON_AddBoolToObject(j, "estimated", estimated);
+    cJSON_AddBoolToObject(j, "rate_limited", esp_timer_get_time()<rate_until);
+    cJSON_AddStringToObject(j, "last_failure", last_failure.c_str());
     cJSON_AddNumberToObject(j, "ms", speaker_claimed ? audio().MusicTimeMs() : position);
     cJSON_AddNumberToObject(j, "count", songs.size());
     cJSON_AddNumberToObject(j, "revision", catalog_revision);
@@ -329,16 +357,6 @@ const char* Command(const cJSON* j) {
     }
     if (a == "music_play")
         return play(stringField(j, "song"));
-    if (a == "music_refresh") {
-        std::lock_guard lock(mu);
-        if (!enabled || !network)
-            return "Enable music and connect to home Wi-Fi";
-        if (!fetching) {
-            queueRefreshLocked();
-            startRefreshLocked();
-        }
-        return nullptr;
-    }
     return "Unknown music action";
 }
 void Init() {
@@ -347,8 +365,11 @@ void Init() {
         char record[560]{};
         size_t n = sizeof(record);
         if (nvs_get_str(h, "library", record, &n) == ESP_OK && n >= 2) {
-            url = record + 1;
-            enabled = record[0] == '1' && !root(url).empty();
+            // Interpret legacy main-branch manifest settings without a boot write.
+            auto repo = migrate(record+1);
+            if (!repo.empty()) url = std::string(github)+repo;
+            else if (record[1]) { url.clear(); last_failure="Invalid repository URL"; }
+            enabled = record[0] == '1' && !repo.empty();
             library = enabled ? "Awaiting home Wi-Fi" : "Disabled";
         }
         nvs_close(h);
@@ -357,20 +378,20 @@ void Init() {
     auto& m = McpServer::GetInstance();
     m.AddTool(
         "self.music.list_songs",
-        "Announce only song titles. Never read artists or IDs. Preview six by default. Continue with "
+        "Announce only song titles. Never read IDs. Preview six by default. Continue with "
         "next_offset until absent.",
-        PropertyList({Property("query", kPropertyTypeString, std::string("")).SetMaxLength(128),
+        PropertyList({Property("query", kPropertyTypeString, std::string("")).SetMaxLength(259),
                       Property("offset", kPropertyTypeInteger, 0, 0, 256),
                       Property("limit", kPropertyTypeInteger, 6, 1, 12)}),
         [](const PropertyList& p) -> ToolResult {
             std::lock_guard lock(mu);
             auto* result = page(songs, p["query"].value<std::string>(), p["offset"].value<int>(),
-                                p["limit"].value<int>(), true);
+                                p["limit"].value<int>());
             cJSON_AddStringToObject(result, "status", enabled ? library.c_str() : "Music unavailable");
             return result;
         });
     m.AddTool("self.music.play", "Play a configured GitHub library song by exact title or ID. Confirm by title only.",
-              PropertyList({Property("song", kPropertyTypeString).SetMaxLength(128)}),
+              PropertyList({Property("song", kPropertyTypeString).SetMaxLength(259)}),
               [](const PropertyList& p) -> ToolResult {
                   if (auto e = play(p["song"].value<std::string>()))
                       return std::unexpected(e);
@@ -384,7 +405,7 @@ void Init() {
     m.AddTool("self.music.status", "Report actual local library playback and elapsed milliseconds.",
               PropertyList(), [](const PropertyList&) -> ToolResult {
                   auto* result = Status();
-                  cJSON_DeleteItemFromObject(result, "artist");
+                  cJSON_DeleteItemFromObject(result, "url");
                   return result;
               });
 }

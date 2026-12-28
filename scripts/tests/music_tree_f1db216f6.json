@@ -1,0 +1,199 @@
+{
+  "sha": "f1db216f64834df2ba6cfb5362eea1642ee735f9",
+  "url": "https://api.github.com/repos/mrSAIking/aura-music/git/trees/f1db216f64834df2ba6cfb5362eea1642ee735f9",
+  "tree": [
+    {
+      "path": "Aasa Kooda.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5be1b4bf460e75a33f26bbb744cfba974b0854d8",
+      "size": 9152685,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/5be1b4bf460e75a33f26bbb744cfba974b0854d8"
+    },
+    {
+      "path": "Copys.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34820f91d5d79d24f5aaf14810f76dfe127ee4bb",
+      "size": 8089005,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/34820f91d5d79d24f5aaf14810f76dfe127ee4bb"
+    },
+    {
+      "path": "Heat Waves.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ef1c35a32bf55ccc6109e8b594385415e61789d4",
+      "size": 10492845,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/ef1c35a32bf55ccc6109e8b594385415e61789d4"
+    },
+    {
+      "path": "Infinity.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9984eea4c0e642e2625944d294d94580118d35a4",
+      "size": 10569645,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/9984eea4c0e642e2625944d294d94580118d35a4"
+    },
+    {
+      "path": "Mood.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1784481f2436e44ef73e5b33695f5396a2513bff",
+      "size": 6508845,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/1784481f2436e44ef73e5b33695f5396a2513bff"
+    },
+    {
+      "path": "One Sun One Moon.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4913c1534a1a3a10324416d672e0e319b9fa7d52",
+      "size": 8634285,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/4913c1534a1a3a10324416d672e0e319b9fa7d52"
+    },
+    {
+      "path": "Parano.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3729f3b5c37e3c7505a9885e32623ba86d48ba20",
+      "size": 5462445,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/3729f3b5c37e3c7505a9885e32623ba86d48ba20"
+    },
+    {
+      "path": "Playdate.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5ba56cc9f8148f7d4cf9e1ceb5f22bc526717a60",
+      "size": 11977965,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/5ba56cc9f8148f7d4cf9e1ceb5f22bc526717a60"
+    },
+    {
+      "path": "Violin.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "944e1bca210797c54bb3b444eb9f5cfe54f0a240",
+      "size": 8351085,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/944e1bca210797c54bb3b444eb9f5cfe54f0a240"
+    },
+    {
+      "path": "all the stars.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f811f955242c051d709832b176b3724b79763f43",
+      "size": 11135085,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/f811f955242c051d709832b176b3724b79763f43"
+    },
+    {
+      "path": "aura.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ea2eb379c705a0aacaceacb44ea628fb0c4a4eda",
+      "size": 6337005,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/ea2eb379c705a0aacaceacb44ea628fb0c4a4eda"
+    },
+    {
+      "path": "criminal.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1a7ae8caf8588a1b47afb2cd85d30929716fbce7",
+      "size": 4163565,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/1a7ae8caf8588a1b47afb2cd85d30929716fbce7"
+    },
+    {
+      "path": "i wanna be yours.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c5e5033bc89898d3384ae3975f6b3031f9b1f6d4",
+      "size": 8928045,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/c5e5033bc89898d3384ae3975f6b3031f9b1f6d4"
+    },
+    {
+      "path": "ilikemebetter.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f0ce8730e57ff19929da32f8ef07cd757840f191",
+      "size": 8206125,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/f0ce8730e57ff19929da32f8ef07cd757840f191"
+    },
+    {
+      "path": "lento.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "55d479f1200a065e32bcb1be5a1ce27bfbf711f4",
+      "size": 8653485,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/55d479f1200a065e32bcb1be5a1ce27bfbf711f4"
+    },
+    {
+      "path": "love me not.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d059f59eb4612e69c43bcf0c0220358ece956243",
+      "size": 11479725,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/d059f59eb4612e69c43bcf0c0220358ece956243"
+    },
+    {
+      "path": "love story.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "05d05b52c220bf607da729cafa5ec83d2979b97c",
+      "size": 13029165,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/05d05b52c220bf607da729cafa5ec83d2979b97c"
+    },
+    {
+      "path": "love.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cb21cfee7bad0c77f0dc3125998836c8fe124133",
+      "size": 9720045,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/cb21cfee7bad0c77f0dc3125998836c8fe124133"
+    },
+    {
+      "path": "power.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9c4a0c52464cde1ee1eba49c5a67931c041186c2",
+      "size": 5509485,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/9c4a0c52464cde1ee1eba49c5a67931c041186c2"
+    },
+    {
+      "path": "raya.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "65ec79b04b1257844a2fcbd7bdc4bd6b131a3e23",
+      "size": 13090605,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/65ec79b04b1257844a2fcbd7bdc4bd6b131a3e23"
+    },
+    {
+      "path": "slient edit.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "41e91e57be17052244fea48e25d426613451a872",
+      "size": 5897325,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/41e91e57be17052244fea48e25d426613451a872"
+    },
+    {
+      "path": "songs.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c4f1cc6b87f28ead53e92e5f839ba72611efc1d4",
+      "size": 3580,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/c4f1cc6b87f28ead53e92e5f839ba72611efc1d4"
+    },
+    {
+      "path": "yala.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f94df4862d28c02cbb21b73d96a84842d1602332",
+      "size": 15199725,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/f94df4862d28c02cbb21b73d96a84842d1602332"
+    },
+    {
+      "path": "zoro.mp3",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1319d4029a3d1c6f8e39ef1e28c14a406419dfc0",
+      "size": 11279085,
+      "url": "https://api.github.com/repos/mrSAIking/aura-music/git/blobs/1319d4029a3d1c6f8e39ef1e28c14a406419dfc0"
+    }
+  ],
+  "truncated": false
+}

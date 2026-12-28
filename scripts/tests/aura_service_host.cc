@@ -8,21 +8,22 @@
 #include "aura_service.cc"
 using namespace aura;
 int main() {
-    const std::string base="https://raw.githubusercontent.com/example/library/main/list/songs.json";
+    const std::string base="https://github.com/example/library";
     std::vector<music::Song> tracks;
-    auto testCatalog=[&](const char* file){auto j=parse(std::string(R"({"version":1,"songs":[{"id":"a","title":"Test","artist":"Aura","file":")")+file+R"("}]})");return music::catalog(base,j.get(),tracks);};
-    assert(testCatalog("songs/test.mp3") && tracks.front().url==base.substr(0,base.rfind('/')+1)+"songs/test.mp3");
-    assert(music::matches(tracks.front(),"aura")&&!music::matches(tracks.front(),"missing"));
-    assert(testCatalog("songs/a b%20c.mp3") && tracks.front().url.ends_with("/songs/a%20b%20c.mp3"));
-    assert(music::matchesStem(tracks.front(),"a b c") && !music::matchesStem(tracks.front(),"a b"));
-    assert(testCatalog((base.substr(0,base.rfind('/')+1)+"A B.mp3").c_str()) && tracks.front().url.ends_with("/A%20B.mp3"));
-    for (auto bad : {"a%2520b.mp3","a%2fb.mp3","../A B.mp3","a b?.mp3","a b#.mp3","a b\\\\c.mp3",
-                     "https://raw.githubusercontent.com/other/library/main/a b.mp3"})
-        assert(!testCatalog(bad) && tracks.front().url.ends_with("/A%20B.mp3"));
-    assert(!testCatalog((std::string(200,' ')+".mp3").c_str()));
-    assert(!testCatalog("../test.mp3") && !testCatalog("songs/%2E%2E/test.mp3") && !testCatalog("https://raw.githubusercontent.com/other/library/main/test.mp3"));
+    auto testCatalog=[&](const char* file){auto j=parse(std::string(R"({"truncated":false,"tree":[{"type":"blob","mode":"100644","path":")")+file+R"("}]})");return music::catalog(base,j.get(),tracks);};
+    assert(testCatalog("songs/test.mp3") && tracks.front().url=="https://raw.githubusercontent.com/example/library/main/songs/test.mp3");
+    assert(testCatalog("songs/a b%20c.MP3") && tracks.front().url.ends_with("/songs/a%20b%2520c.MP3"));
+    assert(testCatalog("曲/a b?#.MP3") && tracks.front().url.ends_with("/%E6%9B%B2/a%20b%3F%23.MP3"));
+    assert(music::normalize("CAFÉ")=="café");
+    assert(music::normalize("Aasa_Kooda.MP3")=="aasa kooda");
+    assert(!testCatalog("../A.mp3") && !testCatalog("a//b.mp3"));
     assert(!music::catalog(base,nullptr,tracks));
-    for(int n=1;n<15;n++)tracks.push_back({std::to_string(n),"Song "+std::to_string(n),"Fixture","",4});
+    auto truncated=parse(R"({"truncated":true,"tree":[]})");
+    assert(!music::catalog(base,truncated.get(),tracks) && tracks.size()==1);
+    for(auto bad : {"http://github.com/a/b","https://github.com.evil/a/b",
+        "https://github.com/a/b?query","https://github.com/a/..","https://github.com/a/b/c"})
+        assert(music::repository(bad).empty());
+    for(int n=1;n<15;n++)tracks.push_back({std::to_string(n),"Song "+std::to_string(n),""});
     for(int offset:{0,6,12}){
         Json page(music::page(tracks,"",offset,6),cJSON_Delete);
         assert(num(page.get(),"total")==15);

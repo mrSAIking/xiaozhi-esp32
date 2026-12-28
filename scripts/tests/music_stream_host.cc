@@ -29,15 +29,71 @@ int main(int argc, char** argv) {
             assert(audio.frames > 120 && allocations == 0);
         }
     }
-    content = R"({"version":1,"songs":[{"id":"001","title":"Zoro","artist":"Unknown","duration_seconds":281,"file":"zoro.mp3"}]})";
-    mime = "text/plain; charset=utf-8";
+    content = R"({"truncated":false,"tree":[{"type":"blob","mode":"100644","path":"zoro.mp3"}]})";
+    mime = "application/json; charset=utf-8";
     std::string body;
-    const std::string url = "https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
-    assert(!music::Manifest(url,body,cancelled) && body==content);
+    const std::string url = music::defaultRepo;
+    music::Listing reply;
+    assert(!music::Discover(url,body,cancelled,reply) && body==content && reply.etag=="tag");
+    code=304;
+    assert(!music::Discover(url,body,cancelled,reply) && reply.unchanged && validator=="tag");
+    code=429;
+    reply={};
+    assert(music::Discover(url,body,cancelled,reply) && reply.wait_seconds==360);
+    code=200;
     auto json = cJSON_Parse(body.c_str());
     std::vector<music::Song> found;
     assert(music::catalog(url,json,found) && found.size()==1 && found[0].url.ends_with("/main/zoro.mp3"));
     cJSON_Delete(json);
+    uint8_t data[1441]={255,251,228,0};
+    const music::Frame stereo(data);
+    assert(stereo.bytes==960 && stereo.rate==48000 && stereo.samples==1152);
+    for (auto mark:{"Xing","Info","VBRI"}) {
+        memset(data+4,0,sizeof(data)-4);
+        memcpy(data+36,mark,4);
+        data[43]=1;
+        data[!strcmp(mark,"VBRI")?53:47]=100;
+        music::Mp3Clock clock;
+        clock.add(data,stereo,96000);
+        assert(clock.duration(96000)==2400);
+    }
+    memset(data+4,0,sizeof(data)-4);
+    // Info header layout/padding from the local zoro.mp3 file.
+    memcpy(data+36,"Info",4);
+    data[43]=15; data[46]=0x2d; data[47]=0xe4;
+    memcpy(data+156,"Lavc",4);
+    data[177]=0x24; data[178]=0x02; data[179]=0xcc;
+    music::Mp3Clock gapless;
+    gapless.add(data,stereo,11279040);
+    assert(gapless.duration(11279040)==281925);
+    memset(data+4,0,sizeof(data)-4);
+    music::Mp3Clock clock;
+    for(int i=0;i<16;++i) clock.add(data,stereo,96000);
+    assert(clock.duration(96000)==2400 && clock.duration(0)==0);
+    data[2]=0x94;
+    for(int i=0;i<16;++i) clock.add(data,music::Frame(data),96000);
+    assert(clock.variable && clock.duration(96000)==3408 && clock.duration(0,true)==768);
+    data[1]=0xf3;
+    assert(music::Frame(data).rate==24000 && music::Frame(data).samples==576);
+    data[1]=0xe3;
+    assert(music::Frame(data).rate==12000 && music::Frame(data).samples==576);
+    data[1]=0xeb;
+    assert(!music::Frame(data).bytes);
+    // A 256 KiB ID3v2.4 tag is skipped in a ring half its size.
+    content.assign(262154,0);
+    memcpy(content.data(),"ID3",3);
+    content[3]=4;
+    content[7]=16;
+    for(int i=0;i<100;++i) {
+        content.append("\xff\xfb\xe4",3);
+        content.append(957,0);
+    }
+    content.append("TAG").append(125,0);
+    mime="audio/mpeg";
+    static int final_ms=0;
+    assert(!music::Stream("test",audio,cancelled,updateState,
+        [](int ms,bool estimated){ if(!estimated) final_ms=ms; }));
+    assert(final_ms==2400 && allocations==0);
     content = readFixture(std::string(argv[1]) + "/evening.mp3");
     mime = "audio/mpeg";
     cut = true;

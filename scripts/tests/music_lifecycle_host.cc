@@ -6,21 +6,22 @@
 #include <cstdio>
 #include <iterator>
 
-static constexpr const char* url = "https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
-// Manifest snapshot from aura-music f1db216f6. Exercise the real parser and MCP callbacks.
+static constexpr auto url = music::defaultRepo;
+// Git tree captured at f1db216f6. No MP3 files or manifest contents required.
 std::string snapshot;
 std::string expected_url;
 unsigned requests = 0, streams = 0;
-bool fail_tls = true, fail_stream = false, disconnect_stream = false;
-const char* music::Manifest(const std::string& target, std::string& bytes, const std::atomic<bool>& cancel) {
+bool limited=false, fail_tls = true, fail_stream = false, disconnect_stream = false;
+const char* music::Discover(const std::string& target, std::string& bytes, const std::atomic<bool>& cancel, Listing& reply) {
     ++requests;
     assert(target == url && !cancel);
+    if (limited) {reply.wait_seconds=360;return "GitHub rate limit reached";}
     if (fail_tls) return "Cannot connect to library";
     if (!snapshot.empty()) { bytes = snapshot; return nullptr; }
-    bytes = R"({"version":1,"songs":[{"id":"001","title":"Zoro","artist":"Unknown","duration_seconds":281,"file":"zoro.mp3"}]})";
+    bytes = R"({"truncated":false,"tree":[{"type":"blob","mode":"100644","path":"zoro.mp3"}]})";
     return nullptr;
 }
-const char* music::Stream(const std::string& target, AudioService&, const std::atomic<bool>& cancel, Update update) {
+const char* music::Stream(const std::string& target, AudioService&, const std::atomic<bool>& cancel, Update update, Duration duration) {
     if (!snapshot.empty()) {
         assert(target == expected_url && !cancel);
         ++streams;
@@ -36,8 +37,9 @@ const char* music::Stream(const std::string& target, AudioService&, const std::a
     ++streams;
     if (fail_stream) return "Decode failed";
     update("Playing");
+    duration(281000,false);
     auto view = music::Player();
-    assert(view.title=="Zoro" && view.artist=="Unknown" && view.duration==281);
+    assert(view.title=="zoro" && view.duration==281);
     assert(view.state=="Playing" && view.id==music::PlaybackId());
     return nullptr;
 }
@@ -56,8 +58,9 @@ static void check(bool ready, std::string_view label, int count) {
     cJSON_Delete(s);
 }
 int main() {
-    persisted = std::string("1") + url;
+    persisted = "1https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
     music::Init();
+    assert(music::url==url && music::enabled);
     assert(McpServer::GetInstance().tools.size() == 4);
     music::Network(false);
     check(false,"Awaiting",0);
@@ -69,13 +72,13 @@ int main() {
     check(true,"allocation failed",0);
     assert(!next_task);
     fail_allocation = false;
-    mock_us += 6000000;
+    mock_us += 66000000;
     music::Network(true);
     runWorker();
     check(true,"Cannot connect to library",0);
     music::Network(true);
     assert(!next_task && requests == 1);
-    mock_us += 16000000;
+    mock_us += 131000000;
     fail_tls = false;
     music::Network(true);
     runWorker();
@@ -85,13 +88,13 @@ int main() {
 
     auto& tools = McpServer::GetInstance().tools;
     auto list = std::get<cJSON*>(tools.at("self.music.list_songs")({}));
-    assert(std::string_view(music::stringField(cJSON_GetArrayItem(cJSON_GetObjectItem(list,"songs"),0),"title")) == "Zoro");
+    assert(std::string_view(music::stringField(cJSON_GetArrayItem(cJSON_GetObjectItem(list,"songs"),0),"title")) == "zoro");
     auto row = cJSON_GetArrayItem(cJSON_GetObjectItem(list,"songs"),0);
     assert(cJSON_GetObjectItem(row,"id") && !cJSON_GetObjectItem(row,"artist"));
     assert(!cJSON_GetObjectItem(row,"duration"));
     cJSON_Delete(list);
     PropertyList play;
-    play.overrides.emplace("song",Property("song",0,std::string("001")));
+    play.overrides.emplace("song",Property("song",0,music::songId("zoro.mp3")));
     assert(std::get<bool>(tools.at("self.music.play")(play)));
     runWorker();
     assert(streams == 1 && !music::active && !music::speaker_claimed);
@@ -129,12 +132,15 @@ int main() {
         music::Network(false);
         check(false,"Awaiting",1);
         music::Network(true);
+        assert(!next_task);
+        mock_us+=66000000;
+        music::Network(true);
         runWorker();
         check(true,"Verified",1);
     }
     assert(requests == 4);
 
-    std::ifstream file("scripts/tests/music_catalog_f1db216f6.json");
+    std::ifstream file("scripts/tests/music_tree_f1db216f6.json");
     assert(file);
     snapshot.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     music::Network(false);
@@ -144,26 +150,22 @@ int main() {
     cJSON_AddStringToObject(settings,"url",url);
     assert(!music::Command(settings));
     cJSON_Delete(settings);
+    mock_us+=66000000;
     check(false,"Awaiting",1);  // Unchanged URL retains the first catalog offline.
     assert(!next_task);
     music::Network(true);
     runWorker();
     check(true,"Verified",23);
-    auto manifest = cJSON_Parse(snapshot.c_str());
-    assert(manifest);
-    auto rows = cJSON_GetObjectItem(manifest,"songs");
-    int encoded = 0;
-    for (int i=0; i<23; ++i) {
-        auto entry = cJSON_GetArrayItem(rows,i);
-        std::string path = music::stringField(entry,"file");
-        encoded += path.find(' ') != path.npos;
-        expected_url = std::string(url, std::string(url).rfind('/')+1);
-        for (char c : path) {
+    int encoded=0;
+    for (const auto& track:music::songs) {
+        expected_url="https://raw.githubusercontent.com/mrSAIking/aura-music/main/";
+        for (char c : track.title) {
             if (c==' ') expected_url+="%20";
             else expected_url+=c;
         }
-        for (const char* field : {"title","id"}) {
-            std::string request=music::stringField(entry,field);
+        expected_url+=".mp3";
+        encoded+=expected_url.find("%20")!=std::string::npos;
+        for (const auto& request:{track.title,track.id}) {
             play.overrides.at("song").data=request;
             assert(std::get<bool>(tools.at("self.music.play")(play)));
             runWorker();
@@ -171,7 +173,6 @@ int main() {
             app.scheduled();
         }
     }
-    cJSON_Delete(manifest);
     assert(encoded==8);
     PropertyList query;
     query.overrides.emplace("query",Property("query",0,std::string("Zoro")));
@@ -191,6 +192,7 @@ int main() {
     assert(app.listens==48 && !music::active && !music::speaker_claimed);
     check(false,"Awaiting",23);
     disconnect_stream=false;
+    mock_us+=66000000;
     music::Network(true);
     runWorker();
     check(true,"Verified",23);
@@ -203,6 +205,7 @@ int main() {
     assert(!music::configure(true,url) && !next_task);
     check(true,"Verified",23);
     fail_tls=true;
+    mock_us+=66000000;
     music::Network(false);
     music::Network(true);
     music::Network(true);
@@ -212,17 +215,45 @@ int main() {
     music::Network(true);
     assert(!next_task);
     fail_tls=false;
-    mock_us+=6000000;
+    mock_us+=66000000;
     music::Network(true);
     runWorker();
     check(true,"Verified",23);
     music::Network(false);
-    assert(!music::configure(true,"https://raw.githubusercontent.com/example/music/main/list.json"));
+    assert(!music::configure(true,"https://github.com/example/music"));
     check(false,"Awaiting",0);
     assert(!next_task);
     assert(!music::configure(true,url));
+    mock_us+=66000000;
     music::Network(true);
     runWorker();
     check(true,"Verified",23);
-    std::puts("Verified 23 tracks by title and ID, Zoro stem, interrupted stream and reconnection");
+    const auto initial=requests;
+    mock_us+=899000000;
+    music::Network(true);
+    assert(!next_task);
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    mock_us+=2000000;
+    music::Network(true);
+    assert(requests==initial);
+    snapshot=R"({"truncated":false,"tree":[{"type":"blob","mode":"100644","path":"New.MP3"}]})";
+    runWorker();
+    assert(requests==initial+1 && music::songs.size()==1 && music::songs.front().title=="New");
+    limited=true;
+    mock_us+=901000000;
+    music::Network(true);
+    runWorker();
+    check(true,"GitHub rate limit",1);
+    music::Network(false);
+    mock_us+=300000000;
+    music::Network(true);
+    assert(!next_task);
+    mock_us+=61000000;
+    limited=false;
+    snapshot=R"({"tree":[],"truncated":false})";
+    music::Network(true);
+    runWorker();
+    check(true,"Verified",0);
+    std::puts("Verified 23 tracks by title and ID, legacy migration, interrupted stream, scheduled additions and deletion");
+
 }

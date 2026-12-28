@@ -7,7 +7,7 @@
 #include <vector>
 using namespace music::ui;
 struct Song {
-    std::string title,artist,state;
+    std::string title,state;
     int duration;
     // Exercise different integer types for SDK clock values and literals.
     unsigned long ms;
@@ -23,7 +23,7 @@ int main(int argc,char** argv) {
     std::vector<uint16_t> buffer(320*480+2,0x1234);
     auto frame=buffer.data()+1;
     PlayerRenderer render;
-    Song song{"Evening test","Project Aura","Playing",8,2000,1};
+    Song song{"Evening test","Playing",8,2000,1};
     int full=0,disc=0,regions=0;
     int pixels=0;
     std::vector<unsigned char> covered(Disc*Disc);
@@ -137,7 +137,7 @@ int main(int argc,char** argv) {
     }
     // Compare every incremental frame with a fresh render. Model the panel
     // by publishing only the dirty pixels, checking both circles for trails.
-    song={"Zoro","WUYS & KIT","Playing",282,0,99};
+    song={"Zoro","Playing",282,0,99};
     render.Reset();
     assert(draw(0));
     const int opens=full;
@@ -169,18 +169,24 @@ int main(int argc,char** argv) {
         assert(buffer.front()==0x1234 && buffer.back()==0x1234);
         out.write(reinterpret_cast<const char*>(frame),320*480*2);
     };
-    song={"Evening test","Project Aura","Playing",8,2000,100};
-    draw(0);save();
-    song={"Chasing the Last Light Beyond the Horizon","Café Luna & The Midnight Orchestra","Playing",281,78200,101};
+    song={"Aasa Kooda","Playing",0,73000,100};
+    draw(0);
+    const int priorFull=full;
+    song.duration=229;
+    draw(10);
+    prepare(song.ms);
+    assert(buffer==prepared && full==priorFull);
+    save();
+    song={"Chasing the Last Light Beyond the Horizon","Playing",281,78200,101};
     draw(0);
     for(int y=283;y<330;y++)
         for(int x=296;x<320;x++) assert(frame[y*Width+x]==Background);
     save();
     song.state="Paused";
     draw(500); save();
-    song={"Evening test","Project Aura","Playing",75,20000,102};
+    song={"Evening test","Playing",75,20000,102};
     draw(0);save(); // Aligned reference pose
-    song={"Zoro","WUYS & KIT","Playing",282,0,103};
+    song={"Zoro","Playing",282,0,103};
     for(unsigned ms=0;ms<20000;ms+=200) {
         song.ms=ms;
         assert(draw(ms));

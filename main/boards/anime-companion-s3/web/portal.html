@@ -175,11 +175,11 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
 
 <section id="music" hidden>
   <article class="box">
-    <h2>GitHub Catalog</h2>
+    <h2>GitHub Music Library</h2>
     <p><span id="catalogStatus" class="serviceStatus" role="status">Waiting for home Wi-Fi</span></p>
     <label><input type="checkbox" class="switch" id="musicOn"> GitHub Music</label>
-    <label for="libraryURL">Manifest URL</label>
-    <input id="libraryURL" name="music_catalog_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="550" placeholder="https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json">
+    <label for="libraryURL">GitHub Repository URL</label>
+    <input id="libraryURL" name="music_catalog_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="550" placeholder="https://github.com/mrSAIking/aura-music">
     <div class="actions"><button class="btn primary" id="musicSave">Save settings</button></div>
     <p id="libraryNote"></p>
   </article>
@@ -611,22 +611,25 @@ function musicStatus(s) {
     $("musicOn").checked=music.enabled;
     $("libraryURL").value=music.url;
   }
+  const status=$("catalogStatus"), count=music.count||0;
   const ready=music.enabled && music.station_ready && music.verified;
   const pending=music.fetching || music.library==="Refresh queued";
+  const invalid=music.last_failure?.startsWith("Invalid repository URL");
+  const limited=music.rate_limited && !ready;
   const failed=music.enabled && music.station_ready && !ready && !pending;
-  const status=$("catalogStatus");
-  status.textContent=!music.enabled?"Music disabled":
+  status.textContent=invalid?"Invalid repository URL or missing main branch":
+    !music.enabled?"Music disabled":limited?"GitHub rate limit reached":
     !music.station_ready?"Waiting for home Wi-Fi":
-    pending?"Refreshing music catalog…":
-    ready?"Catalog ready — "+music.count+(music.count===1?" song":" songs"):
-    music.count?"Unable to refresh — previous catalog retained":"Unable to refresh";
+    pending?"Discovering songs…":
+    ready?(count?"Music library ready — "+count+(count===1?" song":" songs"):"Empty repository — no MP3 files"):
+    count?"Unable to refresh — previous catalog retained":"Unable to refresh";
   status.classList.toggle("online",!!ready);
-  status.classList.toggle("failed",!!failed);
+  status.classList.toggle("failed",!!(invalid || limited || failed));
   $("libraryNote").textContent=!music.enabled?"":!music.station_ready?
-    (music.refresh_failed?(music.count?"Last refresh failed. Previous catalog retained. ":"Last refresh failed. "):"")+
-    (music.count?music.count+(music.count===1?" song cached. ":" songs cached. "):"")+
-    "Aura refreshes the catalog automatically after you leave Settings and reconnect.":
-    failed?(music.library||"Check the manifest URL.")+(music.retry_pending?" Retrying automatically.":""):"";
+    (music.refresh_failed?"Last refresh failed. "+(music.last_failure||"")+" ":"")+
+    (count?count+(count===1?" song cached. ":" songs cached. "):music.revision?"No MP3 files cached. ":"")+
+    "Aura discovers MP3s automatically on home Wi-Fi after you leave Settings.":
+    failed?(music.library||"Check the repository URL.")+(music.retry_pending?" Retrying automatically.":""):"";
 }
       ["voiceWake","voiceSingle","voiceAck","voiceInterrupt","nativeThreshold"].forEach(id =>
         $(id).oninput = () => mark("voice"));

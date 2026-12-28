@@ -10,25 +10,52 @@
 #include "esp_mp3_dec.h"
 #include "esp_timer.h"
 #include "music_catalog.h"
+#include "mp3_clock.h"
+#include <ctime>
+#include <cstdlib>
 namespace music {
 namespace {
+void memory(const char* phase) {
+#ifdef ESP_PLATFORM
+    constexpr auto caps=MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    ESP_LOGI("Music", "%s: internal=%u largest=%u psram=%u",phase,
+        unsigned(heap_caps_get_free_size(caps)),unsigned(heap_caps_get_largest_free_block(caps)),
+        unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+#else
+    (void)phase;
+#endif
+}
 void pause() { vTaskDelay(pdMS_TO_TICKS(10)); }
+struct Headers {
+    std::string mime, tag;
+    bool exhausted = false;
+    unsigned retry = 0;
+    int64_t reset = 0;
+};
 template <class Sink>
 const char* download(const std::string& url, bool song, const std::atomic<bool>& cancel,
-                     Sink sink) {
-    std::string mime;
+                     Sink sink, Listing* reply = nullptr, std::atomic<uint32_t>* size = nullptr) {
+    Headers headers;
+    auto& mime = headers.mime;
     esp_http_client_config_t c{};
     c.url = url.c_str();
     c.crt_bundle_attach = esp_crt_bundle_attach;
     c.disable_auto_redirect = true;
     c.timeout_ms = song ? 2500 : 6000;
     c.buffer_size = 2048;
-    c.user_data = &mime;
+    c.user_data = &headers;
+    c.buffer_size_tx = url.size()>400 ? 1536 : 512;
     c.event_handler = [](esp_http_client_event_t* e) -> esp_err_t {
-        if (e->event_id == HTTP_EVENT_ON_HEADER && e->header_key &&
-            !strcasecmp(e->header_key, "Content-Type") && e->header_value)
-            *static_cast<std::string*>(e->user_data) =
-                fold(std::string(e->header_value, strnlen(e->header_value, 100)));
+        auto& h = *static_cast<Headers*>(e->user_data);
+        if (e->event_id != HTTP_EVENT_ON_HEADER) return ESP_OK;
+        const char* k = e->header_key;
+        const char* v = e->header_value;
+        if (!k || !v) return ESP_OK;
+        if (!strcasecmp(k,"Content-Type")) h.mime = fold(std::string(v,strnlen(v,100)));
+        if (!strcasecmp(k,"ETag") && strnlen(v,129)<=128 && !strpbrk(v,"\r\n")) h.tag=v;
+        if (!strcasecmp(k,"Retry-After")) h.retry=std::strtoul(v,nullptr,10);
+        if (!strcasecmp(k,"X-RateLimit-Remaining")) h.exhausted=!strcmp(v,"0");
+        if (!strcasecmp(k,"X-RateLimit-Reset")) h.reset=std::strtoll(v,nullptr,10);
         return ESP_OK;
     };
     auto h = esp_http_client_init(&c);
@@ -40,6 +67,11 @@ const char* download(const std::string& url, bool song, const std::atomic<bool>&
     } cleanup{h};
     if (cancel)
         return "Cancelled";
+    if (reply) {
+        esp_http_client_set_header(h,"User-Agent","Project-AURA");
+        esp_http_client_set_header(h,"Accept","application/vnd.github+json");
+        if (!reply->etag.empty()) esp_http_client_set_header(h,"If-None-Match",reply->etag.c_str());
+    }
     auto err = esp_http_client_open(h, 0);
     if (err != ESP_OK) {
         ESP_LOGW("Music", "GitHub HTTPS open failed: %s", esp_err_to_name(err));
@@ -47,6 +79,26 @@ const char* download(const std::string& url, bool song, const std::atomic<bool>&
     }
     auto length = esp_http_client_fetch_headers(h);
     const int status = esp_http_client_get_status_code(h);
+    memory(song ? "Stream TLS" : "Tree TLS");
+    if (reply) {
+        auto now = std::time(nullptr);
+        if (headers.exhausted) {
+            unsigned reset = now > 1700000000 && headers.reset > now && headers.reset-now <= 3600
+                             ? unsigned(headers.reset-now+1) : 3600;
+            reply->wait_seconds = std::max(reset,headers.retry);
+        } else reply->wait_seconds = headers.retry;
+        if (status==304 && !reply->etag.empty()) {
+            reply->unchanged=true;
+            return nullptr;
+        }
+        if (status==429 || status==403) {
+            if (!reply->wait_seconds) reply->wait_seconds=900;
+            return "GitHub rate limit reached";
+        }
+        if (status==404) return "Invalid repository URL or missing main branch";
+        reply->etag=headers.tag;
+    }
+    if (size && length>0 && uint64_t(length)<=UINT32_MAX) *size=uint32_t(length);
     if (status != 200) {
         ESP_LOGW("Music", "GitHub request returned HTTP %d", status);
         return "GitHub file unavailable";
@@ -73,6 +125,7 @@ const char* download(const std::string& url, bool song, const std::atomic<bool>&
                        ? nullptr
                        : "Incomplete file";
         total += n;
+        if (!song && total > 65536) return "Catalog exceeds 64 KiB";
         if (!sink(chunk.data(), size_t(n)))
             return "Transfer cancelled or limit exceeded";
     }
@@ -84,6 +137,7 @@ struct Pipe {
     uint8_t* data;
     std::atomic<bool> stop{false}, done{false};
     std::atomic<uint32_t> read{0}, written{0};
+    std::atomic<uint32_t> size{0};
     const char* error = nullptr;
     unsigned available() { return written.load() - read.load(); }
     static void produce(void* ctx) {
@@ -103,7 +157,7 @@ struct Pipe {
                 n -= copy;
             }
             return n == 0;
-        });
+        }, nullptr, &p.size);
         p.done.store(true);
         vTaskDelete(nullptr);
     }
@@ -180,16 +234,21 @@ struct Decoder {
     }
 };
 }  // namespace
-const char* Manifest(const std::string& url, std::string& data, const std::atomic<bool>& cancel) {
-    return download(url, false, cancel, [&](const char* bytes, size_t n) {
-        if (data.size() + n > 65536)
-            return false;
+const char* Discover(const std::string& url, std::string& data, const std::atomic<bool>& cancel,
+                     Listing& reply) {
+    auto repo = repository(url);
+    if (repo.empty()) return "Invalid repository URL";
+    auto api = "https://api.github.com/repos/" + repo + "/git/trees/main?recursive=1";
+    return download(api, false, cancel, [&](const char* bytes, size_t n) {
+        if (data.size() + n > 65536) return false;
         data.append(bytes, n);
         return true;
-    });
+    }, &reply);
 }
 const char* Stream(const std::string& url, AudioService& audio, const std::atomic<bool>& cancel,
-                   Update update) {
+                   Update update, Duration duration) {
+    memory("Before stream");
+    struct AfterStream { ~AfterStream() { memory("After stream"); } } after;
     std::unique_ptr<uint8_t, decltype(&heap_caps_free)> storage(
         (uint8_t*)heap_caps_malloc(capacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT), heap_caps_free);
     if (!storage)
@@ -204,7 +263,13 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
     if (xTaskCreate(Pipe::produce, "aura-mp3-net", 8192, &p, 3, nullptr) != pdPASS)
         return "Stream task unavailable";
     bool priming = true, first = true, played = false;
-    uint32_t skip = 0;
+    Mp3Clock clock;
+    uint32_t skip = 0, metadata = 0;
+    int reported = 0;
+    auto audioBytes = [&]() -> uint64_t {
+        auto size=p.size.load();
+        return size > metadata ? size-metadata : 0;
+    };
     std::vector<uint8_t> frame(2048);
     const char* error = nullptr;
     while (!cancel) {
@@ -255,6 +320,7 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             }
             skip = 10 + ((frame[6] << 21) | (frame[7] << 14) | (frame[8] << 7) | frame[9]) +
                    ((frame[3] == 4 && (frame[5] & 16)) ? 10 : 0);
+            metadata = skip;
             if (skip > 4 * 1024 * 1024) {
                 error = "ID3 tag exceeds limit";
                 break;
@@ -271,7 +337,8 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             error = n == 128 && played ? p.error : "Invalid MP3 trailer";
             break;
         }
-        int bytes = frameBytes(frame.data());
+        Frame info(frame.data());
+        int bytes = info.bytes;
         if (bytes < 4 || bytes > int(frame.size())) {
             error = "Invalid MPEG Layer III frame";
             break;
@@ -285,6 +352,14 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             continue;
         }
         copy(bytes);
+        clock.add(frame.data(),info,audioBytes());
+        if (duration && (clock.frames==1 || clock.frames==16 || clock.frames%128==0)) {
+            int ms=clock.duration(audioBytes());
+            if (ms!=reported) {
+                duration(ms,!clock.declared);
+                reported=ms;
+            }
+        }
         p.read += bytes;
         if (!d.decode(frame.data(), bytes, audio, played)) {
             error = "MP3 decode or output failed";
@@ -293,6 +368,8 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
         if (played)
             update("Playing");
     }
+    if (!cancel && !error && duration)
+        duration(clock.duration(0,true),false);
     p.stop = true;
     while (!p.done)
         pause();

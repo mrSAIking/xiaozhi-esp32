@@ -1,8 +1,8 @@
 # GitHub music library
 
-Copy this directory into a public GitHub repository. Keep `songs.json` alongside the `songs/` directory. In Aura → Music, enter `https://raw.githubusercontent.com/OWNER/REPOSITORY/main/songs.json`, enable music, and save. Setup hotspot mode allows saving. Home Wi-Fi enables verification and playback. Refresh after changing the repository.
+Upload MP3 files to the main branch of a public GitHub repository. Subfolders work. In the Settings hotspot dashboard, enable GitHub Music and save the repository URL, for example https://github.com/mrSAIking/aura-music. Leave Settings to reconnect to home Wi-Fi. AURA lists regular MP3 files by filename without the extension. Ask for a title or choose an ID if names collide.
 
-Each song needs a unique ID, title, artist and MP3 path. An optional whole-number duration in seconds drives the total-time display. Omit it for unknown duration. Relative paths start at the manifest directory. Absolute raw HTTPS URLs must share its owner, repository and first ref segment. Use a simple branch name or commit SHA. Use letters, digits, underscores, periods, hyphens or tildes in paths, and encode spaces as %20. Redirects are rejected. Limits are 256 songs and 64 KiB JSON. Catalog pages default to six tracks.
+The device checks the Git tree after connection and every 15 minutes when idle. Connection changes and failures are throttled. An incomplete tree, more than 256 MP3s, a response larger than 64 KiB or an oversized path leaves the previous RAM catalog intact. A restart requires a new listing. Only settings are persisted. The player reads duration from streaming frames and may refine estimates as playback proceeds.
 
 The two included test recordings are original generated sine tones dedicated to the public domain under CC0. Studio tone is a 4-second 44.1 kHz CBR recording, and Evening test is an 8-second 48 kHz stereo VBR recording. They are repository examples and are excluded from the firmware image.
 

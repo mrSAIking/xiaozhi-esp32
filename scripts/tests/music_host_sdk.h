@@ -55,7 +55,7 @@ struct esp_http_client_config_t {
     const char* url;
     void (*crt_bundle_attach)();
     bool disable_auto_redirect;
-    int timeout_ms, buffer_size;
+    int timeout_ms, buffer_size, buffer_size_tx;
     void* user_data;
     int (*event_handler)(esp_http_client_event_t*);
 };
@@ -77,10 +77,21 @@ inline void esp_http_client_cleanup(Connection* h) {
     delete h;
     --allocations;
 }
+inline std::string validator;
+inline int esp_http_client_set_header(Connection*,const char* name,const char* value){
+    if (!strcmp(name,"If-None-Match")) validator=value;
+    return 0;
+}
 inline int esp_http_client_open(Connection*, int) { return 0; }
 inline int esp_http_client_fetch_headers(Connection* h) {
     esp_http_client_event_t e{1, "Content-Type", mime.c_str(), h->cfg.user_data};
     h->cfg.event_handler(&e);
+    e.header_key="ETag"; e.header_value="tag";
+    h->cfg.event_handler(&e);
+    if(code==429){
+        e.header_key="Retry-After"; e.header_value="360";
+        h->cfg.event_handler(&e);
+    }
     return content.size();
 }
 inline int esp_http_client_get_status_code(Connection*) { return code; }

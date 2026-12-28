@@ -4,7 +4,7 @@
 #include <string>
 namespace music {
 struct View {
-    std::string title, artist, state;
+    std::string title, state;
     int duration = 0;
     unsigned ms = 0;
     uint32_t id = 0;

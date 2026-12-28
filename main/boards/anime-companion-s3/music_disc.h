@@ -217,7 +217,7 @@ inline void Bar(uint16_t* f,int length) {
 
 class PlayerRenderer {
     uint32_t track_=0, last_position_=0;
-    int seconds_=-1, progress_=-1, volume_=-1;
+    int seconds_=-1, duration_=-1, progress_=-1, volume_=-1;
     int64_t last_advance_=0;
     char status_[20]{};
     bool opened_=false, frozen_=false;
@@ -261,8 +261,20 @@ public:
             track_=song.id;
             last_advance_=now;
             BackgroundArt(f,data);
-            Font(data,0).Text(f,song.title,24,305);
-            Font(data,1).Text(f,song.artist,25,326,RGB(0xb2a9bc));
+            Font title(data,0);
+            std::string_view text(song.title);
+            size_t split=0;
+            if (title.Text(nullptr,text)>270) {
+                for (size_t i=1;i<text.size();++i) {
+                    if (text[i]!=' ' && text[i]!='-' && text[i]!='_') continue;
+                    if (title.Text(nullptr,text.substr(0,i))>270) break;
+                    split=i;
+                }
+            }
+            if (split) {
+                title.Text(f,text.substr(0,split),24,301);
+                title.Text(f,text.substr(split+(text[split]==' ')),24,330);
+            } else title.Text(f,text,24,315);
         }
         bool moving=song.state=="Playing";
         bool advanced=song.ms>last_position_;
@@ -304,11 +316,14 @@ public:
             clear(23,359,78,18);
             std::snprintf(buf,sizeof(buf),"%02d:%02d",seconds/60,seconds%60);
             times.Text(f,buf,25,373,RGB(0xbdb4c6));
-            if (first) {
-                if(song.duration>0) std::snprintf(buf,sizeof(buf),"%02d:%02d",song.duration/60,song.duration%60);
-                else std::strcpy(buf,"--:--");
-                times.Text(f,buf,295-times.Text(nullptr,buf),373,RGB(0xbdb4c6));
-            }
+        }
+        if (duration_!=song.duration) {
+            duration_=song.duration;
+            clear(217,359,80,18);
+            Font times(data,2);
+            if(song.duration>0) std::snprintf(buf,sizeof(buf),"%02d:%02d",song.duration/60,song.duration%60);
+            else std::strcpy(buf,"--:--");
+            times.Text(f,buf,295-times.Text(nullptr,buf),373,RGB(0xbdb4c6));
         }
         Font medium(data,3);
         const char* state=stalled?"Buffering":song.state.c_str();

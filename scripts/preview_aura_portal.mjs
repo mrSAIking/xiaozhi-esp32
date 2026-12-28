@@ -19,7 +19,7 @@ const snapshot = {
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
   saver:{enabled:true,active:"ai"},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",native_threshold:0,wake:true,single:false,ack:true,interrupt:true},
-  music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json",library:"Awaiting home Wi-Fi"},
+  music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://github.com/mrSAIking/aura-music",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
   character:"aura", living:true, home: false, white:false, half:false, subtitles:false, volume:65,
@@ -650,11 +650,17 @@ try {
   await until("$('libraryNote').textContent.includes('23 songs cached') && $('libraryNote').textContent.includes('Last refresh failed')");
   Object.assign(snapshot.music,{station_ready:true,fetching:true,refresh_failed:false});
   await evaluate("refresh()");
-  await until("$('catalogStatus').textContent.includes('Refreshing')");
+  await until("$('catalogStatus').textContent.includes('Discovering songs')");
   Object.assign(snapshot.music,{count:23,fetching:false,verified:false,library:'Invalid catalog or song path'});
   await evaluate("refresh()");
   await until("$('catalogStatus').textContent.includes('previous catalog retained')");
-  Object.assign(snapshot.music,{verified:true,library:'Verified'});
+  Object.assign(snapshot.music,{rate_limited:true});
+  await evaluate("refresh()");
+  await until("$('catalogStatus').textContent.includes('rate limit')");
+  Object.assign(snapshot.music,{rate_limited:false,verified:true,count:0});
+  await evaluate("refresh()");
+  await until("$('catalogStatus').textContent.includes('Empty repository')");
+  Object.assign(snapshot.music,{count:23,verified:true,library:'Verified'});
   await evaluate("refresh()");
   await until("$('catalogStatus').textContent.includes('23 songs') && $('catalogStatus').classList.contains('online')");
   for (const [device,width,height] of modes) {
