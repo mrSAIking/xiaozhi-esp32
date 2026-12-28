@@ -1,24 +1,47 @@
 #pragma once
-#include <cstdint>
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 
 namespace aura {
-// Three rising bell strikes per second, with a resolving fifth phrase.
-// Phases restart only at zero amplitude. Peak is bounded by 28500.
-inline int16_t AlarmSample(unsigned sample) {
-    constexpr unsigned notes[][3] = {
-        {880,1109,1319}, {988,1175,1480}, {880,1109,1319},
-        {988,1175,1480}, {1319,1109,880}
+constexpr int kAlarmRate = 24000;
+constexpr unsigned kAlarmBlocks = 500;
+using AlarmBlock = std::array<int16_t, kAlarmRate / 100>;
+
+// Fit to AURA_Timer_Complete.wav. Each 10 ms block starts at the exact
+// phase and envelope so oscillator roundoff never accumulates across blocks.
+inline void RenderAlarmBlock(unsigned block, AlarmBlock& pcm) {
+    struct Note { unsigned start, centihertz; };
+    constexpr Note notes[] = {
+        {0,52325}, {32,65925}, {64,78399}, {102,104650},
+        {235,65925}, {267,78399}, {302,104650}
     };
-    unsigned second = sample / 24000, t = sample % 24000;
-    unsigned note = t < 6000 ? 0 : t < 12000 ? 1 : 2;
-    t -= note * 6000;
-    unsigned length = note == 2 ? 12000 : 6000;
-    float attack = t < 192 ? t / 192.f : 1.f;
-    float decay = float(length - 1 - t) / length;
-    float envelope = attack * attack * (3 - 2 * attack) * decay * (2 - decay);
-    unsigned phase = (t * notes[second][note]) % 24000;
-    float x = sinf(phase * (6.283185307f / 24000));
-    return int16_t(28500 * envelope * x * (1.42f - 0.56f * x * x));
+    constexpr float tau = 6.28318530718f;
+    pcm.fill(0);
+    for (const auto& note : notes) {
+        if (block < note.start) break;
+        const unsigned age = block - note.start;
+        if (age >= 165) continue;
+        const float phase = (age * note.centihertz % 10000) * (tau / 10000);
+        const float step = note.centihertz * (tau / (100 * kAlarmRate));
+        const float ds = sinf(step), dc = cosf(step);
+        float s = sinf(phase), c = cosf(phase);
+        // Exponential 18 ms attack, 430 ms decay, final 120 ms linear release.
+        float attack = expf(-float(age) / 1.8f);
+        float level = 15942.7f * expf(-float(age) / 43.f);
+        for (unsigned i = 0; i < pcm.size(); ++i) {
+            const float release = age < 153 ? 1.f : ((165 - age) * 240 - i) / 2880.f;
+            // sin(x) + 0.23 sin(2x) + 0.07 sin(3x)
+            const float wave = s * (1.21f + 0.46f * c - 0.28f * s * s);
+            const float mix = pcm[i] + level * (1.f - attack) * release * wave;
+            pcm[i] = static_cast<int16_t>(std::clamp(mix, -32768.f, 32767.f));
+            const float next = s * dc + c * ds;
+            c = c * dc - s * ds;
+            s = next;
+            attack *= 0.9976878623f;
+            level *= 0.9999031055f;
+        }
+    }
 }
-}
+}  // namespace aura

@@ -221,14 +221,20 @@ NoAudioCodecSimplex::NoAudioCodecSimplex(int input_sample_rate, int output_sampl
 
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
 int NoAudioCodec::Write(const int16_t* data, int samples) {
-    return WritePcm(data, samples, false);
+    return WritePcm(data, samples, nullptr);
 }
-int NoAudioCodec::WritePcm(const int16_t* data, int samples, bool alarm) {
+int NoAudioCodec::WritePcm(const int16_t* data, int samples, int32_t* slots) {
+    const bool alarm = slots != nullptr;
 #else
 int NoAudioCodec::Write(const int16_t* data, int samples) {
 #endif
     std::lock_guard<std::mutex> lock(data_if_mutex_);
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    std::vector<int32_t> storage(alarm ? 0 : samples);
+    auto* buffer = alarm ? slots : storage.data();
+#else
     std::vector<int32_t> buffer(samples);
+#endif
 
     // output_volume_: 0-100
     // volume_factor_: 0-65536
@@ -255,16 +261,16 @@ int NoAudioCodec::Write(const int16_t* data, int samples) {
 #endif
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
     size_t offset = 0;
-    while (offset < buffer.size()) {
-        const auto frames = std::min<size_t>(AUDIO_CODEC_DMA_FRAME_NUM, buffer.size() - offset);
+    while (offset < static_cast<size_t>(samples)) {
+        const auto frames = std::min<size_t>(AUDIO_CODEC_DMA_FRAME_NUM, static_cast<size_t>(samples) - offset);
         size_t bytes = 0;
         // Only the timer uses a bounded write. Keep normal speech/music unchanged.
-        const auto result = i2s_channel_write(tx_handle_, buffer.data() + offset,
+        const auto result = i2s_channel_write(tx_handle_, buffer + offset,
                                               frames * sizeof(int32_t), &bytes,
                                               alarm ? 200 : portMAX_DELAY);
         if (!alarm) ESP_ERROR_CHECK(result);
         if (bytes < sizeof(int32_t)) break;
-        aura_ref::Commit(buffer.data() + offset, bytes / sizeof(int32_t), output_sample_rate_);
+        aura_ref::Commit(buffer + offset, bytes / sizeof(int32_t), output_sample_rate_);
         offset += bytes / sizeof(int32_t);
         if (result != ESP_OK) break;
     }

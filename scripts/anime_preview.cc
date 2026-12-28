@@ -24,9 +24,12 @@ std::vector<uint16_t> Read(const std::string& path, int pixels) {
 int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[1]) == "--alarm") {
         std::ofstream out(argv[2],std::ios::binary);
-        for(unsigned i=0;i<120000;++i) {
-            uint16_t v=aura::AlarmSample(i);
-            out.put(char(v)); out.put(char(v>>8));
+        aura::AlarmBlock pcm;
+        for (unsigned i = 0; i < aura::kAlarmBlocks; ++i) {
+            aura::RenderAlarmBlock(i, pcm);
+            for (uint16_t v : pcm) {
+                out.put(char(v)); out.put(char(v >> 8));
+            }
         }
         return out.good()?0:1;
     }

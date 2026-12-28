@@ -5,6 +5,8 @@
 #include "aura_music.h"
 #include "aura_reference.h"
 #include "alarm_synth.h"
+#include <memory>
+#include <new>
 #include "caption_clock.h"
 #endif
 #include <esp_log.h>
@@ -380,12 +382,11 @@ void AudioService::AudioOutputTask() {
         }
 #endif
 
-        /* Update the last output time */
-        last_output_time_ = std::chrono::steady_clock::now();
         debug_statistics_.playback_count++;
 
         bool notify_drained = false;
         lock.lock();
+        last_output_time_ = std::chrono::steady_clock::now();
 #if CONFIG_USE_SERVER_AEC
         /* Record the timestamp for server AEC */
         if (task.timestamp > 0) {
@@ -918,18 +919,23 @@ void AudioService::StopTimerChime() {
 }
 
 void AudioService::OutputTimerChime(uint32_t generation) {
-    if (codec_->output_sample_rate() != 24000)
+    if (codec_->output_sample_rate() != aura::kAlarmRate || timer_chime_generation_ != generation)
         return;
-    std::array<int16_t, 240> pcm;
-    for (unsigned offset = 0; offset < 5 * 24000; offset += pcm.size()) {
+    aura::AlarmBlock pcm;
+    // One bounded conversion buffer for the entire chime, including early exits.
+    std::unique_ptr<int32_t[]> slots(new (std::nothrow) int32_t[pcm.size()]);
+    if (!slots) {
+        ESP_LOGW(TAG, "Timer output unavailable: no I2S scratch memory");
+        return;
+    }
+    for (unsigned block = 0; block < aura::kAlarmBlocks; ++block) {
         if (timer_chime_generation_ != generation)
             return;
-        for (unsigned i = 0; i < pcm.size(); ++i)
-            pcm[i] = aura::AlarmSample(offset + i);
+        aura::RenderAlarmBlock(block, pcm);
         if (timer_chime_generation_ != generation)
             return;
-        if (codec_->OutputSamples(pcm.data(), pcm.size()) != int(pcm.size())) {
-            ESP_LOGW(TAG, "Timer output stopped after a short I2S write");
+        if (codec_->OutputSamples(pcm.data(), pcm.size(), slots.get()) != int(pcm.size())) {
+            ESP_LOGW(TAG, "Timer short I2S write at block %u", block);
             return;
         }
     }
@@ -1002,13 +1008,20 @@ void AudioService::CheckAndUpdateAudioPowerState() {
     auto now = std::chrono::steady_clock::now();
     auto input_elapsed =
         std::chrono::duration_cast<std::chrono::milliseconds>(now - last_input_time_).count();
-    auto output_elapsed =
-        std::chrono::duration_cast<std::chrono::milliseconds>(now - last_output_time_).count();
     if (input_elapsed > AUDIO_POWER_TIMEOUT_MS && codec_->input_enabled()) {
         // ADC continuous start/stop must run in the same task. Wake the audio
         // input task instead of closing the codec from the esp_timer task.
         xEventGroupSetBits(event_group_, AS_EVENT_AUDIO_INPUT_STOP_REQUEST);
     }
+#if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
+    // A five-second chime is one queue item. The previous output can be
+    // minutes old while this one is writing. Serialize shutdown with dequeue
+    // and retirement, but never wait for the queue on the esp_timer task.
+    std::unique_lock power_lock(audio_queue_mutex_, std::try_to_lock);
+    if (!power_lock || output_in_flight_) return;
+#endif
+    auto output_elapsed =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now - last_output_time_).count();
     if (output_elapsed > AUDIO_POWER_TIMEOUT_MS && codec_->output_enabled()) {
         // Keep TX clock when duplex RX is active; otherwise RX may stall on some boards.
         if (!(codec_->duplex() && codec_->input_enabled())) {
