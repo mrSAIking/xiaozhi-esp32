@@ -70,8 +70,12 @@ const server = createServer(async (req, res) => {
         const op=req.headers["x-aura-image"];
         if(op==="upload"){
           ++uploads;
-          assert.equal(Buffer.concat(parts).length,307200);
-          assert.equal(req.headers["x-aura-crc32"],"82ecc096");
+          if(imageVersion===1){
+            assert.deepEqual(Buffer.concat(parts),await readFile("scripts/tests/media/blink.aum"));
+          } else {
+            assert.equal(Buffer.concat(parts).length,307200);
+            assert.equal(req.headers["x-aura-crc32"],"82ecc096");
+          }
           assert.equal(req.headers["x-aura-generation"],String(imageVersion).padStart(16,"0"));
           if(imageVersion===2 && home) {res.writeHead(400);res.end("Simulated read-back error");return;}
           ++imageVersion;
@@ -79,6 +83,7 @@ const server = createServer(async (req, res) => {
           assert.equal(req.headers["x-aura-confirm"],"delete");
           imageVersion=0;
         }else assert.equal(op,"inspect");
+        res.setHeader("X-Aura-Bytes",imageVersion===2?40056:307200);
         res.end(String(imageVersion).padStart(16,"0"));return;
       }
       let raw = "";
@@ -615,8 +620,13 @@ try {
     assert.equal(await evaluate("$('imageStatus').textContent.includes('307,200')"),true);
   }
   assert.equal(uploads,0);
+  const clip=(await readFile("scripts/tests/media/blink.aum")).toString("base64");
+  await choose(1024);
+  await until("!imageBusy && $('imageStatus').textContent.includes('damaged')");
+  assert.equal(uploads,0);
   for(const version of [1,2]){
-    assert.equal(await choose(),true);
+    if(version===1) assert.equal(await choose(),true);
+    else await evaluate(`manageImage("upload",new File([Uint8Array.from(atob("${clip}"),c=>c.charCodeAt(0))],"loop.bin"))`);
     await until("!imageBusy && imageVersion==='"+String(version).padStart(16,"0")+"' && $('imageStatus').textContent.includes('verified')");
     assert.equal(uploads,version);
     assert.equal(snapshot.saver.active,"ai");
@@ -626,6 +636,7 @@ try {
   assert.equal(await evaluate("imageVersion"),null);
   await evaluate("page('calendar');window.scrollTo(0,0)");
   await until("imageVersion==='0000000000000002' && !imageBusy");
+  assert.equal(await evaluate("$('mediaInfo').textContent"),"Animation · 40,056 bytes");
   for(const [device,width,height] of modes){
     await dimensions(device,width,height);
     await screenshot(device+"-saver-custom",width,height);

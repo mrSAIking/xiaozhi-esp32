@@ -1,71 +1,348 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8">
+<html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Project AURA · Image converter</title>
+<title>AURA Media Converter</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3effc;color:#2c2047;font:16px/1.5 system-ui}
-main{margin:6vh auto;padding:clamp(20px,4vw,48px);width:min(92%,890px);border-radius:28px;background:white;display:grid;grid-template-columns:1fr 320px;gap:36px;align-items:center;box-shadow:0 18px 65px #4d228c14}
-b{color:#7140ce;letter-spacing:.17em;font-size:13px}h1{font-size:34px;line-height:1.13;margin:.45em 0}
-p,small{color:#695d80}label{display:block;font-weight:600;margin:18px 0 6px}input,select,button{width:100%;padding:12px;border-radius:12px;border:1px solid #ddd3ee;background:#faf9ff;font:inherit;color:inherit}button{margin-top:24px;background:#7042d8;color:white;cursor:pointer;font-weight:650}button:disabled{opacity:.48;cursor:auto}
-canvas{display:block;max-width:100%;height:auto;margin:auto;background:#20152e;border-radius:4px}figure{margin:0}figcaption{text-align:center;font-size:13px;color:#695d80;margin-top:10px}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);margin:3vh auto;gap:18px}}
+*{box-sizing:border-box}body{margin:0;color:#f5f2ff;background:radial-gradient(ellipse at 20% 0%,#302047,transparent 56%),#100d18;min-height:100vh;font:14px/1.45 system-ui,sans-serif}
+main{width:min(1050px,96%);margin:auto;padding:25px 12px}
+header,.row,fieldset label,figcaption{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{margin-bottom:21px}h1{font-size:clamp(19px,3vw,28px);letter-spacing:-.04em;margin:0}h1 b{font-style:italic;color:#c6a3ff;letter-spacing:.03em}
+.tag{font-size:12px;color:#d6c6ec;border:1px solid #514062;background:#221932;border-radius:30px;padding:6px 12px}.tag:before{content:"";background:#60e5bc;display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:100%}
+.layout{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}section,figure{margin:0;border:1px solid #40364e;background:#1d1828;border-radius:22px;padding:22px;box-shadow:0 18px 50px #06030d45}
+figure{position:sticky;top:14px;background:#191420}figcaption{margin-bottom:18px;font-weight:600}
+small,p,output{color:#bcb0cf;font-size:13px}p{margin:8px 0}#source{overflow-wrap:anywhere}
+h2{font-size:15px;margin:0 0 12px}fieldset{border:0;border-top:1px solid #3b3249;margin:16px 0 0;padding:15px 0 0;min-width:0}
+button,.pick,select,input[type=number]{font:inherit;color:inherit;background:#30273f;border:1px solid #514462;border-radius:11px;padding:9px;min-width:0}
+button,.pick,select{cursor:pointer;font-weight:550}button:hover,.pick:hover{background:#473660}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{color:#eadcff;border-color:#b981ff;background:#49326c}
+input{accent-color:#b381ff;min-width:0}input[type=range]{flex:1;width:100%}input[type=number],select{width:100%;margin-top:5px}
+label{font-size:13px}fieldset label{margin:8px 0}.pair label{display:block;flex:1}
+.row{gap:7px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}
+.tools button{font-size:13px}.pick{background:#332344;border:1px dashed #a57ede;display:block;text-align:center;padding:13px;color:#e6ceff;font-size:15px}.pick input{position:absolute;width:1px;height:1px;opacity:0}.pick:focus-within{outline:2px solid white}
+#save{width:100%;background:linear-gradient(110deg,#8c54ec,#6840cb);border-color:#aa7fff;padding:13px;font-size:16px;margin-top:9px}
+.stage{position:relative;width:min(100%,320px);margin:auto;box-shadow:0 0 0 1px #413253,0 4px 26px #0005;overflow:hidden}
+canvas{display:block;width:100%;height:auto;background:#000;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.grid:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 33.1%,#ffffff75 33.3%,transparent 33.6%,transparent 66.4%,#ffffff75 66.6%,transparent 66.9%),linear-gradient(transparent 33.1%,#ffffff75 33.3%,transparent 33.6%,transparent 66.4%,#ffffff75 66.6%,transparent 66.9%)}
+.actions{margin:18px auto 10px;max-width:360px}.actions button{flex:1}#summary{padding:12px;background:#15111f;border-radius:12px;font-variant-numeric:tabular-nums;font-size:13px;color:#d6c2f5}
+#status{color:#d5b9ff}#status.error{color:#ff98a9}#status.warn{color:#ffcf93}progress{width:100%;height:6px;accent-color:#b482ff}button:focus-visible{outline:2px solid white}
+[hidden]{display:none!important}
+@media(max-width:760px){main{width:100%;max-width:540px;padding:14px}.layout{display:flex;flex-direction:column;gap:12px}figure,section{width:100%;padding:15px;position:static}header{margin-bottom:12px}.stage{width:min(100%,28vh)}.tools{grid-template-columns:repeat(2,1fr)}.actions{margin-top:12px}figcaption{margin-bottom:12px}.tag{padding:5px 9px}#source{font-size:12px}}
 </style>
-<main>
-<section><b>PROJECT AURA</b><h1>Image converter</h1>
-<p>Create a screen saver for your 320 × 480 display. Files stay on this computer.</p>
-<label for="file">Source image</label>
-<input type="file" id="file" accept="image/png,image/jpeg,image/webp">
-<label for="mode">Framing</label>
-<select id="mode"><option value="crop">Crop to fill · centered</option><option value="fit">Fit entire image · black padding</option></select>
-<button id="save" disabled>Download RGB565</button>
-<p id="status" role="status">Choose a PNG, JPG or WebP file.</p>
-<small>Upload the resulting .bin in Screen Saver → Custom Image on your local AURA dashboard.</small></section>
-<figure><canvas id="preview" width="320" height="480" aria-label="Converted image preview"></canvas>
-<figcaption>RGB565 preview · 320 × 480</figcaption></figure>
-</main>
+<main><header><h1><b>AURA</b> &nbsp;Media Converter</h1><span class="tag">Offline</span></header>
+<div class="layout">
+<figure><figcaption>Display preview <small>320 × 480 · Portrait</small></figcaption>
+<div class="stage"><canvas id="preview" width="320" height="480" aria-label="Display crop. Drag to reposition."></canvas></div>
+<div class="row actions"><button id="play" disabled>Play</button><button id="before" aria-pressed="false">Before</button><button id="grid" aria-pressed="false">Grid</button></div>
+<p style="text-align:center">Drag to frame · Pinch or scroll to zoom</p>
+<div id="summary">Choose a photo or GIF to see the output.</div></figure>
+<section>
+<label class="pick">＋ &nbsp; Choose image or GIF<input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+<p id="source">JPG, PNG, WebP or GIF · Files stay on this device</p>
+<fieldset id="crop" disabled><div class="row"><h2>Framing</h2><button id="reset">Reset</button></div>
+<label>Scale <select id="mode" style="width:65%"><option value="crop">Fill display</option><option value="fit">Fit on black</option></select></label>
+<label>Zoom <input id="zoom" type="range" min="10" max="500" value="100"><output id="z">100%</output></label>
+<label>Angle <input id="angle" type="range" min="-180" max="180" step="0.5" value="0"><output id="a">0°</output></label>
+<div class="tools"><button id="left">↶ 90°</button><button id="right">↷ 90°</button><button id="flipX" aria-pressed="false">Flip ↔</button><button id="flipY" aria-pressed="false">Flip ↕</button></div>
+<button id="center" style="margin-top:8px;width:100%">Center image</button></fieldset>
+<fieldset id="timing" hidden><div class="row"><h2>Animation</h2><small>∞ Continuous loop</small></div>
+<div class="row pair"><label>Start (s)<input type="number" min="0" step=".01" value="0" id="start"></label><label>End (s)<input type="number" min="0" step=".01" id="end"></label><label>Speed<select id="speed"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label></div>
+<div class="row pair"><label>Maximum FPS<select id="fps"><option value="16">Auto · up to 16</option><option>5</option><option>8</option><option>12</option><option>20</option></select></label>
+<label>Quality<select id="quality"><option value="auto">Automatic</option><option value="high">Full resolution</option><option value="compact">Compact</option></select></label></div>
+</fieldset>
+<fieldset><div class="row"><strong>Device storage</strong><output id="size">0 / 307,200 B</output></div><progress id="used" value="0" max="307200"></progress>
+<p role="status" id="status">Your BIN will use one protected media slot.</p>
+<button id="save" disabled>Download BIN ↓</button>
+<p>Upload in Screen Saver → Custom Image on the AURA hotspot.</p></fieldset>
+</section></div></main>
 <script>
 "use strict";
-const $=id=>document.getElementById(id),ctx=$("preview").getContext("2d",{alpha:false});
-let image=null,bytes=null,revision=0;
-function render(){
-  if(!image)return;
-  const w=image.width,h=image.height;
-  const scale=($("mode").value==="fit"?Math.min:Math.max)(320/w,480/h);
-  ctx.fillStyle="#000";ctx.fillRect(0,0,320,480);
-  ctx.imageSmoothingQuality="high";
-  ctx.drawImage(image,(320-w*scale)/2,(480-h*scale)/2,w*scale,h*scale);
-  const preview=ctx.getImageData(0,0,320,480),rgba=preview.data;
-  bytes=new Uint8Array(307200);
-  for(let i=0;i<rgba.length;i+=4){
-    const r=rgba[i]>>3,g=rgba[i+1]>>2,b=rgba[i+2]>>3;
-    const rgb=(r<<11)|(g<<5)|b;
-    bytes[i/2]=rgb&255;bytes[i/2+1]=rgb>>8;
-    rgba[i]=(r<<3)|(r>>2);rgba[i+1]=(g<<2)|(g>>4);rgba[i+2]=(b<<3)|(b>>2);
-  }
-  ctx.putImageData(preview,0,0);
-  $("save").disabled=bytes.length!==320*480*2;
-  $("status").textContent=w+" × "+h+" source · 307,200 bytes · little-endian";
+const $=id=>document.getElementById(id),canvas=$("preview"),ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+const work=document.createElement("canvas");work.width=320;work.height=480;
+const g=work.getContext("2d",{alpha:false,willReadFrequently:true}),angle=$("angle"),zoom=$("zoom");
+const cap=307200, count=153600;
+let frames=[],output=[],bytes=null,revision=0,loading=false,stats={},dx=0,dy=0,fx=1,fy=1,playing=false,ti=0,pos=0,before=false,total=0;
+const msg=(t,c="")=>{$("status").textContent=t;$("status").className=c};
+const rgb=ctx.createImageData(320,480);
+function draw(i,original=false){
+ const {pic,w,h}=frames[i], rad=original?0:+angle.value*Math.PI/180;
+ let sin=Math.abs(Math.sin(rad)),cos=Math.abs(Math.cos(rad));
+ const scale=original||$("mode").value==="fit"?Math.min(320/(w*cos+h*sin),480/(h*cos+w*sin)):Math.max((320*cos+480*sin)/w,(480*cos+320*sin)/h);
+ g.fillStyle="#000";g.fillRect(0,0,320,480);g.save();
+ g.translate(160+(original?0:dx),240+(original?0:dy));g.rotate(rad);
+ const k=scale*(original?1:zoom.value/100);
+ g.scale(original?k:k*fx,original?k:k*fy);
+ g.imageSmoothingQuality="high";g.drawImage(pic,-w/2,-h/2,w,h);g.restore();
 }
-$("mode").onchange=render;
+function pixels(i){
+ draw(i);
+ const a=g.getImageData(0,0,320,480).data,v=new Uint16Array(count);
+ for(let j=0,p=0;j<count;j++,p+=4)v[j]=((a[p]&248)<<8)|((a[p+1]&252)<<3)|(a[p+2]>>3);
+ return v;
+}
+function display(i){
+ const frame=output[i];if(!frame)return;pos=i;
+ if(before){draw(frame.source,true);ctx.drawImage(work,0,0);return}
+ const a=rgb.data,s=frame.scale;
+ for(let y=0,p=0;y<480;y++)for(let x=0;x<320;x++){
+  const v=frame.pix[Math.floor(y/s)*(320/s)+Math.floor(x/s)];
+  a[p++]=(v>>11)*255/31;a[p++]=((v>>5)&63)*255/63;a[p++]=(v&31)*255/31;a[p++]=255;
+ }
+ ctx.putImageData(rgb,0,0);
+}
+function stop(){clearTimeout(ti);playing=false;$("play").textContent="Play"}
+function play(){
+ if(output.length<2)return;
+ playing=true;$("play").textContent="Pause";
+ ti=setTimeout(()=>{display((pos+1)%output.length);play()},output[pos].wait)
+}
+$("play").onclick=()=>playing?stop():play();
+function toggle(id,v){$(id).setAttribute("aria-pressed",String(v))}
+$("grid").onclick=()=>toggle("grid",canvas.parentElement.classList.toggle("grid"));
+$("before").onclick=()=>{toggle("before",before=!before);$("before").textContent=before?"After":"Before";display(pos)};
+function crc(a){
+ let v=-1;
+ for(let b of a){v^=b;for(let j=0;j<8;j++)v=(v>>>1)^((v&1)?0xedb88320:0)}
+ return (~v)>>>0;
+}
+// Weighted median cut in RGB565. Index zero always represents pure black.
+function palette(images){
+ const hist=new Uint32Array(65536), lut=new Uint8Array(65536);
+ for(const f of images)for(const c of f.pix)hist[c]++;
+ const colors=[];for(let i=1;i<hist.length;i++)if(hist[i])colors.push(i);
+ const channel=(v,k)=>k===0?v>>11:k===1?(v>>5)&63:v&31;
+ function box(list){
+  let lo=[31,63,31],hi=[0,0,0],n=0;
+  for(const c of list){
+   n+=hist[c];
+   for(let k=0;k<3;k++){let a=channel(c,k);lo[k]=Math.min(lo[k],a);hi[k]=Math.max(hi[k],a)}
+  }
+  const ranges=hi.map((x,k)=>(x-lo[k])*(k===1?1:2)),span=Math.max(...ranges);
+  return {list,n,k:ranges.indexOf(span),score:span*Math.sqrt(n)}
+ }
+ const boxes=colors.length?[box(colors)]:[],pal=new Uint16Array(256);
+ while(boxes.length<255){
+  let idx=-1,best=0;
+  boxes.forEach((b,i)=>{if(b.score>best){idx=i;best=b.score}});
+  if(idx<0)break;
+  const {list,k,n}=boxes[idx];list.sort((a,b)=>channel(a,k)-channel(b,k));
+  let mid=0,acc=0;while(mid<list.length-1&&acc<n/2)acc+=hist[list[mid++]];
+  boxes[idx]=box(list.slice(0,mid));boxes.push(box(list.slice(mid)));
+ }
+ boxes.forEach(({list,n},i)=>{
+  const sums=[0,0,0];
+  for(const c of list){lut[c]=i+1;for(let k=0;k<3;k++)sums[k]+=hist[c]*channel(c,k)}
+  const [r,g,b]=sums.map(v=>Math.round(v/n));pal[i+1]=(r<<11)|(g<<5)|b;
+ });
+ return {pal,lut};
+}
+function pack(a){
+ const out=[];
+ for(let i=0;i<a.length;){
+  let j=i+1;
+  while(j<a.length&&j-i<128&&a[i]===a[j])j++;
+  if(j-i>=3){out.push(128+j-i-1,a[i]);i=j;continue}
+  const start=i++;
+  while(i<a.length&&i-start<128&&!(a[i]===a[i+1]&&a[i]===a[i+2]))i++;
+  out.push(i-start-1);
+  for(let k=start;k<i;k++)out.push(a[k]);
+ }
+ return out;
+}
+function encode(list,scale){
+ const w=320/scale,rows=4/scale,{pal,lut}=palette(list),seq=[];
+ for(const frame of list){
+  const idx=new Uint8Array(w*480/scale),prev=seq.at(-1);
+  let diff=!prev;
+  for(let y=0,i=0;y<480;y+=scale)for(let x=0;x<320;x+=scale,i++){
+   idx[i]=lut[frame.pix[(y+(scale>>1))*320+x+(scale>>1)]];
+   if(!diff&&prev.idx[i]!==idx[i])diff=true;
+  }
+  if(!diff)prev.delay+=frame.delay;
+  else seq.push({source:frame.source,idx,delay:frame.delay,scale});
+ }
+ // Merge a shared loop endpoint, retaining its total display time.
+ if(seq.length>1 && seq[0].idx.every((v,i)=>v===seq.at(-1).idx[i]))
+  seq[0].delay+=seq.pop().delay;
+ if(seq.length<2)return null;
+ const buf=new Uint8Array(cap),dv=new DataView(buf.buffer);
+ let p=24,traffic=0,loopMs=0,full=0;
+ const u16=n=>{dv.setUint16(p,n,true);p+=2},u32=n=>{dv.setUint32(p,n,true);p+=4};
+ for(const c of pal)u16(c);
+ for(let k=0;k<=seq.length;k++){
+  const curr=seq[k%seq.length],prev=seq[k-1],start=p;
+  if(p+8>=cap)return null;
+  p+=8;
+  let strips=0,area=0;
+  for(let y=0;y<480;y+=4){
+   let left=w,right=-1;
+   const at=y/scale*w;
+   if(!prev){left=0;right=w-1}
+   else for(let r=0;r<rows;r++)for(let x=0,j=at+r*w;x<w;x++,j++)if(curr.idx[j]!==prev.idx[j]){
+    if(x<left)left=x;if(x>right)right=x;
+   }
+   if(right<left)continue;
+   const width=right-left+1,a=new Uint8Array(width*rows);
+   for(let r=0;r<rows;r++)a.set(curr.idx.subarray(at+r*w+left,at+r*w+right+1),r*width);
+   const runs=pack(a);
+   if(p+8+runs.length>cap-4)return null;
+   u16(left*scale);u16(y);u16(width*scale);u16(runs.length);buf.set(runs,p);p+=runs.length;
+   strips++;area+=width*scale*4;
+  }
+  if(curr.delay>60000||!strips)return null;
+  dv.setUint16(start,curr.delay,true);dv.setUint16(start+2,strips,true);dv.setUint32(start+4,p-start-8,true);
+  if(!k){full=p-536;continue}
+  const wire=area*0.0024;
+  // Includes the four-strip turn limit, 10 ms tick and margin for flash/conversion.
+  curr.wait=Math.max(curr.delay,Math.ceil(Math.max(strips/4*10,wire*1.35+strips*.15)/10)*10);
+  traffic+=area;loopMs+=curr.wait;
+ }
+ while(p%4)buf[p++]=0;
+ const size=p;p=0;buf.set([65,85,77,49]);p=4;
+ u16(320);u16(480);u16(seq.length);u16(scale);u32(size);u32(crc(buf.subarray(24,size)));u32(crc(buf.subarray(0,20)));
+ for(const f of seq){f.pix=Uint16Array.from(f.idx,v=>pal[v]);delete f.idx}
+ return {out:seq,data:buf.slice(0,size),wire:traffic*.0024,loopMs,full};
+}
+function render(){
+ clearTimeout(timer);
+ if(!frames.length)return;
+ stop();before=false;toggle("before",false);$("before").textContent="Before";
+ const t=performance.now();bytes=null;output=[];$("save").disabled=true;$("play").disabled=true;
+ $("z").textContent=zoom.value+"%";$("a").textContent=angle.value+"°";
+ $("size").textContent="0 / 307,200 B";$("used").value=0;
+ try{
+  if(frames.length===1){
+   const pix=pixels(0);output=[{pix,source:0,scale:1}];
+   bytes=new Uint8Array(cap);for(let i=0;i<count;i++){bytes[2*i]=pix[i];bytes[2*i+1]=pix[i]>>8}
+   $("summary").textContent="Static · RGB565 · 320 × 480";
+   stats={frames:1};msg("Ready · RGB565 little-endian");
+  }else{
+   const start=Math.round(1000*$("start").value),end=Math.round(1000*$("end").value),speed=+$("speed").value;
+   if(start<0||end<=start||end>total)throw Error("Set a valid start and end within the animation.");
+   const limit=Math.max(50,Math.ceil(1000/+$("fps").value)),picked=[];
+   let elapsed=0;
+   for(const [i,f] of frames.entries()){
+    const amount=Math.min(end,elapsed+f.delay)-Math.max(start,elapsed);elapsed+=f.delay;
+    if(amount<=0)continue;
+    if(picked.length&&picked.at(-1).delay<limit)picked.at(-1).delay+=amount/speed;
+    else picked.push({source:i,delay:amount/speed});
+   }
+   if(picked.length<2)throw Error("Choose a longer segment with at least two distinct frames.");
+   const quality=$("quality").value;
+   const levels=quality==="high"?[1]:quality==="compact"?[2,4]:[1,2,4];
+   let result;
+   for(const scale of levels){
+    for(let stride=Math.ceil(picked.length/120);stride<=Math.max(1,Math.min(32,Math.floor(picked.length/2)));stride*=2){
+     const list=[];
+     for(let k=0;k<picked.length;k+=stride){
+      let delay=0;for(let j=k;j<Math.min(k+stride,picked.length);j++)delay+=picked[j].delay;
+      list.push({source:picked[k].source,delay:Math.max(limit,Math.round(delay)),pix:pixels(picked[k].source)});
+     }
+     result=encode(list,scale);
+     if(result)break;
+     if(list.length<=2)break;
+    }
+    if(result)break;
+   }
+   if(!result)throw Error("No distinct loop fits safely. Trim the clip, change the crop or choose Automatic.");
+   bytes=result.data;output=result.out;
+   const n=output.length,s=output[0].scale,fps=1000*n/result.loopMs;
+   stats={frames:n,scale:s,loopMs:result.loopMs,wireMs:result.wire,firstBytes:result.full,fps,encodeMs:performance.now()-t};
+   $("summary").textContent=n+" frames · "+320/s+" × "+480/s+" · ~"+fps.toFixed(1)+" FPS estimated · Loop ∞";
+   const warnings=[];
+   if(s>1)warnings.push("Reduced resolution, enlarged to 320 × 480");
+   if(n<frames.filter((f,i)=>f.end>start&&f.end-f.delay<end).length)warnings.push("Frames optimized");
+   if(result.loopMs>(end-start)/speed*1.04)warnings.push("Slower playback for the display budget");
+   msg(warnings.length?warnings.join(" · "):"Ready · Optimized animation",warnings.length?"warn":"");
+   $("play").disabled=false;
+  }
+  $("used").value=bytes.length;$("size").textContent=bytes.length.toLocaleString("en-US")+" / 307,200 B";
+  $("save").disabled=false;display(0);if(output.length>1)play();
+ }catch(e){
+  draw(0);ctx.drawImage(work,0,0);$("summary").textContent="Source preview · Export unavailable";msg(e.message,"error");
+ }
+}
+function reset(){
+ dx=dy=0;fx=fy=1;angle.value=0;zoom.value=100;$("mode").value="crop";toggle("flipX",false);toggle("flipY",false)
+}
+let timer;
+function adjust(){
+ if(!frames.length)return;
+ stop();bytes=null;$("save").disabled=true;$("play").disabled=true;clearTimeout(timer);
+ $("z").textContent=zoom.value+"%";$("a").textContent=angle.value+"°";
+ draw(output[pos]?.source||0);ctx.drawImage(work,0,0);msg("Optimizing…");
+ timer=setTimeout(render,240);
+}
 $("file").onchange=async()=>{
-  const id=++revision,file=$("file").files[0];
-  $("save").disabled=true;bytes=null;image?.close();image=null;
-  ctx.clearRect(0,0,320,480);
-  try{
-    if(!file||!["image/png","image/jpeg","image/webp"].includes(file.type))throw Error();
-    const decoded=await createImageBitmap(file);
-    if(id!==revision){decoded.close();return;}
-    image=decoded;render();
-  }catch{if(id===revision)$("status").textContent="Choose a readable PNG, JPG or WebP file.";}
+ const id=++revision,file=$("file").files[0];
+ stop();clearTimeout(timer);loading=true;$("save").disabled=$("play").disabled=$("crop").disabled=true;
+ $("timing").hidden=true;bytes=null;output=[];stats={};total=pos=0;reset();
+ frames.forEach(f=>f.pic.close());frames=[];ctx.clearRect(0,0,320,480);
+ $("summary").textContent="Reading local file…";$("used").value=0;$("size").textContent="0 / 307,200 B";
+ let decoder,decoded=[];
+ try{
+  if(!file||!["image/png","image/jpeg","image/webp","image/gif"].includes(file.type)||file.size>32*1024*1024)throw Error("Choose a supported file up to 32 MiB.");
+  msg("Decoding…");
+  if(file.type==="image/gif"){
+   if(!window.ImageDecoder)throw Error("Open this file in a current version of Chrome with WebCodecs.");
+   const data=new Uint8Array(await file.arrayBuffer());
+   if(data.length<14||data.at(-1)!==59)throw Error("Incomplete GIF. Choose an intact file.");
+   const w=data[6]+256*data[7],h=data[8]+256*data[9];
+   if(!w||!h||w*h>12000000)throw Error("GIF dimensions exceed the conversion limit.");
+   decoder=new ImageDecoder({type:file.type,data,preferAnimation:true});
+   await decoder.tracks.ready;await decoder.completed;
+   const n=decoder.tracks.selectedTrack.frameCount;
+   if(!n||n>600||n*w*h>40000000)throw Error("GIF too large to edit safely. Choose a shorter or smaller clip.");
+   for(let i=0;i<n;i++){
+    if(id!==revision)return;
+    const {image,complete}=await decoder.decode({frameIndex:i,completeFramesOnly:true});
+    try{
+     if(!complete)throw Error("Incomplete GIF frame.");
+     const delay=Math.max(10,Math.round((image.duration||100000)/1000));
+     decoded.push({pic:await createImageBitmap(image),w,h,delay});
+    }finally{image.close()}
+   }
+  }else{
+   const pic=await createImageBitmap(file);
+   if(pic.width*pic.height>40000000){pic.close();throw Error("Source image too large.")}
+   decoded.push({pic,w:pic.width,h:pic.height,delay:0});
+  }
+  if(id!==revision)return;
+  frames=decoded;decoded=[];for(const f of frames){total+=f.delay;f.end=total}
+  $("source").textContent=frames[0].w+" × "+frames[0].h+" · "+frames.length+" frame"+(frames.length>1?"s · "+(total/1000).toFixed(2)+" s":"");
+  $("start").value=0;$("end").value=total/1000;$("timing").hidden=frames.length===1;$("crop").disabled=false;
+  render();
+ }catch(e){if(id===revision){$("summary").textContent="Choose another source";$("source").textContent="File unavailable";msg(e.message||"Invalid file","error")}}
+ finally{decoded.forEach(f=>f.pic.close());decoder?.close();if(id===revision)loading=false}
 };
+$("mode").onchange=render;zoom.oninput=angle.oninput=adjust;
+for(const id of ["start","end","fps","quality","speed"])$(id).onchange=render;
+$("reset").onclick=()=>{reset();render()};
+$("center").onclick=()=>{dx=dy=0;render()};
+for(const [key,v] of [["left",-90],["right",90]])$(key).onclick=()=>{angle.value=(+angle.value+v+540)%360-180;render()};
+$("flipX").onclick=()=>{toggle("flipX",(fx*=-1)<0);render()};
+$("flipY").onclick=()=>{toggle("flipY",(fy*=-1)<0);render()};
+const touch=new Map();
+function gesture(){
+ const [a,b]=touch.values();
+ return b?[(a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(a[0]-b[0],a[1]-b[1])]:[...a,0]
+}
+function magnify(x,y,f){
+ const v=+zoom.value;zoom.value=v*f;f=zoom.value/v;
+ dx=x-160-(x-160-dx)*f;dy=y-240-(y-240-dy)*f;
+}
+function point(e){const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*320/r.width,(e.clientY-r.top)*480/r.height]}
+canvas.onpointerdown=e=>{if(frames.length){canvas.setPointerCapture(e.pointerId);touch.set(e.pointerId,point(e))}};
+canvas.onpointermove=e=>{
+ if(!touch.has(e.pointerId))return;
+ const [x,y,d]=gesture();touch.set(e.pointerId,point(e));const [a,b,k]=gesture();
+ if(d>1)magnify(x,y,k/d);
+ dx+=a-x;dy+=b-y;adjust();
+};
+canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=e=>touch.delete(e.pointerId);
+canvas.onwheel=e=>{if(!frames.length)return;e.preventDefault();magnify(...point(e),Math.exp(-e.deltaY*.001));adjust()};
 $("save").onclick=()=>{
-  if(bytes?.byteLength!==307200)return;
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
-  a.download="aura-320x480-rgb565.bin";a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ if(!bytes||bytes.length>cap)return;
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+ a.download=output.length===1?"aura-320x480-rgb565.bin":"aura-animation.bin";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 };
-</script>
-</html>
+</script></html>

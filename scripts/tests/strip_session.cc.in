@@ -1,5 +1,5 @@
 // Production tick methods injected by test_strip_flash.py. No firmware linkage.
-#include "strip_flash.h"
+#include "media_stream.h"
 #include "timer_model.h"
 #include <cstdio>
 #include <cassert>
@@ -11,6 +11,9 @@ constexpr int ESP_OK=0, ESP_PARTITION_TYPE_DATA=1, ESP_PARTITION_SUBTYPE_DATA_SP
 constexpr int kDeviceStateIdle=0, kWidth=320, kHeight=480;
 namespace p = aura::strip_probe;
 namespace f = aura::strip_flash;
+constexpr int MALLOC_CAP_INTERNAL=1,MALLOC_CAP_8BIT=2;
+int free_bytes=40960;
+int heap_caps_get_free_size(int){return free_bytes;}
 int reads=0, sends=0, objects=0, state=0;
 bool dma=false, wake=true, cancel_in_dma=false;
 namespace aura::saver { void Pump(bool){} void Availability(const char*){} void SetActive(const char*){} }
@@ -22,6 +25,8 @@ struct Application {
     static Application& GetInstance(){static Application instance; return instance;}
     int GetDeviceState(){return state;}
     bool IsListeningStartPending(){return false;}
+    bool IsPlaybackIdle(){return true;}
+    bool IsAudioProcessorRunning(){return false;}
     Application& GetAudioService(){return *this;}
     bool IsWakeWordRunning(){return wake;}
 };
@@ -51,6 +56,12 @@ struct Ili9488 {
     uint8_t* IdleStrip(){assert(!dma);return strip;}
     int LastSpiUs(){return 20;}
     void Flush(lv_area_t a,const uint8_t* src,int stride,int cap){
+        if(a.y2==a.y+3){
+            assert(!dma && active==&test_id && stride==2*(a.x2-a.x+1) && stride*4<=cap);
+            memset(strip,0xcd,sizeof strip);
+            ++sends;
+            return;
+        }
         assert(!dma && active==&test_id && a.x==0 && a.x2==319 && a.y==sends*5 && a.y2==a.y+4);
         assert(stride==640 && cap==3200);
         dma=true;
@@ -66,6 +77,7 @@ struct AvatarDisplay {
     p::Cursor probe_;
     f::Reader probe_reader_;
     const Partition* probe_partition_=nullptr;
+    std::unique_ptr<aura::strip_flash::Playback> animation_;
     int64_t probe_start_=0;
     int display_=0;
     int *probe_screen_=nullptr,*avatar_screen_=&avatar_id;
@@ -109,5 +121,24 @@ int main(){
         int count=reads;
         display.Tick();
         assert(count==reads && !objects);
+    }
+    assert(fread(flash.data(),1,f::B-f::A,stdin)==f::B-f::A);
+    free_bytes=1024;
+    assert(p::Start(true));
+    for(int i=0;i<100;++i)display.Tick();
+    assert(!objects && !display.animation_ && !p::owned && p::issue.load());
+    free_bytes=40960;
+    for(int i=0;i<50;++i) {
+        sends=0;
+        assert(p::Start(true));
+        for(int j=0;j<1000 && sends<120;++j)display.Tick();
+        assert(display.animation_ && sends==120 && p::owned);
+        if(i%4==0) p::Cancel();
+        if(i%4==1) wake=false;
+        if(i%4==2) music::active=true;
+        if(i%4==3) aura::timer::status.state=aura::timer::Phase::Completed;
+        display.Tick();
+        assert(!display.animation_ && !p::owned && !objects && active==&avatar_id);
+        music::active=false;wake=true;aura::timer::status={};
     }
 }

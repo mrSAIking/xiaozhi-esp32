@@ -64,4 +64,8 @@ class FlashProbe(unittest.TestCase):
             source = pathlib.Path(tmp)/'session.cc'
             source.write_text(harness.replace('// HANDOFF', handoff).replace('// RENDER', render))
             subprocess.run(['g++','-O2','-std=c++17','-I',str(BOARD),str(source),'-o',str(exe)],check=True)
-            subprocess.run([str(exe)], input=b''.join(fixture()), check=True)
+            clip = (ROOT/'scripts/tests/media/blink.aum').read_bytes()
+            hdr = struct.pack('<4sHHHHIQI', b'ARV3', 2, 32, 320, 480, len(clip), 2, zlib.crc32(clip))
+            meta = hdr + struct.pack('<I4sIQ', zlib.crc32(hdr), b'DONE', zlib.crc32(hdr), 2)
+            animated = meta.ljust(4096,b'\xff')+clip
+            subprocess.run([str(exe)], input=b''.join(fixture())+animated.ljust(311296,b'\xff'), check=True)

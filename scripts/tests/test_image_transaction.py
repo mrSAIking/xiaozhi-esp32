@@ -27,7 +27,7 @@ class TransactionTests(unittest.TestCase):
             subprocess.run(['g++','-std=c++17','-Wall','-Werror','-O2','-I',str(BOARD),
                             str(pathlib.Path(__file__).with_name('image_transaction_test.cc')),
                             '-o',str(exe)],check=True)
-            subprocess.run([str(exe)], check=True)
+            subprocess.run([str(exe)], input=(ROOT/'scripts/tests/media/blink.aum').read_bytes(),check=True)
             cc = (BOARD / 'aura_http.cc').read_text()
             route = cc[cc.index('namespace image_store {'):cc.index('esp_err_t Api(')]
             # Use the actual URI table, Host gate and binary POST dispatch. Stub only

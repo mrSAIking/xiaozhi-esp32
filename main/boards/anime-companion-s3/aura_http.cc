@@ -201,8 +201,9 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
     else if(op=="upload") action=Action::Upload;
     else if(op=="delete" && Header(r,"X-Aura-Confirm")=="delete") action=Action::Delete;
     else return reject("Invalid image operation");
-    if(r->content_len!=(action==Action::Upload ? Payload : 0))
-        return reject("Expected a 320 x 480 RGB565 file (307200 bytes)");
+    if(action==Action::Upload ? (r->content_len>Payload ||
+       (r->content_len!=Payload && !AnimatedSize(r->content_len))) : r->content_len!=0)
+        return reject("Use a static RGB565 or animation BIN up to 307200 bytes");
     uint64_t expected=0, generation=0;
     uint32_t crc=0;
     if(action!=Action::Inspect) {
@@ -226,7 +227,8 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
     auto* buf=static_cast<uint8_t*>(heap_caps_malloc(Sector,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
     if(!buf) return reject("Insufficient internal RAM");
     Device device{r,part,esp_timer_get_time()+60000000};
-    const char* error=Execute(device,buf,action,r->content_len,crc,expected,generation);
+    uint32_t stored=0;
+    const char* error=Execute(device,buf,action,r->content_len,crc,expected,generation,&stored);
     heap_caps_free(buf);
     if(error) {
         aura::saver::Availability("unknown");
@@ -234,6 +236,9 @@ esp_err_t Handle(httpd_req_t* r, const std::string& op) {
     }
     aura::saver::Availability(generation ? "verified" : "unavailable");
     aura::strip_probe::issue=nullptr;
+    char byteCount[12];
+    snprintf(byteCount,sizeof byteCount,"%u",static_cast<unsigned>(stored));
+    httpd_resp_set_hdr(r,"X-Aura-Bytes",byteCount);
     char reply[17];
     snprintf(reply,sizeof reply,"%016llx",static_cast<unsigned long long>(generation));
     httpd_resp_set_type(r,"text/plain");

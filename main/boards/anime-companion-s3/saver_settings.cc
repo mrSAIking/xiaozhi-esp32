@@ -101,7 +101,7 @@ const char* ValidateImage() {
         return "Image read interrupted or failed";
     }
     Availability(reader.verified ? "verified" : "unavailable");
-    return reader.verified ? nullptr : "No valid stored image. Upload a 320 x 480 RGB565 image first.";
+    return reader.verified ? nullptr : "No valid stored image. Upload a static or animated AURA BIN first.";
 }
 }
 

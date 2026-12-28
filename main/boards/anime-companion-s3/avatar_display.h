@@ -13,7 +13,7 @@
 #include "timer_screen.h"
 #include "display/lcd_display.h"
 #include "ili9488.h"
-#include "strip_flash.h"
+#include "media_stream.h"
 #include <esp_partition.h>
 
 class AvatarDisplay final : public LcdDisplay {
@@ -63,6 +63,7 @@ private:
     void ProbeTick();
     lv_obj_t* probe_screen_ = nullptr;
     aura::strip_probe::Cursor probe_;
+    std::unique_ptr<aura::strip_flash::Playback> animation_;
     int64_t probe_start_ = 0;
     aura::strip_flash::Reader probe_reader_;
     const esp_partition_t* probe_partition_ = nullptr;

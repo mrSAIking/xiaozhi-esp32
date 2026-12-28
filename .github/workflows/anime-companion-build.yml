@@ -49,6 +49,7 @@ jobs:
           g++ -std=c++20 -Imain/boards/anime-companion-s3 scripts/tests/aura_display_intent_test.cc -o /tmp/test-display-intent
           /tmp/test-display-intent
           python -m unittest discover -s scripts/tests -v
+          python scripts/media_preview.py
           g++ -std=c++17 -pthread -Imain/audio -Imain/boards/anime-companion-s3 \
             scripts/tests/anime_animation_test.cc -o /tmp/test-avatar
           /tmp/test-avatar
@@ -81,6 +82,7 @@ jobs:
             !previews/orb-*.gif
             previews/music-player-*.png
             previews/timer-alarm.wav
+            previews/media/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: matrix.spi_mhz == 10

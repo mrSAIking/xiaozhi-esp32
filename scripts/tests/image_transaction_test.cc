@@ -1,5 +1,6 @@
 #include "image_transaction.h"
 #include <cassert>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 using namespace aura::strip_flash;
@@ -15,10 +16,12 @@ struct Device {
         memcpy(buf,data.data()+addr-A,n);
         return !io && ++reads!=failRead;
     }
+    std::vector<uint8_t> clip;
     bool Receive(uint8_t* buf,uint32_t n){
         if(left<int(n))return false;
         left-=n;
-        memset(buf,color,n);
+        if(clip.empty()) memset(buf,color,n);
+        else memcpy(buf,clip.data()+clip.size()-left-n,n);
         return true;
     }
     bool Erase(uint32_t addr){
@@ -66,6 +69,36 @@ int main(){
     assert(!run(Action::Upload,0,first) && gen==1 && reboot(d)==1);
     assert(run(Action::Upload,0,first) && !d.ops);
     auto old=d.data;
+    Device media;
+    media.data=old;
+    media.clip.resize(Payload);
+    const auto size=fread(media.clip.data(),1,Payload,stdin);
+    assert(AnimatedSize(size));
+    media.clip.resize(size);
+    const auto good=media.clip;
+    auto upload=[&](){
+        media.ops=0;
+        media.left=int(size);
+        return Execute(media,scratch,Action::Upload,size,Crc(0,media.clip.data(),size),1,gen);
+    };
+    for(int offset:{4,6,8,10,12,16,20,536,538,540,544,546,548,550,552}){
+        media.clip=good;
+        auto* b=media.clip.data();
+        Put(b+offset,offset==552?0:0xffff,2);
+        if(offset>20) Put(b+16,Crc(0,b+24,size-24),4);
+        if(offset!=20) Put(b+20,Crc(0,b,20),4);
+        assert(upload() && reboot(media)==1);
+    }
+    media.clip=good;
+    for(int i=1;;++i){
+        media.data=old;
+        media.cut=i;
+        if(!upload()) break;
+        assert(i<50 && reboot(media)==1);
+    }
+    assert(reboot(media)==2);
+    media.data[B-A+Sector+600]^=1;
+    assert(reboot(media)==1);
     d.color=2;
     d.io=true;
     assert(run(Action::Upload,1,second) && !d.ops);

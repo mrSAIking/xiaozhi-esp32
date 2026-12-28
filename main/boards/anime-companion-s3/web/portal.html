@@ -282,10 +282,11 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
       <label class="pickImage" for="imageFile">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></svg>
         <strong>Choose BIN file</strong>
-        <small>320 × 480 · RGB565 little-endian · 307,200 bytes</small>
+        <small>Static RGB565 or animation · 307,200 bytes max</small>
         <input class="visuallyHidden" type="file" id="imageFile" accept=".bin">
       </label>
       <small>Choosing a file automatically replaces the saved image after verification.</small>
+      <small id="mediaInfo"></small>
       <progress hidden id="imageProgress" aria-label="Upload progress" max="307200" value="0"></progress>
       <div class="imageRow">
         <span id="imageStatus" role="status"></span>
@@ -993,12 +994,16 @@ function imageRequest(op,data) {
       x.setRequestHeader("X-Aura-CRC32",imageCrc(data));
       x.upload.onprogress=e=>{
         $("imageProgress").value=e.loaded;
-        $("imageStatus").textContent=e.loaded===imageBytes?"Verifying flash…":"Sending "+Math.floor(100*e.loaded/imageBytes)+"%";
+        $("imageStatus").textContent=e.loaded===data.length?"Verifying flash…":"Sending "+Math.floor(100*e.loaded/data.length)+"%";
       };
     }
     x.onerror=x.ontimeout=x.onabort=()=>reject(Error("Connection interrupted. Reopen Custom Image to check the saved file."));
     x.onload=()=>x.status===200 && /^[0-9a-f]{16}$/.test(x.responseText)
-      ? resolve(x.responseText) : reject(Error(x.responseText.slice(0,140)||"Image request failed"));
+      ? (() => {
+          const size=Number(x.getResponseHeader("X-Aura-Bytes")) || data?.length || imageBytes;
+          $("mediaInfo").textContent=x.responseText===emptyVersion?"":(size===imageBytes?"Static RGB565":"Animation")+" · "+size.toLocaleString("en-US")+" bytes";
+          resolve(x.responseText);
+        })() : reject(Error(x.responseText.slice(0,140)||"Image request failed"));
     x.send(data||null);
   });
 }
@@ -1025,9 +1030,9 @@ async function manageImage(op,file) {
   const progress=$("imageProgress");
   progress.hidden=op!=="upload";
   progress.value=0;
-  if(op==="upload" && (!file || !/\.bin$/i.test(file.name) || file.size!==imageBytes)) {
+  if(op==="upload" && (!file || !/\.bin$/i.test(file.name) || file.size>imageBytes || file.size<536 || file.size%4)) {
     progress.hidden=true;
-    imageNotice("Choose a .bin file of exactly 307,200 bytes.",true);
+    imageNotice("Choose a valid AURA .bin file up to 307,200 bytes.",true);
     return;
   }
   imageChecked=true;
@@ -1039,7 +1044,15 @@ async function manageImage(op,file) {
     if(op==="upload") {
       if(imageVersion===null) imageVersion=await imageRequest("inspect");
       bytes=new Uint8Array(await file.arrayBuffer());
-      if(bytes.length!==imageBytes) throw Error("Could not read the complete BIN file.");
+      progress.max=bytes.length;
+      if(bytes.length!==file.size) throw Error("Could not read the complete BIN file.");
+      if(bytes.length!==imageBytes) {
+        const v=new DataView(bytes.buffer);
+        if(v.getUint32(0,true)!==0x314d5541 || v.getUint32(12,true)!==bytes.length ||
+           v.getUint32(20,true)!==parseInt(imageCrc(bytes.subarray(0,20)),16) ||
+           v.getUint32(16,true)!==parseInt(imageCrc(bytes.subarray(24)),16))
+          throw Error("Unsupported or damaged animation. Export again with AURA Media Converter.");
+      }
     }
     const prior=imageVersion;
     imageVersion=await imageRequest(op,bytes);
@@ -1048,7 +1061,7 @@ async function manageImage(op,file) {
     if(op==="delete" && imageVersion!==emptyVersion) throw Error("Deletion failed.");
     imageNotice(op==="delete"?"Image deleted.":op==="upload"?"Saved and verified.":
       imageVersion===emptyVersion?"No image saved yet.":"Saved image verified.");
-    if(op==="upload") progress.value=imageBytes;
+    if(op==="upload") progress.value=bytes.length;
   } catch(error) {
     progress.hidden=true;
     imageVersion=null;

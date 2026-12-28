@@ -732,7 +732,7 @@ void AvatarDisplay::ProbeTick() {
     // Bound each turn and check input between strips, including CRC preflight.
     const auto turn = esp_timer_get_time();
     int sent = 0;
-    for (int step=0; step<12 && sent<3 && probe_.y<kHeight; ++step) {
+    for (int step=0; step<12 && sent<(animation_ ? 4 : 3) && probe_.y<kHeight; ++step) {
         const auto begin = esp_timer_get_time();
         if (begin-turn>=12000 || !probe::requested || music::active ||
             Application::GetInstance().GetDeviceState()!=kDeviceStateIdle) break;
@@ -743,6 +743,53 @@ void AvatarDisplay::ProbeTick() {
             if (result==flash::Result::Io) return fail("Flash read failed");
             if (result==flash::Result::Invalid) return fail("No valid stored image");
             continue;
+        }
+        if (probe::stored && probe_reader_.Size()!=flash::Payload) {
+            // Never skip a dependent delta. A slow transfer stretches playback.
+            if (animation_ && begin<animation_->due) return;
+            auto& app=Application::GetInstance();
+            if (app.IsListeningStartPending() || app.GetAudioService().IsAudioProcessorRunning() ||
+                !app.GetAudioService().IsPlaybackIdle()) return;
+            auto read=[&](uint32_t off,uint32_t n) {
+                return off<probe_reader_.Size() && n<=probe_reader_.Size()-off &&
+                       fetch(probe_reader_.base+flash::Sector+off,n);
+            };
+            if (!animation_) {
+                if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)<8192)
+                    return fail("Insufficient memory for animation");
+                animation_.reset(new(std::nothrow) flash::Playback);
+                if (!animation_ || !animation_->stream.Open(probe_reader_.Size(),scratch,read,
+                                                           animation_->palette))
+                    return fail("Animation unavailable");
+            }
+            auto& a=*animation_;
+            auto& s=a.stream;
+            if (!s.left) {
+                a.started=begin;
+                probe::read_us=probe::spi=probe::prepare=0;
+            }
+            const auto prior=probe::read_us.load();
+            if (!s.Next(scratch,read,a.palette,reinterpret_cast<uint16_t*>(buf->data)))
+                return fail("Invalid animation strip");
+            if (!probe::requested || music::active || app.IsListeningStartPending()) {
+                probe::Cancel();
+                return;
+            }
+            panel_driver_.Flush({s.x,s.y,s.x+s.width-1,s.y+3},buf->data,s.width*2,probe::Bytes);
+            ++sent;
+            const auto now=esp_timer_get_time();
+            probe::spi+=panel_driver_.LastSpiUs();
+            probe::prepare+=int(now-begin)-panel_driver_.LastSpiUs()-(probe::read_us-prior);
+            if (s.left) continue;
+            probe::elapsed=int(now-a.started);
+            if (probe::rows!=kHeight) {
+                probe::rows=kHeight;
+                ProbeMemory(1);
+                aura::saver::SetActive("image");
+                a.started=now; // initial keyframe is not part of the loop budget
+            }
+            a.due=a.started+s.delay*1000LL;
+            return;
         }
         if (probe::stored) {
             if (!probe_reader_.Load(probe_.y,fetch)) return fail("Pixel read failed");
@@ -840,6 +887,7 @@ void AvatarDisplay::Tick() {
                 lv_obj_delete(probe_screen_);
                 probe_screen_ = nullptr;
             }
+            animation_.reset();
             probe_reader_ = {};
             probe_partition_ = nullptr;
             if (probe::rows<kHeight) probe::elapsed = int(esp_timer_get_time()-probe_start_);

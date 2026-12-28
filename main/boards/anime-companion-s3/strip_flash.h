@@ -33,18 +33,23 @@ inline uint32_t Crc(uint32_t crc, const uint8_t* p, uint32_t n) {
     return ~crc;
 }
 
+constexpr bool AnimatedSize(uint32_t n) {
+    return n>=536 && n<Payload && n%4==0;
+}
 enum class Result { Checking, Ready, Invalid, Io };
 struct Record {
     uint64_t generation = 0;
-    uint32_t checksum = 0;
+    uint32_t checksum = 0, size = 0;
     void Parse(const uint8_t* p) {
-        if (u32(p)!=0x33565241 || u16(p+4)!=1 || u16(p+6)!=32 ||
-            u16(p+8)!=320 || u16(p+10)!=480 || u32(p+12)!=Payload ||
+        if (u32(p)!=0x33565241 || u16(p+6)!=32 ||
+            u16(p+8)!=320 || u16(p+10)!=480 || !((u16(p+4)==1 && u32(p+12)==Payload) ||
+            (u16(p+4)==2 && AnimatedSize(u32(p+12)))) ||
             !u64(p+16) || u32(p+28)!=Crc(0,p,28) || u32(p+32)!=0x454e4f44 ||
             u32(p+36)!=u32(p+28) || u64(p+40)!=u64(p+16)) return;
         for (uint32_t i=48; i<Sector; ++i) if (p[i]!=255) return;
         generation=u64(p+16);
         checksum=u32(p+24);
+        size=u32(p+12);
     }
 };
 
@@ -53,6 +58,7 @@ struct Reader {
     uint32_t base=0, offset=0, crc=0;
     int headers=0;
     bool verified=false;
+    uint32_t Size() const { return slots[base==A?0:1].size; }
 
     // At most one bounded read per call. Never display a partially verified slot.
     template<class Fetch>
@@ -66,10 +72,12 @@ struct Reader {
         if (slots[0].generation==slots[1].generation) return Result::Invalid;
         const int i=slots[0].generation>slots[1].generation ? 0 : 1;
         base=i==0 ? A : B;
-        if (!fetch(base+Sector+offset,strip_probe::Bytes)) return Result::Io;
-        crc=Crc(crc,scratch,strip_probe::Bytes);
-        offset+=strip_probe::Bytes;
-        if (offset==Payload) {
+        const uint32_t left=Size()-offset;
+        const uint32_t n=left<strip_probe::Bytes ? left : strip_probe::Bytes;
+        if (!fetch(base+Sector+offset,n)) return Result::Io;
+        crc=Crc(crc,scratch,n);
+        offset+=n;
+        if (offset==Size()) {
             if (crc==slots[i].checksum) {
                 verified=true;
                 return Result::Ready;
@@ -82,7 +90,7 @@ struct Reader {
 
     template<class Fetch>
     bool Load(int row, Fetch fetch) const {
-        return verified && (base==A || base==B) && row>=0 &&
+        return verified && Size()==Payload && (base==A || base==B) && row>=0 &&
                row<=strip_probe::Height-strip_probe::Rows && row%strip_probe::Rows==0 &&
                fetch(base+Sector+row*strip_probe::Width*2,strip_probe::Bytes);
     }
