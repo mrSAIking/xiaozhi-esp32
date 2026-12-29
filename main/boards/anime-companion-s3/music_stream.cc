@@ -1,6 +1,5 @@
 #include "music_stream.h"
 #include <strings.h>
-#include <array>
 #include <cstring>
 #include <memory>
 #include "esp_crt_bundle.h"
@@ -167,6 +166,7 @@ const char* download(const std::string& url, bool song, const std::atomic<bool>&
     return "Cancelled";
 }
 constexpr unsigned capacity = 128 * 1024;
+constexpr size_t frame_capacity = 2048;
 struct Pipe {
     const std::string& url;
     uint8_t* data;
@@ -299,7 +299,7 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
     memory("Before stream");
     struct AfterStream { ~AfterStream() { memory("After stream"); } } after;
     std::unique_ptr<uint8_t, decltype(&heap_caps_free)> storage(
-        (uint8_t*)heap_caps_malloc(capacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT), heap_caps_free);
+        (uint8_t*)heap_caps_malloc(capacity + frame_capacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT), heap_caps_free);
     if (!storage)
         return "PSRAM buffer unavailable";
     Decoder d;
@@ -309,7 +309,9 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
         return "MP3 decoder unavailable";
     ESP_LOGI("Music", "128 KiB PSRAM ring; MP3 open heap delta %ld bytes",
              (long)before - (long)heap_caps_get_free_size(MALLOC_CAP_8BIT));
-    std::array<uint8_t,2048> frame;
+    // Producer wraps at capacity. Only the decoder uses the aligned tail
+    // to assemble a contiguous frame, including across a ring wrap.
+    auto* const frame = storage.get() + capacity;
     Pipe p{url, storage.get()};
     if (xTaskCreate(Pipe::produce, "aura-mp3-net", 8192, &p, 3, nullptr) != pdPASS)
         return "Stream task unavailable";
@@ -350,8 +352,8 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
         auto offset = p.read.load();
         auto copy = [&](size_t count) {
             auto a = std::min<size_t>(capacity - offset % capacity, count);
-            memcpy(frame.data(), p.data + offset % capacity, a);
-            memcpy(frame.data() + a, p.data, count - a);
+            memcpy(frame, p.data + offset % capacity, a);
+            memcpy(frame + a, p.data, count - a);
         };
         if (n < 10) {
             if (done) {
@@ -362,7 +364,7 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             continue;
         }
         copy(10);
-        if (first && !memcmp(frame.data(), "ID3", 3)) {
+        if (first && !memcmp(frame, "ID3", 3)) {
             if (frame[3] < 2 || frame[3] > 4 ||
                 ((frame[6] | frame[7] | frame[8] | frame[9]) & 128)) {
                 error = "Invalid ID3 header";
@@ -379,7 +381,7 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             continue;
         }
         first = false;
-        if (!memcmp(frame.data(), "TAG", 3) && n <= 128) {
+        if (!memcmp(frame, "TAG", 3) && n <= 128) {
             if (!done) {
                 pause();
                 continue;
@@ -387,9 +389,9 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             error = n == 128 && played ? p.error : "Invalid MP3 trailer";
             break;
         }
-        Frame info(frame.data());
+        Frame info(frame);
         int bytes = info.bytes;
-        if (bytes < 4 || bytes > int(frame.size())) {
+        if (bytes < 4 || bytes > int(frame_capacity)) {
             error = "Invalid MPEG Layer III frame";
             break;
         }
@@ -402,7 +404,7 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             continue;
         }
         copy(bytes);
-        clock.add(frame.data(),info,audioBytes());
+        clock.add(frame,info,audioBytes());
         if (duration && (clock.frames==1 || clock.frames==16 || clock.frames%128==0)) {
             int ms=clock.duration(audioBytes());
             if (ms!=reported) {
@@ -411,7 +413,7 @@ const char* Stream(const std::string& url, AudioService& audio, const std::atomi
             }
         }
         p.read += bytes;
-        if (!d.decode(frame.data(), bytes, audio, played)) {
+        if (!d.decode(frame, bytes, audio, played)) {
             error = "MP3 decode or output failed";
             break;
         }

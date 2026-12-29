@@ -18,7 +18,12 @@ constexpr int MALLOC_CAP_SPIRAM = 1, MALLOC_CAP_8BIT = 2, ESP_AE_RATE_CVT_PERF_T
 inline const char* esp_err_to_name(int) { return "mock error"; }
 inline int64_t esp_timer_get_time() { return 0; }
 inline std::atomic<int> allocations{0};
-inline void* heap_caps_malloc(size_t n, int) {
+inline bool rejectRing = false;
+inline size_t requestedRing = 0;
+inline void* heap_caps_malloc(size_t n, int caps) {
+    assert(caps==(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    requestedRing=n;
+    if (rejectRing) return nullptr;
     ++allocations;
     return malloc(n);
 }

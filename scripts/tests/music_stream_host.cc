@@ -16,6 +16,11 @@ std::string readFixture(const std::string& name) {
 int main(int argc, char** argv) {
     assert(argc == 2);
     AudioService audio;
+    // The ring and contiguous MPEG scratch share a single playback-only PSRAM lease.
+    rejectRing=true;
+    assert(!strcmp(music::Stream("test",audio,cancelled,updateState),"PSRAM buffer unavailable"));
+    assert(requestedRing==128*1024+2048 && !allocations && !opens && !audio.frames);
+    rejectRing=false;
     for (const char* file : {"studio.mp3", "evening.mp3"}) {
         auto source = readFixture(std::string(argv[1]) + "/" + file);
         for (int repeat = 0; repeat < 3; repeat++) {
@@ -99,6 +104,14 @@ int main(int argc, char** argv) {
     assert(!music::Stream("test",audio,cancelled,updateState,
         [](int ms,bool estimated){ if(!estimated) final_ms=ms; }));
     assert(final_ms==2400 && allocations==0);
+    // Put the first MPEG sync three bytes before wrap. Its header and body
+    // both need the contiguous scratch tail while the producer refills.
+    content.erase(10,262154-(128*1024-3));
+    const unsigned tagSize=128*1024-3-10;
+    for (int i=0;i<4;++i) content[9-i]=(tagSize>>(7*i))&127;
+    audio.frames=0;
+    assert(!music::Stream("test",audio,cancelled,updateState));
+    assert(audio.frames==100 && allocations==0);
     content = readFixture(std::string(argv[1]) + "/evening.mp3");
     mime = "audio/mpeg";
     opens=audio.frames=0;

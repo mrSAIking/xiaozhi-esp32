@@ -35,6 +35,12 @@ class MusicRepository(unittest.TestCase):
         self.assertNotIn('"music_list"',http)
         self.assertNotIn('mrSAIking',gzip.decompress((BOARD/'web/aura_portal.html.gz').read_bytes()).decode())
 
+    def test_mpeg_frame_scratch_is_outside_task_stack(self):
+        stream = (BOARD/'music_stream.cc').read_text(encoding='utf8')
+        self.assertIn('heap_caps_malloc(capacity + frame_capacity, MALLOC_CAP_SPIRAM', stream)
+        self.assertIn('storage.get() + capacity', stream)
+        self.assertIn('bytes > int(frame_capacity)', stream)
+
     def test_release_logging(self):
         for path,tokens in {
             'application.cc':['"<< %s"', '">> %s"', 'Received custom message: %s'],
