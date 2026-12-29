@@ -32,9 +32,14 @@ int main(int argc, char** argv) {
     content = R"({"truncated":false,"tree":[{"type":"blob","mode":"100644","path":"zoro.mp3"}]})";
     mime = "application/json; charset=utf-8";
     std::string body;
-    const std::string url = music::defaultRepo;
+    const std::string url = "https://github.com/example/album";
     music::Listing reply;
     assert(!music::Discover(url,body,cancelled,reply) && body==content && reply.etag=="tag");
+    assert(requestedUrl=="https://api.github.com/repos/example/album/git/trees/HEAD?recursive=1");
+    music::Listing branch;
+    std::string alternate;
+    assert(!music::Discover(url+"/tree/release%2Flive/a",alternate,cancelled,branch));
+    assert(requestedUrl.ends_with("/git/trees/release%2Flive?recursive=1"));
     code=304;
     assert(!music::Discover(url,body,cancelled,reply) && reply.unchanged && validator=="tag");
     code=429;
@@ -43,7 +48,7 @@ int main(int argc, char** argv) {
     code=200;
     auto json = cJSON_Parse(body.c_str());
     std::vector<music::Song> found;
-    assert(music::catalog(url,json,found) && found.size()==1 && found[0].url.ends_with("/main/zoro.mp3"));
+    assert(music::catalog(url,json,found) && found.size()==1 && found[0].url.ends_with("/HEAD/zoro.mp3"));
     cJSON_Delete(json);
     uint8_t data[1441]={255,251,228,0};
     const music::Frame stereo(data);
@@ -96,6 +101,24 @@ int main(int argc, char** argv) {
     assert(final_ms==2400 && allocations==0);
     content = readFixture(std::string(argv[1]) + "/evening.mp3");
     mime = "audio/mpeg";
+    opens=audio.frames=0;
+    assert(!music::Stream("test",audio,cancelled,updateState));
+    const auto expected=audio.frames;
+    opens=0;openFailures=2;
+    assert(!music::Stream("test",audio,cancelled,updateState) && opens==3);
+    opens=0;openFailures=4;
+    assert(music::Stream("test",audio,cancelled,updateState) && opens==3);
+    openFailures=0;
+    resumeTest=true;
+    for(int i=0;i<4;i++){
+        code=200;opens=0;audio.frames=0;
+        wrongTag=i==1;wrongRange=i==2;ignoreRange=i==3;
+        auto err=music::Stream("test",audio,cancelled,updateState);
+        assert(opens==2 && allocations==0);
+        if(i==0)assert(!err && audio.frames==expected);
+        else assert(err && audio.frames==0);
+    }
+    resumeTest=false;code=200;
     cut = true;
     assert(music::Stream("test", audio, cancelled, updateState));
     cut = false;

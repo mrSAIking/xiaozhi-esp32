@@ -71,7 +71,6 @@ public:
 #endif
         aura::calendar::Restore();
         aura::saver::InitSettings(aura::calendar::Current().enabled);
-        aura::timer::Init();
         aura::timer::RegisterTools();
         Settings preferences(kAvatarSettings);
         visual_ = orb::RestoreVisual(preferences.GetInt("visual_v1", -1));
@@ -172,7 +171,6 @@ public:
             });
         aura::Init();
         music::Init();
-        aura::StartControl();
         McpServer::GetInstance().AddTool(
             "self.time.get_current", "Read synchronized local date, weekday, time and zone.",
             PropertyList(), [](const PropertyList&) -> ToolResult { return aura::Clock(); });

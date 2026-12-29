@@ -11,13 +11,23 @@ int main() {
     const std::string base="https://github.com/example/library";
     std::vector<music::Song> tracks;
     auto testCatalog=[&](const char* file){auto j=parse(std::string(R"({"truncated":false,"tree":[{"type":"blob","mode":"100644","path":")")+file+R"("}]})");return music::catalog(base,j.get(),tracks);};
-    assert(testCatalog("songs/test.mp3") && tracks.front().url=="https://raw.githubusercontent.com/example/library/main/songs/test.mp3");
+    assert(testCatalog("songs/test.mp3") && tracks.front().url=="https://raw.githubusercontent.com/example/library/HEAD/songs/test.mp3");
     assert(testCatalog("songs/a b%20c.MP3") && tracks.front().url.ends_with("/songs/a%20b%2520c.MP3"));
     assert(testCatalog("曲/a b?#.MP3") && tracks.front().url.ends_with("/%E6%9B%B2/a%20b%3F%23.MP3"));
+    {
+        auto paths=parse(R"({"truncated":false,"tree":[{"type":"blob","mode":"100644","path":"My 曲/a +#.mp3"},{"type":"blob","mode":"100644","path":"My 曲2/out.mp3"}]})");
+        assert(music::catalog("https://github.com/different-owner/Audio_2/tree/release%2Fx/My%20曲",paths.get(),tracks));
+        assert(tracks.size()==1 && tracks[0].title=="a +#" &&
+               tracks[0].url=="https://raw.githubusercontent.com/different-owner/Audio_2/release/x/My%20%E6%9B%B2/a%20%2B%23.mp3");
+        for(auto bad:{"/tree/a/%2e%2e","/tree/x/y%00","/tree/a//x","/tree/%zz","/tree/x?secret=y"})
+            assert(music::repository(base+bad).empty());
+    }
     assert(music::normalize("CAFÉ")=="café");
     assert(music::normalize("Aasa_Kooda.MP3")=="aasa kooda");
     assert(!testCatalog("../A.mp3") && !testCatalog("a//b.mp3"));
     assert(!music::catalog(base,nullptr,tracks));
+    auto malformed=parse(R"({"truncated":false,"tree":[{"type":"bad","mode":"100644","path":"missing.mp3"}]})");
+    assert(!music::catalog(base,malformed.get(),tracks) && tracks.size()==1);
     auto truncated=parse(R"({"truncated":true,"tree":[]})");
     assert(!music::catalog(base,truncated.get(),tracks) && tracks.size()==1);
     for(auto bad : {"http://github.com/a/b","https://github.com.evil/a/b",

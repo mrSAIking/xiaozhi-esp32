@@ -6,6 +6,7 @@
 #include "assets.h"
 #include "aura_search.h"
 #include "aura_music.h"
+#include "aura_json_limits.h"
 #include "aura_voice.h"
 #include "application.h"
 #include "aura_service.h"
@@ -251,7 +252,6 @@ esp_err_t Api(httpd_req_t* r) {
     if (r->user_ctx!=&ap_marker || !PortalHost(r))
         return Deny(r, "403 Forbidden", "Open the Aura Settings hotspot dashboard");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
-    cJSON* page=nullptr;
     if (r->method == HTTP_POST) {
         if (httpd_req_get_hdr_value_len(r,"X-Aura-Image"))
             return image_store::Handle(r,Header(r,"X-Aura-Image"));
@@ -267,7 +267,9 @@ esp_err_t Api(httpd_req_t* r) {
                 return ESP_FAIL;
             n += got;
         }
-        auto* j = cJSON_ParseWithLength(body.c_str(), body.size());
+        if (!aura::BoundedJson(body))
+            return Deny(r, "400 Bad Request", "Invalid or deeply nested JSON");
+        auto* j = cJSON_ParseWithLengthOpts(body.c_str(), body.size()+1, nullptr, true);
         if (!j)
             return Deny(r, "400 Bad Request", "Invalid JSON");
         auto action = cJSON_GetObjectItemCaseSensitive(j, "action");
@@ -276,10 +278,8 @@ esp_err_t Api(httpd_req_t* r) {
             auto* enabled=cJSON_GetObjectItemCaseSensitive(j,"enabled");
             if (!cJSON_IsBool(enabled)) error="Invalid Living Avatar switch";
             else living::enabled=cJSON_IsTrue(enabled);
-        } else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_list")){
-            auto s=cJSON_GetObjectItem(j,"query"),n=cJSON_GetObjectItem(j,"offset");
-            page=music::List(cJSON_IsString(s)?s->valuestring:"",cJSON_IsNumber(n)?n->valueint:0,6);
-        }else if(cJSON_IsString(action) && !strncmp(action->valuestring,"music_",6))error=music::Command(j);
+        } else if(cJSON_IsString(action) && !strcmp(action->valuestring,"music_save"))
+            error=music::Command(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "voice")) error = voice::Configure(j);
         else if (cJSON_IsString(action) && !strcmp(action->valuestring, "volume")) {
             auto volume = cJSON_GetObjectItemCaseSensitive(j, "volume");
@@ -307,44 +307,29 @@ esp_err_t Api(httpd_req_t* r) {
             if (!error && !aura::saver::Enabled() &&
                 aura::timer::Status().view == aura::timer::View::Calendar)
                 aura::timer::Select(aura::timer::View::Ai);
-        } else if (cJSON_IsString(action) && !strncmp(action->valuestring, "timer_", 6))
-            error = aura::timer::Command(j);
-        else
+        } else
             error = aura::Command(j, home);
         cJSON_Delete(j);
         if (error)
             return Deny(r, "400 Bad Request", error);
     }
-    auto* state = page?page:aura::Snapshot(home);
-    if(!page){
-    cJSON_AddItemToObject(state,"music",music::Status());
-
+    auto* state = aura::Snapshot(home);
+    if (!state) return ESP_ERR_NO_MEM;
+    auto* music_status=music::Status();
+    if (!music_status || !cJSON_AddItemToObject(state,"music",music_status)) {
+        cJSON_Delete(music_status);
+        cJSON_Delete(state);
+        return ESP_ERR_NO_MEM;
+    }
     voice::Snapshot(state);
     aura::AddAppearance(state);
     aura::calendar::Snapshot(state, aura::timer::Status().view == aura::timer::View::Calendar);
-    aura::timer::AddStatus(state);
     aura::saver::Snapshot(state);
     cJSON_AddBoolToObject(state,"living",living::enabled.load());
     cJSON_AddBoolToObject(state,"custom",aura::saver::Custom());
-    namespace probe = aura::strip_probe;
-    if (probe::requested || probe::owned || probe::issue.load() || probe::samples[0].free) {
-        int stats[17] = {probe::requested.load(), probe::rows.load(), probe::elapsed.load(),
-                         probe::spi.load(), probe::prepare.load()};
-        int i = 5;
-        for (const auto& s : probe::samples) {
-            stats[i++] = s.free.load();
-            stats[i++] = s.largest.load();
-            stats[i++] = s.psram.load();
-        }
-        stats[i++] = probe::read_us;
-        stats[i++] = probe::verify_us;
-        stats[i++] = probe::stored;
-        if (auto* issue = probe::issue.load()) cJSON_AddStringToObject(state, "strip_issue", issue);
-        cJSON_AddItemToObject(state, "strip", cJSON_CreateIntArray(stats, i));
-    }
+    if (auto* issue=aura::strip_probe::issue.load()) cJSON_AddStringToObject(state,"strip_issue",issue);
     aura::SearchSnapshot(state, false);
     AddNetworkState(state);
-    }
     char* raw = cJSON_PrintUnformatted(state);
     cJSON_Delete(state);
     if (!raw)
@@ -389,17 +374,6 @@ esp_err_t Routes(httpd_handle_t s) {
     u.user_ctx = &ap_marker;
     return httpd_register_uri_handler(s, &u);
 }
-void Manage(void*) {
-    for (;;) {
-        wifi_mode_t mode = WIFI_MODE_NULL;
-        const bool ready = WifiManager::GetInstance().IsConnected() &&
-                           esp_wifi_get_mode(&mode) == ESP_OK && mode == WIFI_MODE_STA;
-        // Reconcile missed events and retry downloads from this worker. APSTA
-        // leases during setup are private to the provisioning connection test.
-        music::Network(ready);
-        vTaskDelay(pdMS_TO_TICKS(750));
-    }
-}
 }  // namespace
 extern "C" bool aura_setup_host(httpd_req_t* r) {
     auto host = Header(r, "Host");
@@ -432,9 +406,13 @@ extern "C" esp_err_t aura_ap_socket(httpd_handle_t, int fd) {
     return ESP_FAIL;
 }
 namespace aura {
-void StartControl() {
-    if (xTaskCreate(Manage, "aura-control", 4096, nullptr, 1, nullptr) != pdPASS)
-        ESP_LOGE("AuraHTTP", "Boot: could not allocate music connectivity worker");
+void PollMusic() {
+    // Reconcile missed events on the existing application clock. A test
+    // lease in provisioning APSTA must never start a public catalog job.
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    const bool ready = WifiManager::GetInstance().IsConnected() &&
+                       esp_wifi_get_mode(&mode)==ESP_OK && mode==WIFI_MODE_STA;
+    music::Network(ready);
 }
 void Network(bool connected) {
     Online(connected);

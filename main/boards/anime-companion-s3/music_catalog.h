@@ -11,7 +11,6 @@ namespace music {
 struct Song {
     std::string id, title, url;
 };
-inline constexpr auto defaultRepo = "https://github.com/mrSAIking/aura-music";
 inline constexpr std::string_view github = "https://github.com/";
 inline constexpr std::string_view raw = "https://raw.githubusercontent.com/";
 inline std::string fold(std::string s) {
@@ -29,17 +28,82 @@ inline std::string fold(std::string s) {
 inline bool alnum(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 }
-inline std::string repository(std::string_view input) {
-    if (!input.starts_with(github)) return {};
+struct Source {
+    std::string repo, ref, folder;
+};
+inline std::string encodePath(std::string_view path, bool slashes=true) {
+    constexpr char hex[] = "0123456789ABCDEF";
+    std::string result;
+    for (unsigned char c : path) {
+        if (alnum(c) || c=='-' || c=='_' || c=='.' || c=='~' || (slashes && c=='/'))
+            result+=char(c);
+        else {
+            result+='%';
+            result+=hex[c>>4];
+            result+=hex[c&15];
+        }
+    }
+    return result;
+}
+inline bool safePath(std::string_view path) {
+    if (path.empty() || path.back()=='/') return false;
+    for (unsigned char c:path) if (c<32 || c==127 || c=='\\') return false;
+    for (;;) {
+        auto i=path.find('/');
+        auto part=path.substr(0,i);
+        if (part.empty() || part=="." || part=="..") return false;
+        if (i==path.npos) return true;
+        path.remove_prefix(i+1);
+    }
+}
+inline bool decodePath(std::string_view input, std::string& out) {
+    auto digit=[](char c)->int {
+        if (c>='0' && c<='9') return c-'0';
+        if (c>='a' && c<='f') return c-'a'+10;
+        if (c>='A' && c<='F') return c-'A'+10;
+        return -1;
+    };
+    out.clear();
+    for (size_t i=0;i<input.size();++i) {
+        if (input[i]!='%') { out+=input[i]; continue; }
+        if (i+2>=input.size()) return false;
+        int a=digit(input[i+1]), b=digit(input[i+2]);
+        if (a<0 || b<0) return false;
+        out+=char(a*16+b);
+        i+=2;
+    }
+    return safePath(out);
+}
+// GitHub's HEAD follows the default branch without an extra API call.
+// In /tree/<ref>/<folder>, encode slashes inside a branch name as %2F.
+inline std::string repository(std::string_view input, Source* result=nullptr) {
+    if (!input.starts_with(github) || input.size()>550 || input.find_first_of("?#")!=input.npos)
+        return {};
     input.remove_prefix(github.size());
     if (input.ends_with('/')) input.remove_suffix(1);
-    const auto slash = input.find('/');
-    if (!slash || slash > 39) return {};
-    auto owner = input.substr(0, slash), name = input.substr(slash + 1);
-    if (owner.front() == '-' || owner.back() == '-' || name.empty() ||
-        name.size() > 100 || name == "." || name == "..") return {};
-    for (char c : owner) if (!alnum(c) && c != '-') return {};
-    for (char c : name) if (!alnum(c) && c != '-' && c != '_' && c != '.') return {};
+    const auto slash=input.find('/');
+    if (!slash || slash>39) return {};
+    const auto end=input.find('/',slash+1);
+    auto owner=input.substr(0,slash), name=input.substr(slash+1,end-slash-1);
+    if (owner.front()=='-' || owner.back()=='-' || name.empty() ||
+        name.size()>100 || name=="." || name=="..") return {};
+    for (char c:owner) if (!alnum(c) && c!='-') return {};
+    for (char c:name) if (!alnum(c) && c!='-' && c!='_' && c!='.') return {};
+    Source src{std::string(input.substr(0,end)),"HEAD",{}};
+    if (end!=input.npos) {
+        auto rest=input.substr(end);
+        if (!rest.starts_with("/tree/")) return {};
+        rest.remove_prefix(6);
+        auto split=rest.find('/');
+        if (!decodePath(rest.substr(0,split),src.ref) || src.ref.size()>200 ||
+            src.ref.find_first_of(" ~^:?*[")!=src.ref.npos ||
+            src.ref.find("..")!=src.ref.npos || src.ref.find("@{")!=src.ref.npos) return {};
+        if (split!=rest.npos) {
+            if (!decodePath(rest.substr(split+1),src.folder)) return {};
+            src.folder+='/';
+        }
+    }
+    if (result) *result=std::move(src);
     return std::string(input);
 }
 inline std::string migrate(std::string_view saved) {
@@ -77,41 +141,28 @@ inline std::string songId(std::string_view path) {
     return buf;
 }
 inline bool catalog(const std::string& url, const cJSON* j, std::vector<Song>& out) {
-    auto repo = repository(url);
+    Source src;
+    auto repo = repository(url,&src);
     auto* tree = cJSON_GetObjectItemCaseSensitive(j, "tree");
     if (repo.empty() || !cJSON_IsArray(tree) ||
         !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(j, "truncated"))) return false;
-    const auto origin = std::string(raw) + repo + "/main/";
+    const auto origin = std::string(raw) + src.repo + "/" + encodePath(src.ref) + "/";
     std::vector<Song> parsed;
     size_t budget = 0;
     for (auto* e = tree->child; e; e = e->next) {
         std::string_view path = stringField(e,"path"), mode = stringField(e,"mode");
-        if (path.empty() || !*stringField(e,"type")) return false;
-        if (std::string_view(stringField(e,"type")) != "blob" ||
-            (mode != "100644" && mode != "100755") || path.size() < 4 ||
+        std::string_view type = stringField(e,"type");
+        if (!safePath(path)) return false;
+        if ((type=="tree" && mode=="040000") || (type=="commit" && mode=="160000") ||
+            (type=="blob" && mode=="120000")) continue;
+        if (type!="blob" || (mode!="100644" && mode!="100755")) return false;
+        if (!path.starts_with(src.folder) || path.size()<4 ||
             fold(std::string(path.substr(path.size()-4))) != ".mp3") continue;
         auto name = path.substr(path.rfind('/') + 1);
         if (name.size() <= 4 || name.size() > 259 || path.size() > 512 || parsed.size() >= 256)
             return false;
         Song song{songId(path),std::string(name.substr(0,name.size()-4)),origin};
-        for (auto rest = path; !rest.empty();) {
-            auto sep = rest.find('/');
-            auto part = rest.substr(0, sep);
-            if (part.empty() || part == "." || part == "..") return false;
-            if (sep == rest.npos) break;
-            rest.remove_prefix(sep+1);
-        }
-        constexpr char hex[] = "0123456789ABCDEF";
-        for (unsigned char c : path) {
-            if (c < 32 || c == 127) return false;
-            if (alnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/')
-                song.url += char(c);
-            else {
-                song.url += '%';
-                song.url += hex[c >> 4];
-                song.url += hex[c & 15];
-            }
-        }
+        song.url+=encodePath(path);
         budget += song.url.capacity() + song.title.capacity() + song.id.capacity();
         if (song.url.size() > 1024 || budget > 65536 ||
             std::any_of(parsed.begin(),parsed.end(),[&](const Song& s){return s.id==song.id;}))
@@ -122,7 +173,10 @@ inline bool catalog(const std::string& url, const cJSON* j, std::vector<Song>& o
     return true;
 }
 inline cJSON* page(const std::vector<Song>& songs, const std::string& query, int offset, int limit) {
-    auto j = cJSON_CreateObject(), arr = cJSON_AddArrayToObject(j, "songs");
+    auto j = cJSON_CreateObject();
+    if (!j) return nullptr;
+    auto arr = cJSON_AddArrayToObject(j, "songs");
+    if (!arr) { cJSON_Delete(j); return nullptr; }
     auto pattern = normalize(query);
     int total = 0;
     limit = std::clamp(limit, 1, 12);
@@ -131,9 +185,13 @@ inline cJSON* page(const std::vector<Song>& songs, const std::string& query, int
         if (normalize(t.title).find(pattern) != std::string::npos) {
             if (total >= offset && total - offset < limit) {
                 auto row = cJSON_CreateObject();
-                cJSON_AddStringToObject(row, "id", t.id.c_str());
-                cJSON_AddStringToObject(row, "title", t.title.c_str());
-                cJSON_AddItemToArray(arr, row);
+                if (!row || !cJSON_AddStringToObject(row,"id",t.id.c_str()) ||
+                    !cJSON_AddStringToObject(row,"title",t.title.c_str()) ||
+                    !cJSON_AddItemToArray(arr,row)) {
+                    cJSON_Delete(row);
+                    cJSON_Delete(j);
+                    return nullptr;
+                }
             }
             ++total;
         }

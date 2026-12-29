@@ -36,7 +36,7 @@ class TransactionTests(unittest.TestCase):
                      cc[cc.index('bool PortalHost('):cc.index('namespace image_store {')] +
                      route + cc[cc.index('esp_err_t Api('):cc.index('        if (Header(r, "X-Aura-Request")')] +
                      '    } return ESP_FAIL; }\n' +
-                     cc[cc.index('esp_err_t Routes('):cc.index('void Manage(')])
+                     cc[cc.index('esp_err_t Routes('):cc.index('}  // namespace',cc.index('esp_err_t Routes('))])
             harness = pathlib.Path(__file__).with_name('image_route.cc.in').read_text()
             source = pathlib.Path(tmp) / 'route.cc'
             source.write_text(harness.replace('// ROUTE', route))

@@ -50,6 +50,7 @@ jobs:
           /tmp/test-display-intent
           python -m unittest discover -s scripts/tests -v
           python scripts/media_preview.py
+          python scripts/test_aura_service_host.py --preflight
           g++ -std=c++17 -pthread -Imain/audio -Imain/boards/anime-companion-s3 \
             scripts/tests/anime_animation_test.cc -o /tmp/test-avatar
           /tmp/test-avatar

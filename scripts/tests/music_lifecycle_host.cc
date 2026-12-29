@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <iterator>
 
-static constexpr auto url = music::defaultRepo;
+static constexpr auto url = "https://github.com/example/library";
 // Git tree captured at f1db216f6. No MP3 files or manifest contents required.
 std::string snapshot;
 std::string expected_url;
@@ -33,7 +33,7 @@ const char* music::Stream(const std::string& target, AudioService&, const std::a
         }
         return nullptr;
     }
-    assert(target.ends_with("/main/zoro.mp3") && !cancel);
+    assert(target.ends_with("/HEAD/zoro.mp3") && !cancel);
     ++streams;
     if (fail_stream) return "Decode failed";
     update("Playing");
@@ -58,7 +58,10 @@ static void check(bool ready, std::string_view label, int count) {
     cJSON_Delete(s);
 }
 int main() {
-    persisted = "1https://raw.githubusercontent.com/mrSAIking/aura-music/main/songs.json";
+    assert(!aura::BoundedJson(std::string(13,'[')+std::string(13,']')));
+    assert(!aura::BoundedJson(R"({"x":"\u0000"})"));
+    assert(aura::BoundedJson(R"({"x":"[test\"{}]"})"));
+    persisted = "1https://raw.githubusercontent.com/example/library/main/songs.json";
     music::Init();
     assert(music::url==url && music::enabled);
     assert(McpServer::GetInstance().tools.size() == 4);
@@ -158,7 +161,7 @@ int main() {
     check(true,"Verified",23);
     int encoded=0;
     for (const auto& track:music::songs) {
-        expected_url="https://raw.githubusercontent.com/mrSAIking/aura-music/main/";
+        expected_url="https://raw.githubusercontent.com/example/library/HEAD/";
         for (char c : track.title) {
             if (c==' ') expected_url+="%20";
             else expected_url+=c;
@@ -179,7 +182,7 @@ int main() {
     list=std::get<cJSON*>(tools.at("self.music.list_songs")(query));
     assert(cJSON_GetNumberValue(cJSON_GetObjectItem(list,"total"))==1);
     cJSON_Delete(list);
-    expected_url="https://raw.githubusercontent.com/mrSAIking/aura-music/main/zoro.mp3";
+    expected_url="https://raw.githubusercontent.com/example/library/HEAD/zoro.mp3";
     play.overrides.at("song").data=std::string("Zoro");
     assert(std::get<bool>(tools.at("self.music.play")(play)));
     runWorker();
@@ -201,6 +204,22 @@ int main() {
     app.scheduled();
     assert(app.listens==49);
     // A same-source refresh failure must preserve the verified catalog.
+    snapshot=R"({"tree":[],"truncated":true})";
+    mock_us+=901000000;
+    music::Network(true);
+    runWorker();
+    check(true,"Incomplete",23);
+    snapshot=R"({"tree":[)";
+    mock_us+=66000000;
+    music::Network(true);
+    runWorker();
+    check(true,"Incomplete",23);
+    mock_us+=131000000;
+    std::ifstream restored("scripts/tests/music_tree_f1db216f6.json");
+    snapshot.assign(std::istreambuf_iterator<char>(restored),std::istreambuf_iterator<char>());
+    music::Network(true);
+    runWorker();
+    check(true,"Verified",23);
     const auto before=requests;
     assert(!music::configure(true,url) && !next_task);
     check(true,"Verified",23);
@@ -228,6 +247,12 @@ int main() {
     music::Network(true);
     runWorker();
     check(true,"Verified",23);
+    app.audio.stalled=true;
+    assert(std::get<bool>(tools.at("self.music.play")(play)));
+    runWorker();
+    app.scheduled();
+    assert(app.listens==49 && music::Player().state=="Error" && !music::speaker_claimed);
+    app.audio.stalled=false;
     const auto initial=requests;
     mock_us+=899000000;
     music::Network(true);
@@ -254,6 +279,10 @@ int main() {
     music::Network(true);
     runWorker();
     check(true,"Verified",0);
+    music::Network(false);
+    const std::string folder="https://github.com/some-owner/music.repo/tree/live%2F2026/songs";
+    assert(!music::configure(true,folder) && persisted=="1"+folder);
+    assert(music::configure(true,"https://github.com/a/b/tree/../songs") && persisted=="1"+folder);
     std::puts("Verified 23 tracks by title and ID, legacy migration, interrupted stream, scheduled additions and deletion");
 
 }

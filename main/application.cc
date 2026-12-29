@@ -363,6 +363,7 @@ void Application::Run() {
             clock_ticks_++;
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
             PollActivationRetry();
+            aura::PollMusic();
 #endif
             auto display = Board::GetInstance().GetDisplay();
             display->UpdateStatusBar();
@@ -884,7 +885,7 @@ void Application::InitializeProtocol() {
                     if (!TextGlyphPayload::Parse(root, glyphs, bpp)) {
                         glyphs.clear();
                     }
-                    ESP_LOGI(TAG, "<< %s", text->valuestring);
+                    ESP_LOGI(TAG, "<< speech text received");
                     Schedule([display, message = std::string(text->valuestring),
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
                               start = aura::speech.incoming.load(),
@@ -910,7 +911,7 @@ void Application::InitializeProtocol() {
                 if (!TextGlyphPayload::Parse(root, glyphs, bpp)) {
                     glyphs.clear();
                 }
-                ESP_LOGI(TAG, ">> %s", text->valuestring);
+                ESP_LOGI(TAG, ">> speech text received");
 #if CONFIG_BOARD_TYPE_ANIME_COMPANION_S3
                 if (voice::EndsConversation(text->valuestring)) {
                     Schedule([this] {
@@ -981,8 +982,6 @@ void Application::InitializeProtocol() {
 #if CONFIG_RECEIVE_CUSTOM_MESSAGE
         } else if (strcmp(type->valuestring, "custom") == 0) {
             auto payload = cJSON_GetObjectItem(root, "payload");
-            CJsonStringUniquePtr root_json(cJSON_PrintUnformatted(root));
-            ESP_LOGI(TAG, "Received custom message: %s", root_json ? root_json.get() : "");
             if (cJSON_IsObject(payload)) {
                 CJsonStringUniquePtr payload_json(cJSON_PrintUnformatted(payload));
                 if (payload_json) {
@@ -1840,14 +1839,6 @@ bool Application::HandleAuraDisplayTranscript(std::string_view text) {
     }
     ConfirmAuraDisplayAction(applied ? intent.action : Action::Unavailable);
     return true;
-}
-
-void Application::ShowAuraDisplayFromDashboard() {
-    Schedule([this] {
-        const auto state = GetDeviceState();
-        if ((state == kDeviceStateListening || state == kDeviceStateSpeaking) && !local_ack_)
-            EndAuraConversation();
-    });
 }
 
 void Application::ConfirmAuraDisplayAction(voice::DisplayAction action) {

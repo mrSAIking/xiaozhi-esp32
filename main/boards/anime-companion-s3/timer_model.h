@@ -6,8 +6,6 @@ namespace aura::timer {
 
 constexpr int64_t kSecond = 1000000;
 constexpr int kMaxDuration = 3600;
-constexpr int kDefaultAlarm = 2;
-constexpr int kMaxAlarm = 30;
 
 enum class Phase { Inactive, Running, Paused, Completed, Cancelled };
 enum class View { Ai, Calendar, Timer };

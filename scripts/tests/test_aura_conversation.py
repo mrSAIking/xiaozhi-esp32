@@ -128,7 +128,7 @@ struct Application {
     void StartListeningAudio();void EndAuraConversation();
     void ResetAuraDisplayAction(); bool HandleAuraDisplayTranscript(std::string_view);
     bool AuraDisplayActionAcknowledged(voice::DisplayAction)const;
-    void ShowAuraDisplayFromDashboard();void ConfirmAuraDisplayAction(voice::DisplayAction);void PollAuraReply();
+    void ConfirmAuraDisplayAction(voice::DisplayAction);void PollAuraReply();
 };
 namespace Lang::Sounds {const int OGG_POPUP=1;}
 """
@@ -142,7 +142,6 @@ namespace Lang::Sounds {const int OGG_POPUP=1;}
             "void Application::ResetAuraDisplayAction()",
             "bool Application::AuraDisplayActionAcknowledged(",
             "bool Application::HandleAuraDisplayTranscript(",
-            "void Application::ShowAuraDisplayFromDashboard()",
             "void Application::ConfirmAuraDisplayAction(",
             "void Application::PollAuraReply()",
             "void Application::EndAuraConversation()",
@@ -235,7 +234,7 @@ int main(){
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
         assert(Visible(timer.Read(now),true,true)==View::Calendar && timer.Read(now).original==0);
         app.HandleToggleChatEvent();assert(timer.Read(now).view==View::Ai);
-        assert(Select(View::Calendar));app.ShowAuraDisplayFromDashboard();
+        assert(Select(View::Calendar));
         assert(Visible(timer.Read(now),true,true)==View::Calendar && app.state==kDeviceStateIdle);
         app.HandleToggleChatEvent();
         assert(app.HandleAuraDisplayTranscript("Set a timer for 1 minute"));

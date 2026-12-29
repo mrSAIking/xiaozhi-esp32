@@ -17,6 +17,5 @@ void Init();
 void Network(bool connected);
 View Player();
 cJSON* Status();
-cJSON* List(const std::string& query, int offset, int limit);
 const char* Command(const cJSON* request);
 }  // namespace music

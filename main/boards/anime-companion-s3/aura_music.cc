@@ -1,4 +1,5 @@
 #include "aura_music.h"
+#include "aura_json_limits.h"
 #include <ctime>
 #include <mutex>
 #include "application.h"
@@ -23,7 +24,7 @@ bool estimated = false;
 unsigned failures = 0;
 std::atomic<bool> cancel{false}, cancel_catalog{false};
 uint32_t generation = 0, catalog_revision = 0, play_id = 0;
-std::string url = defaultRepo, library = "Disabled", state = "Idle", error;
+std::string url, library = "Disabled", state = "Idle", error;
 std::vector<Song> songs;
 Song selected;
 bool pending = false, follow_up = false;
@@ -89,8 +90,8 @@ void queueRefreshLocked() {
 }
 const char* configure(bool on, const std::string& input) {
     auto repo = repository(input);
-    if (repo.empty()) return "Invalid repository URL";
-    auto path = std::string(github) + repo;
+    if (repo.empty() && (on || !input.empty())) return "Use a public https://github.com/owner/repo URL";
+    auto path = repo.empty() ? std::string{} : std::string(github) + repo;
     std::lock_guard lock(mu);
     if (enabled == on && url == path)
         return nullptr;  // Re-saving the same source must not discard its verified songs.
@@ -147,8 +148,14 @@ const char* play(const std::string& name) {
                 match = &s;
             }
     }
-    if (!match)
+    if (!match) {
+        if (songs.empty()) {
+            if (fetching || (refresh && !failures && !synced)) return "Catalog loading. Try again shortly";
+            if (failures) return "Discovery failed. Check self.music.status for the retry reason";
+            return "No MP3 files found in the configured repository";
+        }
         return "Song unavailable. Search the catalog for a title or ID";
+    }
     if (!kickLocked())
         return "Music task unavailable";
     follow_up = false;
@@ -198,8 +205,10 @@ void run(void*) {
             auto err = cancel ? nullptr : Stream(track.url, audio(), cancel, update, setDuration);
             if (!err && !cancel) {
                 // Wait for the output task and the final accepted I2S descriptor.
-                while (!cancel && (!audio().IsPlaybackIdle() || !audio().SpeakerDrained()))
+                for (int ticks=0; !cancel && (!audio().IsPlaybackIdle() || !audio().SpeakerDrained()); ++ticks) {
+                    if (ticks>=500) { err="Speaker drain timed out"; break; }
                     vTaskDelay(pdMS_TO_TICKS(10));
+                }
             }
             lock.lock();
             if (!cancel)
@@ -237,10 +246,10 @@ void run(void*) {
             auto err = Discover(target, bytes, cancel_catalog, reply);
             std::vector<Song> found;
             if (!err && !reply.unchanged) {
-                Json j(cJSON_ParseWithLengthOpts(bytes.c_str(), bytes.size() + 1, nullptr, true),
-                       cJSON_Delete);
-                if (bytes.find(char(0)) != std::string::npos || bytes.find("\\u0000") != std::string::npos || !j ||
-                    !catalog(target, j.get(), found))
+                Json j(aura::BoundedJson(bytes)
+                           ? cJSON_ParseWithLengthOpts(bytes.c_str(),bytes.size()+1,nullptr,true)
+                           : nullptr, cJSON_Delete);
+                if (!j || !catalog(target, j.get(), found))
                     err = "Incomplete, invalid or oversized GitHub tree";
             }
             lock.lock();
@@ -315,6 +324,7 @@ View Player() {
 cJSON* Status() {
     std::lock_guard lock(mu);
     auto j = cJSON_CreateObject();
+    if (!j) return nullptr;
     cJSON_AddBoolToObject(j, "enabled", enabled);
     cJSON_AddBoolToObject(j, "station_ready", network);
     cJSON_AddBoolToObject(j, "fetching", fetching);
@@ -337,12 +347,6 @@ cJSON* Status() {
     cJSON_AddNumberToObject(j, "synced", synced);
     return j;
 }
-cJSON* List(const std::string& query, int offset, int limit) {
-    std::lock_guard lock(mu);
-    auto* j = page(songs, query, offset, limit);
-    cJSON_AddStringToObject(j, "status", enabled ? library.c_str() : "Music unavailable");
-    return j;
-}
 const char* Command(const cJSON* j) {
     std::string a = stringField(j, "action");
     if (a == "music_save") {
@@ -351,12 +355,6 @@ const char* Command(const cJSON* j) {
             return "Invalid music setting";
         return configure(cJSON_IsTrue(e), stringField(j, "url"));
     }
-    if (a == "music_stop") {
-        Stop();
-        return nullptr;
-    }
-    if (a == "music_play")
-        return play(stringField(j, "song"));
     return "Unknown music action";
 }
 void Init() {
@@ -387,6 +385,7 @@ void Init() {
             std::lock_guard lock(mu);
             auto* result = page(songs, p["query"].value<std::string>(), p["offset"].value<int>(),
                                 p["limit"].value<int>());
+            if (!result) return std::unexpected("Catalog memory unavailable");
             cJSON_AddStringToObject(result, "status", enabled ? library.c_str() : "Music unavailable");
             return result;
         });
@@ -405,6 +404,7 @@ void Init() {
     m.AddTool("self.music.status", "Report actual local library playback and elapsed milliseconds.",
               PropertyList(), [](const PropertyList&) -> ToolResult {
                   auto* result = Status();
+                  if (!result) return std::unexpected("Status memory unavailable");
                   cJSON_DeleteItemFromObject(result, "url");
                   return result;
               });

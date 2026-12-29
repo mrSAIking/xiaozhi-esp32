@@ -313,7 +313,7 @@ void McpServer::AddUserOnlyTools() {
                                "The URL of the firmware binary file to download and install")}),
         [this](const PropertyList& properties) -> ReturnValue {
             auto url = properties["url"].value<std::string>();
-            ESP_LOGI(TAG, "User requested firmware upgrade from URL: %s", url.c_str());
+            ESP_LOGI(TAG, "Firmware upgrade requested");
 
             auto& app = Application::GetInstance();
             app.Schedule([url, &app]() {
@@ -354,7 +354,7 @@ void McpServer::AddUserOnlyTools() {
                     return std::unexpected("Failed to snapshot screen");
                 }
 
-                ESP_LOGI(TAG, "Upload snapshot %u bytes to %s", jpeg_data.size(), url.c_str());
+                ESP_LOGI(TAG, "Uploading snapshot (%u bytes)", unsigned(jpeg_data.size()));
 
                 // 构造multipart/form-data请求体
                 std::string boundary = "----ESP32_SCREEN_SNAPSHOT_BOUNDARY";
@@ -419,9 +419,8 @@ void McpServer::AddUserOnlyTools() {
                     return std::unexpected("Unexpected status code: " +
                                            std::to_string(*upload_status));
                 }
-                std::string result = http->ReadAll();
                 http->Close();
-                ESP_LOGI(TAG, "Snapshot screen result: %s", result.c_str());
+                ESP_LOGI(TAG, "Snapshot uploaded");
                 return true;
             });
 

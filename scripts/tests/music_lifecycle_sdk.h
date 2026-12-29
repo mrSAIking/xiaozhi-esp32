@@ -29,9 +29,10 @@ enum { kDeviceStateIdle, kDeviceStateSpeaking, kDeviceStateListening, kDeviceSta
 struct AudioService {
     unsigned MusicTimeMs() { return 0; }
     void OwnMusicOutput(bool) {}
+    bool stalled=false;
     int drains=0;
     bool IsPlaybackIdle() { return true; }
-    bool SpeakerDrained() { return ++drains>2; }
+    bool SpeakerDrained() { return !stalled && ++drains>2; }
     void EnableWakeWordDetection(bool) {}
 };
 struct Application {

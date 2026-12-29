@@ -65,7 +65,9 @@ inline int esp_netif_get_ip_info(int*,esp_netif_ip_info_t*){return -1;}inline vo
 struct App{const char* version;};inline App* esp_app_get_description(){static App a{"test"};return &a;}
 '''
 def main():
-    cjson = next((ROOT / 'managed_components').rglob('cJSON.c'))
+    import sys
+    early='--preflight' in sys.argv
+    cjson = Path('/usr/include/cjson/cJSON.h') if early else next((ROOT/'managed_components').rglob('cJSON.c'))
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         (d/'sdk.h').write_text(SDK)
@@ -73,9 +75,12 @@ def main():
             h = d/(name+'.h')
             h.parent.mkdir(exist_ok=True)
             h.write_text('#include "sdk.h"')
-        subprocess.run(['gcc','-c',cjson,'-o',d/'json.o'],check=True)
+        if not early:
+            subprocess.run(['gcc','-c',cjson,'-o',d/'json.o'],check=True)
+        link='-lcjson' if early else d/'json.o'
+        checks=['-fsanitize=address,undefined','-fno-sanitize-recover=all','-no-pie'] if early else []
         subprocess.run(['g++','-std=c++23','-I'+str(ROOT/'main'),'-pthread','-I'+str(d),'-I'+str(cjson.parent),
-                        '-I'+str(ROOT/'main/boards/anime-companion-s3'),ROOT/'scripts/tests/aura_service_host.cc',ROOT/'main/boards/anime-companion-s3/aura_search.cc',d/'json.o','-o',d/'check'],check=True)
+                        '-I'+str(ROOT/'main/boards/anime-companion-s3'),ROOT/'scripts/tests/aura_service_host.cc',ROOT/'main/boards/anime-companion-s3/aura_search.cc',link,'-o',d/'check'],check=True)
         subprocess.run([d/'check'],check=True)
         # The Xtensa binary codec runs on the device. Use deterministic codec/I2S
         # adapters to exercise the actual concurrent streaming loop on Linux.
@@ -84,15 +89,15 @@ def main():
         for header in ('audio_service esp_heap_caps esp_crt_bundle esp_http_client esp_mp3_dec esp_log esp_timer').split():
             (shims/(header+'.h')).write_text('#include "music_host_sdk.h"')
         board=ROOT/'main/boards/anime-companion-s3'
-        subprocess.run(['g++','-std=c++23','-pthread','-I'+str(shims),'-I'+str(ROOT/'scripts/tests'),
+        subprocess.run(['g++',*checks,'-std=c++23','-pthread','-I'+str(shims),'-I'+str(ROOT/'scripts/tests'),
                         '-I'+str(board),'-I'+str(cjson.parent),ROOT/'scripts/tests/music_stream_host.cc',
-                        d/'json.o','-o',d/'stream-test'],check=True)
+                        link,'-o',d/'stream-test'],check=True)
         subprocess.run([d/'stream-test',board/'examples/aura-music/songs'],check=True,timeout=30)
         for header in ('application mcp_server nvs esp_timer esp_log audio_service').split():
             (shims/(header+'.h')).write_text('#include "music_lifecycle_sdk.h"')
-        subprocess.run(['g++','-std=c++23','-pthread','-I'+str(shims),'-I'+str(ROOT/'scripts/tests'),
+        subprocess.run(['g++',*checks,'-std=c++23','-pthread','-I'+str(shims),'-I'+str(ROOT/'scripts/tests'),
                         '-I'+str(board),'-I'+str(cjson.parent),ROOT/'scripts/tests/music_lifecycle_host.cc',
-                        d/'json.o','-o',d/'music-lifecycle'],check=True)
+                        link,'-o',d/'music-lifecycle'],check=True)
         subprocess.run([d/'music-lifecycle'],cwd=ROOT,check=True,timeout=10)
         print('Music playback, MCP tools, station recovery and GitHub retry tests passed')
 if __name__=='__main__':

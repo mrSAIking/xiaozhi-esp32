@@ -7,27 +7,17 @@
 #include "saver_settings.h"
 #include "aura_music.h"
 #include "mcp_server.h"
-#include <atomic>
 #include <cJSON.h>
 #include <esp_timer.h>
 #include <esp_log.h>
 #include <mutex>
-#include <nvs.h>
 
 namespace aura::timer {
 namespace {
-constexpr char kNamespace[] = "aura_timer";
-constexpr char kPreference[] = "options_v1";
-constexpr uint32_t kPreferenceVersion = 0x100;
-constexpr uint32_t kAnimating = 0x20;
-constexpr uint32_t kDurationMask = 0x1f;
-std::mutex mutex, preferences_mutex;
+std::mutex mutex;
 Controller timer;
-std::atomic<uint32_t> preferences{kPreferenceVersion | kAnimating | kDefaultAlarm};
 
 AudioService& Audio() { return Application::GetInstance().GetAudioService(); }
-
-int AlarmDuration() { return preferences.load() & kDurationMask; }
 
 const char* StateName(Phase phase) {
     switch (phase) {
@@ -64,45 +54,7 @@ ToolResult Report() {
     return obj;
 }
 
-bool Save(int seconds, bool animation) {
-    if (seconds < 1 || seconds > kMaxAlarm)
-        return false;
-    std::lock_guard lock(preferences_mutex);
-    const uint32_t encoded = kPreferenceVersion | (animation ? kAnimating : 0) | unsigned(seconds);
-    if (preferences.load() == encoded)
-        return true;
-    nvs_handle_t handle;
-    auto err = nvs_open(kNamespace, NVS_READWRITE, &handle);
-    if (err != ESP_OK)
-        return false;
-    err = nvs_set_u32(handle, kPreference, encoded);
-    if (err == ESP_OK)
-        err = nvs_commit(handle);
-    nvs_close(handle);
-    if (err == ESP_OK)
-        preferences.store(encoded);
-    return err == ESP_OK;
-}
-
-int Integer(const cJSON* value) {
-    if (!cJSON_IsNumber(value) || value->valuedouble != value->valueint)
-        return -1;
-    return value->valueint;
-}
 }  // namespace
-
-void Init() {
-    nvs_handle_t handle;
-    uint32_t word = 0;
-    if (nvs_open(kNamespace, NVS_READONLY, &handle) == ESP_OK) {
-        nvs_get_u32(handle, kPreference, &word);
-        nvs_close(handle);
-    }
-    const unsigned seconds = word & kDurationMask;
-    if ((word & ~(kAnimating | kDurationMask)) == kPreferenceVersion &&
-        seconds >= 1 && seconds <= kMaxAlarm)
-        preferences.store(word);
-}
 
 bool Start(int duration) {
     std::lock_guard lock(mutex);
@@ -190,41 +142,6 @@ void PollAlarm(bool standby) {
     }
     const bool ready = standby && audio.IsPlaybackIdle() && audio.SpeakerDrained();
     timer.TryAlarm(now, ready, [&audio] { return audio.QueueTimerChime(); });
-}
-
-bool Animate() { return (preferences.load() & kAnimating) != 0; }
-
-void AddStatus(cJSON* response) {
-    if (auto* obj = cJSON_AddObjectToObject(response, "timer")) {
-        FillStatus(obj, Status());
-        cJSON_AddNumberToObject(obj, "alarm_seconds", AlarmDuration());
-        cJSON_AddBoolToObject(obj, "animate", Animate());
-    }
-}
-
-const char* Command(const cJSON* input) {
-    const auto* action = cJSON_GetObjectItemCaseSensitive(input, "action");
-    if (!cJSON_IsString(action))
-        return "Invalid timer action";
-    const std::string_view name(action->valuestring);
-    if (name == "timer_start") {
-        if (!Start(Integer(cJSON_GetObjectItemCaseSensitive(input, "duration_seconds"))))
-            return "Choose 1 to 60 whole minutes";
-        Application::GetInstance().ShowAuraDisplayFromDashboard();
-        return nullptr;
-    }
-    if (name == "timer_cancel") {
-        Cancel();
-        return nullptr;
-    }
-    if (name == "timer_preferences") {
-        const auto* animated = cJSON_GetObjectItemCaseSensitive(input, "animate");
-        int seconds = Integer(cJSON_GetObjectItemCaseSensitive(input, "alarm_seconds"));
-        if (!cJSON_IsBool(animated) || seconds < 1 || seconds > kMaxAlarm)
-            return "Alarm duration must be 1 to 30 seconds";
-        return Save(seconds, cJSON_IsTrue(animated)) ? nullptr : "Could not save timer settings";
-    }
-    return "Unknown timer action";
 }
 
 void RegisterTools() {

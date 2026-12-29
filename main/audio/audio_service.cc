@@ -953,7 +953,9 @@ void AudioService::OwnMusicOutput(bool own){
 }
 bool AudioService::QueueMusic(std::vector<int16_t>&& pcm){
     std::unique_lock lock(audio_queue_mutex_);
-    audio_queue_cv_.wait(lock,[this]{return !music_owned_ || service_stopped_ || !audio_playback_queue_.full();});
+    if (!audio_queue_cv_.wait_for(lock,std::chrono::seconds(5),[this]{
+        return !music_owned_ || service_stopped_ || !audio_playback_queue_.full();
+    })) return false;
     if(!music_owned_ || service_stopped_)return false;
     AudioTask task{};task.music_generation=playback_generation_;task.pcm=std::move(pcm);
     audio_playback_queue_.push_back(std::move(task)); audio_queue_cv_.notify_all();return true;

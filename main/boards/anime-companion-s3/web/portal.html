@@ -179,9 +179,9 @@ input,select,.picker summary{background:var(--input);border-color:var(--edge)}.b
     <p><span id="catalogStatus" class="serviceStatus" role="status">Waiting for home Wi-Fi</span></p>
     <label><input type="checkbox" class="switch" id="musicOn"> GitHub Music</label>
     <label for="libraryURL">GitHub Repository URL</label>
-    <input id="libraryURL" name="music_catalog_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="550" placeholder="https://github.com/mrSAIking/aura-music">
+    <input id="libraryURL" name="music_catalog_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore maxlength="550" placeholder="https://github.com/owner/repository">
     <div class="actions"><button class="btn primary" id="musicSave">Save settings</button></div>
-    <p id="libraryNote"></p>
+    <small>Public repository · optional /tree/branch/folder</small>\n    <p id="libraryNote"></p>
   </article>
 </section>
 <section id="voice" hidden>
@@ -618,7 +618,7 @@ function musicStatus(s) {
   const invalid=music.last_failure?.startsWith("Invalid repository URL");
   const limited=music.rate_limited && !ready;
   const failed=music.enabled && music.station_ready && !ready && !pending;
-  status.textContent=invalid?"Invalid repository URL or missing main branch":
+  status.textContent=invalid?"Invalid repository URL or missing branch":
     !music.enabled?"Music disabled":limited?"GitHub rate limit reached":
     !music.station_ready?"Waiting for home Wi-Fi":
     pending?"Discovering songs…":

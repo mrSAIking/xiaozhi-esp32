@@ -19,7 +19,7 @@ const snapshot = {
   calendar:{enabled:true,sync:true,night:false,h24:false,showing:false},
   saver:{enabled:true,active:"ai"},
   voice:{engine:"Official WakeNet9",phrase:"Hey Kira",native_threshold:0,wake:true,single:false,ack:true,interrupt:true},
-  music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://github.com/mrSAIking/aura-music",library:"Awaiting home Wi-Fi"},
+  music:{enabled:true,station_ready:false,fetching:false,verified:false,url:"https://github.com/example/library",library:"Awaiting home Wi-Fi"},
   animation:{...auraDefaults},animation_saved:true,
   internal_free:201240,psram_free:6870280,build:"8c27f1ba3dca",
   character:"aura", living:true, home: false, white:false, half:false, subtitles:false, volume:65,

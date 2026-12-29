@@ -1,6 +1,6 @@
 # Project Aura
 
-Xiaozhi 2.6.0 for ESP32-S3 N16R8, 16 MiB flash and 8 MiB octal PSRAM. Build the `anime-companion-s3` variant with ESP-IDF release/v6.1. The dedicated Anime Companion S3 Actions workflow builds the merged image on pushes to `anime-companion`.
+Xiaozhi 2.6.0 for ESP32-S3 N16R8, 16 MiB flash and 8 MiB octal PSRAM. Build the `anime-companion-s3` variant with ESP-IDF release/v6.1. See the [AURA installation and release guide](../../../docs/aura-release.md) for the 10 MHz build, flash layout and commissioning checks.
 
 | Peripheral | Connections |
 | --- | --- |
@@ -11,7 +11,7 @@ Xiaozhi 2.6.0 for ESP32-S3 N16R8, 16 MiB flash and 8 MiB octal PSRAM. Build the 
 
 The write-only display uses RGB666 on the wire. `CONFIG_ANIME_SPI_MHZ` defaults to 10. `CONFIG_ANIME_LED_BRIGHTNESS` defaults to 12 out of 255. The BOOT button uses the breadboard firmware's provisioning and chat behavior.
 
-Xiaozhi owns networking, activation, speech processing and protocols. The setup screen and avatar share one LVGL flush path. Each mode starts with one 320 × 480 RGB565 presentation buffer in PSRAM. The 10,240-byte LVGL strip is also in PSRAM. One 15,360-byte internal DMA strip is reused after its SPI completion interrupt. The immutable bases and patches are linked into the OTA application so an update replaces code and matching art together.
+Xiaozhi owns networking, activation, speech processing and protocols. The setup screen and avatar share one LVGL flush path. Each mode starts with one 320 × 480 RGB565 presentation buffer in PSRAM. The 10,240-byte LVGL strip is also in PSRAM. One 15,360-byte internal DMA strip is reused after its SPI completion interrupt. The immutable bases and patches are packed in the matching assets partition so an update replaces code and matching art together.
 
 Double-click BOOT to switch between full and half body offline. During startup, provisioning or activation, a double-click shows the selection for five seconds before returning to the setup screen. A single click still performs the usual Xiaozhi action. The `self.avatar.set_mode` MCP tool accepts `{"mode":"half_body"}` or `{"mode":"full_body"}`. Both controls save the mode in NVS, and the device restores it on the next boot. A fresh installation starts in full-body mode.
 
@@ -27,7 +27,7 @@ Use the 10 MHz artifact first. The 20, 27 and 40 MHz artifacts use the same GPIO
 
 The audio meter timestamps windows of resampled mono PCM immediately before the I2S write and estimates the presentation delay from the codec's DMA configuration. At 24 kHz, five 240-frame descriptors represent 50 ms. The display checks the meter on the manifest's 50 ms cadence. Expired windows return silence. A decoder reset invalidates readings from older packets.
 
-Both OTA slots are 4.5 MiB. The remaining 6.875 MiB stores the usual Xiaozhi assets. CI decodes the compiled partition table, verifies flashed binaries byte-for-byte against the merged image, and reports slot headroom and linker size information.
+Both OTA slots are 4.5 MiB. The assets partition is 6.875 MiB, with its last 768 KiB reserved for user media. CI decodes the compiled partition table, verifies flashed binaries byte-for-byte against the merged image, and reports slot headroom and linker size information.
 
 On the wired unit, check portrait orientation and RGB primary colors at 10 MHz, provisioning and activation, microphone left-channel capture, wake-word response, server audio, interrupted speech, repeated MCP switches and LED brightness. Measure mouth-to-speaker timing and available internal heap under simultaneous playback and animation before testing a faster SPI clock.
 
@@ -55,7 +55,7 @@ For desktop visual verification, run `node scripts/preview_aura_portal.mjs` with
 
 ## Appearance, volume and settings
 
-Both portals offer **Appearance** and **Audio** settings. Select an original black or white character bank, body mode, subtitles and speaker volume. The device saves the selection. Both banks ship inside each OTA application and use one 307,200-byte active PSRAM framebuffer. Each bank contains 647,310 bytes including facial patches.
+The Settings hotspot offers **Appearance** and **Audio** settings. Choose a character, background, body mode, subtitles and volume. The renderer reuses one active 307,200-byte PSRAM surface.
 
 Connect one normally open switch between each input and GND. Confirm these pins are exposed and unused on your particular carrier. Internal pull-ups hold the inputs high. Firmware debounces both edges for 40 ms.
 
@@ -63,7 +63,7 @@ Connect one normally open switch between each input and GND. Confirm these pins 
 |---|---:|---|
 | Volume up | 13 | +5 on press; hold 500 ms to repeat every 180 ms |
 | Volume down | 14 | -5 on press; hold to repeat; release saves the level |
-| Settings | 18 | Press once to enter the hotspot, press again to reconnect |
+| Settings | 18 | Cycle the character, enabled saver and Settings hotspot |
 | BOOT | 0 | Existing single-click and double-click controls |
 
 The settings screen displays the actual SSID and URL. Save a network before choosing **Save & Return to Aura**. If the connection times out, the device reopens the hotspot. The system-screen preview PNGs use example credentials and codes. Verify hotspot entry during speech, reconnection, retained mute, both backgrounds and animations on the panel.
@@ -106,12 +106,12 @@ The Appearance page offers Aura, Auron and Aura Orb. Aura is the default. Existi
 
 Auron’s original artwork is stored in `character/auron/original.png`. The asset authoring script builds independent eye and mouth patches for both viewing sizes and both backgrounds. The renderer reuses the premultiplied foreground sampler and publishes the completed body pose with the current facial patches intact. GitHub Actions generates host animations driven by scripted RMS and verifies Auron’s banks inside `generated_assets.bin`.
 
-Update `xiaozhi.bin` and the matching `generated_assets.bin` together. Use sector-only writes to the current OTA slot and the assets partition to preserve NVS.
+Check asset compatibility before updating. Follow the [data-preserving procedure](../../../docs/aura-release.md) and keep a matching rollback pair.
 
 ### Voice timer and display tools
 
 The existing Xiaozhi MCP `tools/list` exchange advertises the timer and display commands.
-The server AI converts natural-language durations to whole seconds and calls the device tools
+The server AI converts natural-language durations to whole minutes (1–60) and calls the device tools
 `self.timer.start`, `self.timer.cancel`, `self.timer.get_status` and `self.display.set_mode`.
 The display tool accepts `ai`, `calendar` and `timer`. Timer Mode requires an active countdown
 or an undismissed completion. Calendar must be enabled. Reconnect Xiaozhi after flashing so it

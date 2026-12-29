@@ -66,10 +66,15 @@ struct Connection {
 using esp_http_client_handle_t = Connection*;
 inline std::string content, mime;
 inline bool cut = false;
+inline bool resumeTest=false, wrongTag=false, wrongRange=false, ignoreRange=false;
+inline int opens=0, openFailures=0;
+inline std::string requestedUrl,rangeSent,guardSent;
 inline int code = 200;
 inline void esp_crt_bundle_attach() {}
 inline auto esp_http_client_init(esp_http_client_config_t* c) {
     assert(c->disable_auto_redirect && c->crt_bundle_attach);
+    requestedUrl=c->url;
+    rangeSent.clear();guardSent.clear();
     ++allocations;
     return new Connection{*c, 0};
 }
@@ -79,15 +84,34 @@ inline void esp_http_client_cleanup(Connection* h) {
 }
 inline std::string validator;
 inline int esp_http_client_set_header(Connection*,const char* name,const char* value){
+    if (!strcmp(name,"Range")) rangeSent=value;
+    if (!strcmp(name,"If-Range")) guardSent=value;
     if (!strcmp(name,"If-None-Match")) validator=value;
     return 0;
 }
-inline int esp_http_client_open(Connection*, int) { return 0; }
+inline int esp_http_client_open(Connection*, int) {
+    ++opens;
+    return opens<=openFailures ? -1 : 0;
+}
 inline int esp_http_client_fetch_headers(Connection* h) {
     esp_http_client_event_t e{1, "Content-Type", mime.c_str(), h->cfg.user_data};
     h->cfg.event_handler(&e);
     e.header_key="ETag"; e.header_value="tag";
     h->cfg.event_handler(&e);
+    if(resumeTest){
+        e.header_value=wrongTag && !rangeSent.empty() ? "\"changed\"" : "\"original\"";
+        h->cfg.event_handler(&e);
+        if(!rangeSent.empty()){
+            assert(guardSent=="\"original\"" && rangeSent=="bytes=3448-");
+            if(ignoreRange) return content.size();
+            h->pos=3448;
+            code=206;
+            auto value="bytes "+std::to_string(wrongRange?3447:3448)+"-"+std::to_string(content.size()-1)+"/"+std::to_string(content.size());
+            e.header_key="Content-Range";e.header_value=value.c_str();
+            h->cfg.event_handler(&e);
+            return content.size()-h->pos;
+        }
+    }
     if(code==429){
         e.header_key="Retry-After"; e.header_value="360";
         h->cfg.event_handler(&e);
@@ -96,7 +120,7 @@ inline int esp_http_client_fetch_headers(Connection* h) {
 }
 inline int esp_http_client_get_status_code(Connection*) { return code; }
 inline int esp_http_client_read(Connection* h, char* p, int n) {
-    if (cut && h->pos > 3200)
+    if ((cut || (resumeTest && rangeSent.empty())) && h->pos > 3200)
         return -1;
     auto count = std::min({size_t(n), size_t(431), content.size() - h->pos});
     memcpy(p, content.data() + h->pos, count);
