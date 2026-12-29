@@ -233,7 +233,11 @@ int main(){
         app.audio_service_.idle=app.audio_service_.drained=true;app.PollAuraReply();
         assert(app.state==kDeviceStateIdle && app.audio_service_.wake);
         assert(Visible(timer.Read(now),true,true)==View::Calendar && timer.Read(now).original==0);
-        app.HandleToggleChatEvent();assert(timer.Read(now).view==View::Ai);
+        app.HandleToggleChatEvent();
+        assert(timer.Read(now).view==View::Ai && app.state==kDeviceStateListening);
+        // A second BOOT press ends the conversation before manual saver selection.
+        app.HandleToggleChatEvent();
+        assert(app.state==kDeviceStateIdle && app.audio_service_.wake && !app.audio_service_.processor);
         assert(Select(View::Calendar));
         assert(Visible(timer.Read(now),true,true)==View::Calendar && app.state==kDeviceStateIdle);
         app.HandleToggleChatEvent();
